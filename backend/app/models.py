@@ -2217,3 +2217,134 @@ class RiskAccessGrant(TimestampMixin, Base):
             name="ck_risk_access_grants_cost_nonnegative",
         ),
     )
+
+
+class RiskWagerRound(TimestampMixin, Base):
+    """Раунд ставки ROOT в разделе «Риск» (docs/risk-wager-contract.md).
+
+    Ставка списывается один раз при создании раунда immutable-проводкой
+    WalletTransaction (reference_type=risk_wager_stake, reference_id=id
+    раунда). Выигрыш зачисляется при cash out отдельной проводкой
+    (risk_wager_payout). Проигрыш (bust) дополнительной проводки НЕ создаёт:
+    потеря уже зафиксирована списанием ставки.
+
+    Исход раунда считается ТОЛЬКО на сервере: client присылает лишь выбор
+    (bet / target / mode). server_seed хранится всё время раунда и
+    раскрывается игроку после settled/busted — по нему любой может
+    пересчитать каждый бросок (см. verify_round_draws в risk_wager_service).
+
+    multiplier_scaled — множитель в масштабе 1e6 (1_000_000 = ×1.00).
+    Денежная арифметика — целая, в наноROOT; float запрещён.
+    """
+
+    __tablename__ = "risk_wager_rounds"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    player_id: Mapped[str] = mapped_column(
+        ForeignKey("game_players.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    game_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="active", index=True
+    )
+    stake_root_nano: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    multiplier_scaled: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1_000_000
+    )
+    # Заполняется только при settle/expiry. На bust остаётся NULL: выплаты нет.
+    payout_root_nano: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, default=None
+    )
+    server_seed: Mapped[str] = mapped_column(String(64), nullable=False)
+    nonce: Mapped[int] = mapped_column(Integer, nullable=False)
+    step_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Публичное состояние игры (текущая карта / цель / режим / история шагов).
+    state_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Снимок правил на момент старта: правка CMS не переписывает живой раунд.
+    config_snapshot_json: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    # Клиентский request_id: повторный POST старта возвращает тот же раунд.
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    settled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "player_id",
+            "request_id",
+            name="uq_risk_wager_rounds_player_request",
+        ),
+        CheckConstraint(
+            "state IN ('active','settled','busted')",
+            name="ck_risk_wager_rounds_state",
+        ),
+        CheckConstraint(
+            "stake_root_nano > 0",
+            name="ck_risk_wager_rounds_stake_positive",
+        ),
+        CheckConstraint(
+            # Нижняя граница — ноль: у плинко накопленный множитель может
+            # уйти ниже 1.00 (центральный слот платит меньше ставки), но
+            # отрицательная выплата невозможна.
+            "multiplier_scaled >= 0",
+            name="ck_risk_wager_rounds_multiplier_nonnegative",
+        ),
+        CheckConstraint(
+            "(state = 'active') = (settled_at IS NULL)",
+            name="ck_risk_wager_rounds_active_settled_consistency",
+        ),
+        # Не более одного активного раунда на игрока — гарантия БД, не логики.
+        Index(
+            "uq_risk_wager_rounds_active_per_player",
+            "player_id",
+            unique=True,
+            postgresql_where=text("state = 'active'"),
+            sqlite_where=text("state = 'active'"),
+        ),
+    )
+
+
+class RiskWagerStep(TimestampMixin, Base):
+    """Шаг раунда ставки: immutable, никогда не обновляется и не удаляется.
+
+    Уникальность (round_id, step_index) делает повтор шага идемпотентным:
+    повторный запрос с тем же индексом возвращает сохранённый результат и
+    НЕ делает новый бросок.
+    """
+
+    __tablename__ = "risk_wager_steps"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    round_id: Mapped[str] = mapped_column(
+        ForeignKey("risk_wager_rounds.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    step_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    # input_json — ТОЛЬКО выбор игрока (белый список параметров игры).
+    input_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # outcome_json — исход, выведенный сервером из server_seed.
+    outcome_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    multiplier_before_scaled: Mapped[int] = mapped_column(
+        BigInteger, nullable=False
+    )
+    multiplier_after_scaled: Mapped[int] = mapped_column(
+        BigInteger, nullable=False
+    )
+    capped: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "round_id",
+            "step_index",
+            name="uq_risk_wager_steps_round_index",
+        ),
+        CheckConstraint(
+            "step_index >= 0",
+            name="ck_risk_wager_steps_index_nonnegative",
+        ),
+    )

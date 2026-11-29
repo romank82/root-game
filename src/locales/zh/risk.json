@@ -19,5 +19,78 @@
   },
   "unlocked": {
     "placeholder": "该区域已开放。游戏将在此处出现。"
+  },
+  "wager": {
+    "balance": "余额：{{balance}} ROOT",
+    "stake": "投注",
+    "stakeLabel": "投注",
+    "round": "回合",
+    "currentCard": "当前牌",
+    "diceSum": "点数",
+    "diceTarget": "目标",
+    "sector": "扇区",
+    "slot": "槽位",
+    "multiplier": "倍数",
+    "lower": "▼ 更小",
+    "higher": "▲ 更大",
+    "same": "= 相同",
+    "chanceMult": "概率 {{chance}} · {{mult}}",
+    "unavailable": "不可用",
+    "spin": "转动",
+    "drop": "投下",
+    "dropAgain": "再投一次",
+    "cashOut": "领取（{{amount}} ROOT）",
+    "won": "赢了！",
+    "lost": "下次好运！",
+    "partial": "领取金额少于投注",
+    "payout": "赢得 {{amount}} ROOT",
+    "playAgain": "点击再玩一次",
+    "history": "本回合",
+    "rules": "规则",
+    "rulesLink": "游戏规则 →",
+    "back": "← 返回",
+    "playFor": "开始 · {{stake}} ROOT",
+    "starting": "开始中…",
+    "notEnoughRoot": "ROOT 不足以下此注。",
+    "expiresIn": "回合将在 {{seconds}} 秒后关闭，奖金自动入账。",
+    "seedHash": "回合计指纹：{{hash}}…",
+    "seedRevealed": "回合密钥：{{seed}}",
+    "cap": "倍数上限：×{{cap}}",
+    "maxSteps": "每回合步数上限：{{steps}}",
+    "plinkoMode": "风险",
+    "disabled": "投注游戏目前已关闭，管理员稍后会开放。"
+  },
+  "rules": {
+    "houseEdge": "回报率 {{returnPct}}%，平台优势 {{edge}}%。优势已计入每一步，连击越长平均回报越低。",
+    "hilo": {
+      "intro": "猜下一张牌比当前牌更大还是更小。每一步猜对都会提高倍数，猜错则失去投注。",
+      "sameOnEdges": "「相同」在任何牌上都可用：概率 8%，赔率 ×12.48。A 上没有「更小」，K 上没有「更大」，按钮会变为「相同」。",
+      "card": "牌",
+      "lower": "更小",
+      "same": "相同",
+      "higher": "更大"
+    },
+    "dice": {
+      "intro": "猜两颗骰子的点数之和大于还是小于目标。猜错则失去投注。",
+      "equalLoses": "点数之和等于目标时投注失败，这不是平局。",
+      "closedTargets": "目标 2 和 12 不可用：没有公平的成对投注。目标 3 和 11 只有一个方向。",
+      "sum": "点数",
+      "combos": "组合数",
+      "chance": "概率"
+    },
+    "wheel": {
+      "intro": "转动轮盘。彩色扇区提升倍数，红色扇区会烧掉投注并结束回合。",
+      "cumulative": "倍数会累乘，每次转动之间都可以领取。",
+      "sector": "扇区",
+      "count": "扇区数",
+      "chance": "概率",
+      "fail": "失败"
+    },
+    "plinko": {
+      "intro": "让小球穿过钉子。落入槽位的倍数会累乘，每次投下后都可领取。",
+      "centre": "中央槽位的赔率低于投注，而小球最常落在这里——这就是玩法。",
+      "modes": "风险等级只改变波动：低风险多为小额，高风险少而大。三者的平均回报相同。",
+      "mode": "模式"
+    }
   }
 }

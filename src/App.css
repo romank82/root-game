@@ -3151,3 +3151,410 @@ h2 {
 .profile-input:focus {
   border-color: var(--accent);
 }
+
+/* ============================================================
+   Раздел «Риск» — контейнер доступа и игры на ставку ROOT.
+   Контракты: docs/risk-section-contract.md,
+   docs/risk-wager-contract.md.
+
+   .btn-primary / .btn-ghost добавлены здесь: RiskScreen
+   (cab406a) уже использовал эти классы, но их не было в CSS,
+   поэтому кнопки оплаты и отказа рендерились без оформления.
+   ============================================================ */
+
+.btn-primary,
+.btn-ghost {
+  padding: 14px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition: 0.2s ease;
+  cursor: pointer;
+}
+
+.btn-primary {
+  color: #03100a;
+  background: var(--accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: 0 0 24px rgba(46, 230, 160, 0.28);
+}
+
+.btn-primary:disabled,
+.btn-ghost:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.btn-ghost {
+  color: var(--accent);
+  background: transparent;
+  border-color: rgba(46, 230, 160, 0.45);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(46, 230, 160, 0.08);
+}
+
+.risk-balance,
+.risk-notice,
+.risk-warning {
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.risk-balance {
+  color: var(--accent-soft);
+}
+
+.risk-notice {
+  color: var(--muted);
+}
+
+.risk-warning {
+  color: var(--warn);
+}
+
+/* --- Управление ставкой ------------------------------------ */
+
+.risk-stake {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.risk-stake .btn-ghost {
+  min-width: 46px;
+  padding: 10px 0;
+  font-size: 16px;
+}
+
+.risk-stake-value {
+  flex: 1;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.risk-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.risk-params select {
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+
+/* --- Список игр -------------------------------------------- */
+
+.risk-games {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.risk-game {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  padding: 20px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.risk-game-icon {
+  grid-row: span 2;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(46, 230, 160, 0.4);
+  border-radius: 12px;
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+}
+
+.risk-game h3 {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.risk-game p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.risk-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.risk-actions .btn-primary {
+  flex: 1;
+  min-width: 150px;
+}
+
+/* --- Раунд -------------------------------------------------- */
+
+.risk-round-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.risk-round-stake {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.risk-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 26px 20px;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.risk-card-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.risk-card-rank {
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 54px;
+  line-height: 1;
+  color: var(--accent-soft);
+}
+
+.risk-mult {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.risk-mult-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* --- Кнопки ставок ----------------------------------------- */
+
+.risk-bets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.risk-bet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.risk-bet:hover:not(:disabled) {
+  border-color: rgba(46, 230, 160, 0.5);
+  background: rgba(46, 230, 160, 0.07);
+}
+
+.risk-bet:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.risk-bet-dir {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.risk-bet-hi .risk-bet-dir {
+  color: var(--accent);
+}
+
+.risk-bet-lo .risk-bet-dir {
+  color: var(--danger);
+}
+
+.risk-bet-same .risk-bet-dir {
+  color: var(--warn);
+}
+
+.risk-bet-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.risk-cashout {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 17px;
+  font-size: 14px;
+}
+
+/* --- Итог раунда ------------------------------------------- */
+
+.risk-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--stroke);
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: 0.18s ease;
+}
+
+.risk-result-win {
+  border-color: rgba(46, 230, 160, 0.5);
+  background: rgba(46, 230, 160, 0.1);
+  color: var(--accent-soft);
+}
+
+.risk-result-lose {
+  border-color: rgba(255, 139, 126, 0.45);
+  background: rgba(255, 139, 126, 0.08);
+  color: var(--danger);
+}
+
+.risk-result-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.risk-result-amount {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.risk-result-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* --- История и служебные строки ---------------------------- */
+
+.risk-history {
+  margin-bottom: 16px;
+}
+
+.risk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.risk-chip {
+  min-width: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.risk-chip-win {
+  border-color: rgba(46, 230, 160, 0.4);
+  color: var(--accent);
+}
+
+.risk-chip-lose {
+  border-color: rgba(255, 139, 126, 0.4);
+  color: var(--danger);
+}
+
+.risk-chip-neutral {
+  color: var(--muted);
+}
+
+.risk-seed {
+  margin-top: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: rgba(234, 242, 239, 0.38);
+  word-break: break-all;
+}
+
+/* --- Таблица шансов ---------------------------------------- */
+
+.risk-odds {
+  width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+
+.risk-odds th {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--stroke);
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  font-weight: 500;
+}
+
+.risk-odds td {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  color: rgba(234, 242, 239, 0.78);
+}
+
+.risk-odds td:first-child {
+  color: var(--text);
+}

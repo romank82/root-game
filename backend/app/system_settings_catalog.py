@@ -167,6 +167,103 @@ SYSTEM_SETTING_CATALOG: dict[str, SystemSettingDefinition] = {
         ),
         is_sensitive=False,
     ),
+    "risk.wager_enabled": SystemSettingDefinition(
+        key="risk.wager_enabled",
+        value_type="boolean",
+        default_value=False,
+        category="risk",
+        title="Ставки ROOT в разделе «Риск»",
+        description=(
+            "Главный переключатель ставок. Выключено — все endpoint'ы ставок "
+            "отдают 403, игры скрыты в клиенте; сам раздел и разблокировка "
+            "газом не затрагиваются."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_house_edge_bps": SystemSettingDefinition(
+        key="risk.wager_house_edge_bps",
+        value_type="integer",
+        default_value=400,
+        category="risk",
+        title="Преимущество проекта в ставках",
+        description=(
+            "Доля проекта в базисных пунктах (400 = 4.00%). Определяет "
+            "формулу множителя шага: (1 - дом) * размер_выборки / "
+            "выигрышных_исходов. Значение снимком попадает в каждый раунд."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_min_stake_root": SystemSettingDefinition(
+        key="risk.wager_min_stake_root",
+        value_type="integer",
+        default_value=5,
+        category="risk",
+        title="Минимальная ставка раунда",
+        description="Сколько ROOT минимум можно поставить за один раунд.",
+        is_sensitive=False,
+    ),
+    "risk.wager_max_stake_root": SystemSettingDefinition(
+        key="risk.wager_max_stake_root",
+        value_type="integer",
+        default_value=100,
+        category="risk",
+        title="Максимальная ставка раунда",
+        description=(
+            "Сколько ROOT максимум можно поставить за один раунд. Ограничивает "
+            "скорость проигрыша баланса одним раундом."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_multiplier_cap_milli": SystemSettingDefinition(
+        key="risk.wager_multiplier_cap_milli",
+        value_type="integer",
+        default_value=50000,
+        category="risk",
+        title="Потолок множителя в раунде",
+        description=(
+            "В тысячных долях (50000 = ×50). Накопительный множитель "
+            "ограничивается этим значением: без потолка серия удачных шагов "
+            "может дать ×44 494 (проверено симуляцией)."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_max_steps": SystemSettingDefinition(
+        key="risk.wager_max_steps",
+        value_type="integer",
+        default_value=50,
+        category="risk",
+        title="Лимит шагов в раунде",
+        description=(
+            "Максимум шагов в одном раунде. Достижение лимита не забирает "
+            "выигрыш автоматически: шаги блокируются, игрок обязан забрать."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_round_ttl_seconds": SystemSettingDefinition(
+        key="risk.wager_round_ttl_seconds",
+        value_type="integer",
+        default_value=600,
+        category="risk",
+        title="Время жизни активного раунда",
+        description=(
+            "Секунды. Истечение проверяется лениво при любом запросе к раунду: "
+            "раунд закрывается как cash out по достигнутому множителю, с "
+            "начислением ROOT. Истечение никогда не отнимает выигранное."
+        ),
+        is_sensitive=False,
+    ),
+    "risk.wager_max_hilo_multiplier_milli": SystemSettingDefinition(
+        key="risk.wager_max_hilo_multiplier_milli",
+        value_type="integer",
+        default_value=50000,
+        category="risk",
+        title="Потолок множителя одного шага",
+        description=(
+            "В тысячных долях (50000 = ×50). Верхняя граница множителя шага: "
+            "не даёт одному шагу превысить общий потолок раунда."
+        ),
+        is_sensitive=False,
+    ),
     "economy.manual_adjustment_approval_threshold": SystemSettingDefinition(
         key="economy.manual_adjustment_approval_threshold",
         value_type="integer",
@@ -636,4 +733,20 @@ def validate_catalog_values(values_by_key: dict[str, Any]) -> None:
     if len(multipliers) != attempts:
         raise ValueError(
             "Число множителей должно совпадать с missions.default_max_attempts."
+        )
+
+    # Ставки в разделе «Риск» (docs/risk-wager-contract.md). Ни один набор
+    # значений не должен делать раунд неиграбельным или убивать экономику:
+    # перевёрнутые границы ставки и дом >= 100% отклоняются на записи.
+    if values_by_key["risk.wager_min_stake_root"] > values_by_key[
+        "risk.wager_max_stake_root"
+    ]:
+        raise ValueError(
+            "risk.wager_min_stake_root не может превышать "
+            "risk.wager_max_stake_root."
+        )
+    if values_by_key["risk.wager_house_edge_bps"] >= 10000:
+        raise ValueError(
+            "risk.wager_house_edge_bps должен быть меньше 10000 "
+            "(100% — игрок не может вернуть ничего)."
         )

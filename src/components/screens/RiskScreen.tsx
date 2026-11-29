@@ -2,15 +2,23 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Screen } from '../../types/game'
 import {
+  getActiveRiskWagerRound,
   getRiskState,
   unlockRiskSection,
   type EngineRiskAccess,
+  type RiskWagerRound,
 } from '../../api/engineApi'
 import { ErrorWithCode } from '../ErrorWithCode'
+import { RiskWager } from '../risk/RiskWager'
 
-// Раздел «Риск» (docs/risk-section-contract.md).
-// Это ТОЛЬКО контейнер: состояние доступа, разовая оплата газом и заглушка
-// на месте будущих мини-игр. Игры сюда не подключены.
+// Раздел «Риск» (docs/risk-section-contract.md, docs/risk-wager-contract.md).
+//
+// Две части:
+//   контейнер — состояние доступа и разовая оплата газом (этот файл);
+//   игры на ставку ROOT — компонент RiskWager (src/components/risk/).
+//
+// Активный раунд поднимается здесь и передаётся вниз: ставка активного раунда
+// уже списана, поэтому при повторном входе в раздел его нельзя потерять.
 //
 // Три состояния приходят с сервера:
 //   hidden   — раздел скрыт админом, экран не рендерится вообще;
@@ -36,6 +44,8 @@ export function RiskScreen({ onScreenChange }: RiskScreenProps) {
   const [error, setError] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // Активный раунд ставки (если он есть). null — игр не начато.
+  const [wagerRound, setWagerRound] = useState<RiskWagerRound | null>(null)
 
   // Функция загрузки состояния. Не вызывает setState синхронно в теле
   // рендера — только из обработчиков и эффекта.
@@ -45,6 +55,23 @@ export function RiskScreen({ onScreenChange }: RiskScreenProps) {
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false))
   }, [])
+
+  // Активный раунд поднимаем только когда раздел открыт: у заблокированного
+  // игрока раундов быть не может, лишний запрос не нужен.
+  useEffect(() => {
+    if (access?.state !== 'unlocked') return
+    let cancelled = false
+    getActiveRiskWagerRound()
+      .then((active) => {
+        if (!cancelled) setWagerRound(active)
+      })
+      .catch(() => {
+        // Ставки могут быть выключены администратором — это не ошибка экрана.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [access?.state])
 
   useEffect(() => {
     let cancelled = false
@@ -121,9 +148,9 @@ export function RiskScreen({ onScreenChange }: RiskScreenProps) {
       <section className="risk">
         <p className="eyebrow">{t('risk:header.eyebrow')}</p>
         <h2>{t('risk:header.title')}</h2>
-        <article className="message-card">
-          <p>{t('risk:unlocked.placeholder')}</p>
-        </article>
+        {/* Игры на ставку ROOT. Внутри — свой экран: список игр, раунд,
+            правила. Вероятности и выплаты считает сервер. */}
+        <RiskWager initialRound={wagerRound} />
       </section>
     )
   }

@@ -19,5 +19,78 @@
   },
   "unlocked": {
     "placeholder": "The section is open. Games will appear here later."
+  },
+  "wager": {
+    "balance": "Balance: {{balance}} ROOT",
+    "stake": "Stake",
+    "stakeLabel": "Stake",
+    "round": "ROUND",
+    "currentCard": "CURRENT CARD",
+    "diceSum": "SUM",
+    "diceTarget": "Target",
+    "sector": "SECTOR",
+    "slot": "SLOT",
+    "multiplier": "MULTIPLIER",
+    "lower": "▼ LOWER",
+    "higher": "▲ HIGHER",
+    "same": "= SAME",
+    "chanceMult": "chance {{chance}} · {{mult}}",
+    "unavailable": "unavailable",
+    "spin": "SPIN",
+    "drop": "DROP",
+    "dropAgain": "DROP AGAIN",
+    "cashOut": "CASH OUT ({{amount}} ROOT)",
+    "won": "You win!",
+    "lost": "Better luck next time!",
+    "partial": "Cashed out below stake",
+    "payout": "Your win: {{amount}} ROOT",
+    "playAgain": "tap to play again",
+    "history": "ROUND MOVES",
+    "rules": "Rules",
+    "rulesLink": "Game rules →",
+    "back": "← Back",
+    "playFor": "Play · {{stake}} ROOT",
+    "starting": "Starting…",
+    "notEnoughRoot": "Not enough ROOT for that stake.",
+    "expiresIn": "Round closes in {{seconds}} s — the win is credited automatically.",
+    "seedHash": "Round fingerprint: {{hash}}…",
+    "seedRevealed": "Round seed: {{seed}}",
+    "cap": "Multiplier cap: ×{{cap}}",
+    "maxSteps": "Steps per round: {{steps}}",
+    "plinkoMode": "Risk",
+    "disabled": "Wager games are closed right now. The admin will open them later."
+  },
+  "rules": {
+    "houseEdge": "Return is {{returnPct}}%, the house edge is {{edge}}%. The edge is built into every step, so a longer streak returns less on average.",
+    "hilo": {
+      "intro": "Guess whether the next card is higher or lower. Every correct step grows the multiplier; a miss burns the stake.",
+      "sameOnEdges": "\"Same\" is available on every card: 8% chance, ×12.48. On an ace \"lower\" is impossible and on a king \"higher\" is, so the button becomes \"Same\".",
+      "card": "Card",
+      "lower": "Lower",
+      "same": "Same",
+      "higher": "Higher"
+    },
+    "dice": {
+      "intro": "Guess whether the sum of two dice is above or below the chosen target. A miss burns the stake.",
+      "equalLoses": "If the sum equals the target, the bet loses — that is not a push.",
+      "closedTargets": "Targets 2 and 12 are unavailable: they have no fair paired bet. Targets 3 and 11 offer one direction only.",
+      "sum": "Sum",
+      "combos": "Combinations",
+      "chance": "Chance"
+    },
+    "wheel": {
+      "intro": "Spin the wheel. A colour sector multiplies the running multiplier; red burns the stake and ends the round.",
+      "cumulative": "Each sector multiplies the running total; you can cash out between spins.",
+      "sector": "Sector",
+      "count": "Sectors",
+      "chance": "Chance",
+      "fail": "Fail"
+    },
+    "plinko": {
+      "intro": "Drop the ball through the pegs. The slot multiplies the running total; cash out after any drop.",
+      "centre": "The centre slot pays less than the stake, and it is where the ball lands most often — that is the game.",
+      "modes": "The risk level changes only the spread: low pays often and small, high pays rarely and big. Average return is the same.",
+      "mode": "Mode"
+    }
   }
 }

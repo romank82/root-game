@@ -42,6 +42,14 @@ from app.risk_service import (
     resolve_state as resolve_risk_state,
     unlock_with_gas,
 )
+from app.risk_wager_service import (
+    RiskWagerError,
+    apply_step as apply_risk_wager_step,
+    cash_out as cash_out_risk_wager_round,
+    get_active_round_view as get_active_risk_wager_round,
+    get_wager_config as get_risk_wager_config,
+    start_round as start_risk_wager_round,
+)
 from app.models import GamePlayer, GasWallet, TonWallet
 from app.fallback_shop import get_fallback_offers, purchase_fallback_offer_entrypoint
 from app.shop_service import list_catalog_items, purchase_catalog_item
@@ -438,6 +446,30 @@ class TransferPayload(BaseModel):
         if self.amount is None and self.amount_nano is None:
             raise ValueError("amount or amount_nano required")
         return self
+
+class RiskWagerStartPayload(BaseModel):
+    """POST /api/v1/risk/wager/rounds — старт раунда
+    (docs/risk-wager-contract.md).
+
+    extra="forbid": исход присылать нельзя. body несёт только выбор игрока
+    (gameType, ставка, requestId и параметры игры); карту/кости/сектор
+    выводит сервер из своего seed.
+    """
+    model_config = ConfigDict(extra="forbid")
+    game_type: str = Field(..., min_length=1, max_length=32)
+    stake_root: int = Field(..., gt=0)
+    request_id: str = Field(..., min_length=1, max_length=64)
+    params: dict | None = None
+
+class RiskWagerStepPayload(BaseModel):
+    """POST /api/v1/risk/wager/rounds/{round_id}/steps — один шаг.
+
+    step_index обязателен: он и есть ключ идемпотентности (round_id,
+    step_index). Повтор не делает новый бросок.
+    """
+    model_config = ConfigDict(extra="forbid")
+    step_index: int = Field(..., ge=0)
+    input: dict | None = None
 
 class TonWalletPayload(BaseModel):
     """POST /api/v1/me/ton-wallet (11.0-a): сохранение TON-адреса игрока."""
@@ -1433,6 +1465,119 @@ def post_risk_unlock_route(
         with SessionLocal.begin() as session:
             return unlock_with_gas(session, player_id)
     except RiskError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error
+
+
+@limiter.limit("30/minute")
+@app.get("/api/v1/risk/wager/config")
+def get_risk_wager_config_route(
+    request: Request,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Конфиг ставок для клиента (docs/risk-wager-contract.md).
+
+    Отдаёт CMS-значения: границы ставки, дом, потолки, раскладку колеса и
+    таблицы плинко. Выключенные ставки видны как enabled=false — клиент по
+    этому флагу скрывает игры, но раздел (оплата газом) не трогает.
+    """
+    with SessionLocal() as session:
+        return get_risk_wager_config(session, player_id)
+
+
+@limiter.limit("60/minute")
+@app.get("/api/v1/risk/wager/rounds/active")
+def get_active_risk_wager_round_route(
+    request: Request,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Активный раунд игрока или null.
+
+    Ставка активного раунда уже списана, поэтому после перезапуска Mini App
+    клиент обязан восстановить раунд, а не начинать новый. Истёкший раунд
+    закрывается здесь же как cash out по достигнутому множителю.
+    """
+    try:
+        with SessionLocal.begin() as session:
+            return get_active_risk_wager_round(session, player_id)
+    except RiskWagerError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error
+
+
+@limiter.limit("10/minute")
+@app.post("/api/v1/risk/wager/rounds")
+def post_risk_wager_round_route(
+    request: Request,
+    payload: RiskWagerStartPayload,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Старт раунда: атомарное списание ставки + создание раунда.
+
+    Повтор с тем же requestId возвращает существующий раунд и НЕ списывает
+    ROOT второй раз.
+    """
+    try:
+        with SessionLocal.begin() as session:
+            return start_risk_wager_round(
+                session,
+                player_id,
+                game_type=payload.game_type,
+                stake_root=payload.stake_root,
+                request_id=payload.request_id,
+                params=payload.params,
+            )
+    except RiskWagerError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error
+
+
+@limiter.limit("120/minute")
+@app.post("/api/v1/risk/wager/rounds/{round_id}/steps")
+def post_risk_wager_step_route(
+    request: Request,
+    round_id: str,
+    payload: RiskWagerStepPayload,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Один шаг раунда. Исход считает сервер, клиент присылает только выбор."""
+    try:
+        with SessionLocal.begin() as session:
+            return apply_risk_wager_step(
+                session,
+                player_id,
+                round_id,
+                step_index=payload.step_index,
+                input_json=payload.input,
+            )
+    except RiskWagerError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error
+
+
+@limiter.limit("30/minute")
+@app.post("/api/v1/risk/wager/rounds/{round_id}/cashout")
+def post_risk_wager_cashout_route(
+    request: Request,
+    round_id: str,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Забрать выигрыш: immutable credit и закрытие раунда.
+
+    Идемпотентно: повтор возвращает тот же закрытый раунд и не двигает ROOT.
+    """
+    try:
+        with SessionLocal.begin() as session:
+            return cash_out_risk_wager_round(session, player_id, round_id)
+    except RiskWagerError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,

@@ -1373,3 +1373,192 @@ export async function unlockRiskSection(): Promise<EngineRiskAccess> {
   }
   return response.json() as Promise<EngineRiskAccess>
 }
+
+// ============================================================================
+// Ставки ROOT в разделе «Риск» — контракт: docs/risk-wager-contract.md.
+//
+// Здесь ТОЛЬКО транспорт. Вероятности, множители и исход раунда считает
+// сервер: клиент присылает выбор (направление, цель, режим) и рисует то, что
+// вернулось. Ни одна формула выплаты не дублируется во фронтенде — иначе UI и
+// ledger начнут расходиться, а расхождение тут стоит настоящих ROOT.
+// ============================================================================
+
+export type RiskWagerBetInput = {
+  input: Record<string, string>
+  nWin: number
+  nTotal: number
+  // Готовый множитель с сервера ('2.080000'). null — ставка недоступна.
+  ratio: string | null
+  available: boolean
+}
+
+export type RiskWagerStepOutcome = {
+  won?: boolean
+  bust?: boolean
+  card?: string
+  cardIndex?: number
+  bet?: string
+  dice?: number[]
+  sum?: number
+  target?: number
+  sector?: number
+  multiplierMilli?: number
+  slot?: number
+  path?: number[]
+}
+
+export type RiskWagerStep = {
+  stepIndex: number
+  input: Record<string, string>
+  outcome: RiskWagerStepOutcome
+  multiplierBefore: string
+  multiplierAfter: string
+  capped: boolean
+}
+
+export type RiskWagerRound = {
+  roundId: string
+  gameType: string
+  state: 'active' | 'settled' | 'busted'
+  // НаноROOT приходят строками: 1 ROOT = 10^8.
+  stakeRootNano: string
+  multiplier: string
+  stepCount: number
+  payoutRootNano: string | null
+  payoutIfCashOutNano: string | null
+  gameState: Record<string, unknown>
+  betInputs?: RiskWagerBetInput[]
+  // Пока раунд активен, seed скрыт: есть только хэш.
+  serverSeedHash?: string
+  serverSeed?: string
+  rootBalanceNano?: string
+  maxSteps: number
+  multiplierCapMilli: number
+  expiresAt: string
+  step?: RiskWagerStep
+  steps?: RiskWagerStep[]
+}
+
+export type RiskWagerConfig = {
+  enabled: boolean
+  games: string[]
+  minStakeRoot: number
+  maxStakeRoot: number
+  houseEdgeBps: number
+  multiplierCapMilli: number
+  maxSteps: number
+  roundTtlSeconds: number
+  diceTargets: number[]
+  diceMinMultiplier: string
+  wheelLayout: number[]
+  plinkoRows: number
+  plinkoPaytables: Record<string, number[]>
+  rootBalanceNano: string
+}
+
+export async function getRiskWagerConfig(): Promise<RiskWagerConfig> {
+  const response = await apiFetch('/api/v1/risk/wager/config')
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  return response.json() as Promise<RiskWagerConfig>
+}
+
+// Активный раунд или null. Ставка активного раунда уже списана, поэтому
+// после перезапуска Mini App его надо восстановить, а не начинать заново.
+export async function getActiveRiskWagerRound(): Promise<RiskWagerRound | null> {
+  const response = await apiFetch('/api/v1/risk/wager/rounds/active')
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  const body = (await response.json()) as RiskWagerRound | null
+  return body ?? null
+}
+
+export async function startRiskWagerRound(payload: {
+  gameType: string
+  stakeRoot: number
+  requestId: string
+  params?: Record<string, unknown>
+}): Promise<RiskWagerRound> {
+  const response = await apiFetch('/api/v1/risk/wager/rounds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      game_type: payload.gameType,
+      stake_root: payload.stakeRoot,
+      request_id: payload.requestId,
+      params: payload.params ?? null,
+    }),
+  })
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  return response.json() as Promise<RiskWagerRound>
+}
+
+// Один шаг. stepIndex — ключ идемпотентности: повтор с тем же индексом вернёт
+// сохранённый исход и НЕ сделает новый бросок.
+export async function stepRiskWagerRound(
+  roundId: string,
+  stepIndex: number,
+  input: Record<string, string>,
+): Promise<RiskWagerRound> {
+  const response = await apiFetch(
+    `/api/v1/risk/wager/rounds/${encodeURIComponent(roundId)}/steps`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step_index: stepIndex, input }),
+    },
+  )
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  return response.json() as Promise<RiskWagerRound>
+}
+
+export async function cashOutRiskWagerRound(
+  roundId: string,
+): Promise<RiskWagerRound> {
+  const response = await apiFetch(
+    `/api/v1/risk/wager/rounds/${encodeURIComponent(roundId)}/cashout`,
+    { method: 'POST' },
+  )
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  return response.json() as Promise<RiskWagerRound>
+}
+
+// --- Форматирование сумм ---------------------------------------------------
+
+const RISK_NANO_PER_ROOT = 100_000_000
+
+// НаноROOT (строка) -> ROOT без хвостовых нулей. Суммы в ROOT точны до 0.01,
+// поэтому больше двух знаков не показываем; ровные значения — без дробной
+// части, как в превью («ЗАБРАТЬ (11.52 ROOT)», «Ставка 10»).
+export function formatRootFromNano(nano: string | null | undefined): string {
+  if (!nano) return '0'
+  const value = Number(nano) / RISK_NANO_PER_ROOT
+  if (!Number.isFinite(value)) return '0'
+  const rounded = Math.round(value * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2)
+}
+
+// Множитель с сервера ('2.080000') -> '×2.08'.
+export function formatRiskMultiplier(
+  ratio: string | null | undefined,
+): string {
+  if (!ratio) return '—'
+  const value = Number(ratio)
+  if (!Number.isFinite(value)) return '—'
+  return `×${value.toFixed(2)}`
+}
+
+// Вероятность по числам исходов: 6 из 13 -> 46%. Клиент не считает выплату,
+// но показать долю выигрышных исходов — это деление, а не экономика.
+export function formatChance(nWin: number, nTotal: number): string {
+  if (!nTotal) return '—'
+  return `${Math.round((nWin / nTotal) * 100)}%`
+}
