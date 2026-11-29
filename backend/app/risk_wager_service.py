@@ -924,6 +924,10 @@ def resolve_expiry(session: Session, player_id: str) -> RiskWagerRound | None:
     Отдельного фонового джоба нет: TTL проверяется при любом запросе к
     раунду. Истечение = cash out по достигнутому множителю (игроку не
     отнимается уже выигранное).
+
+    Раунд без единого шага истекает как busted, а не как выплата: иначе
+    открыть раунд и ничего не делать было бы бесплатной отменой ставки —
+    та же дыра, что закрыта в cash_out.
     """
     now = _utcnow()
     round_row = _get_active_round(session, player_id, for_update=True)
@@ -931,7 +935,11 @@ def resolve_expiry(session: Session, player_id: str) -> RiskWagerRound | None:
         return None
     if not _is_expired(round_row, now):
         return round_row
-    _settle_round(session, round_row, busted=False)
+    _settle_round(
+        session,
+        round_row,
+        busted=int(round_row.step_count) == 0,
+    )
     return None
 
 

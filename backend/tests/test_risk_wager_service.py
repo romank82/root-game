@@ -706,6 +706,35 @@ class LimitsTests(RiskWagerTestBase):
             self.balance_nano(), 990 * NANO_PER_ROOT + earned_nano
         )
 
+    def test_expired_round_without_steps_burns_the_stake(self) -> None:
+        """Истечение пустого раунда не возвращает ставку.
+
+        Та же дыра, что и cash out с нулём шагов: открыть раунд, ничего не
+        делать и дождаться TTL — иначе ставка вернулась бы сама.
+        """
+        from datetime import timedelta
+
+        before = self.balance_nano()
+        view = self.start(stake=10)
+        self.session.commit()
+        row = self.round_row(view["roundId"])
+        row.created_at = svc._utcnow() - timedelta(days=1)
+        self.session.commit()
+
+        active = svc.get_active_round_view(self.session, self.player_id)
+        self.session.commit()
+        self.assertIsNone(active, "истёкший раунд больше не активен")
+        row = self.round_row(view["roundId"])
+        self.assertEqual(row.state, svc.STATE_BUSTED)
+        self.assertIsNone(row.payout_root_nano)
+        self.assertEqual(self.balance_nano(), before - 10 * NANO_PER_ROOT)
+        credits = [
+            entry
+            for entry in _wallet_transactions(self.session, self.wallet_id)
+            if entry.transaction_type == "credit"
+        ]
+        self.assertEqual(credits, [], "кредитной проводки быть не должно")
+
     def test_open_active_round_can_be_resumed(self) -> None:
         view = self.start(stake=10)
         self.session.commit()
