@@ -13,6 +13,12 @@ import {
   type RiskWagerRound,
 } from '../../api/engineApi'
 import { ErrorWithCode } from '../ErrorWithCode'
+import {
+  DiceStage,
+  HiLoCard,
+  PlinkoStage,
+  WheelStage,
+} from './RiskAnimations'
 
 // Раздел «Риск» — игры на ставку ROOT.
 // Контракт: docs/risk-wager-contract.md. Контейнер (доступ, оплата газом) —
@@ -430,50 +436,38 @@ function RoundView({
         </p>
       )}
 
-      {/* Карта / кости / сектор — то, что уже выпало. */}
+      {/* Игровое поле. Анимация проигрывает уже принятый сервером исход:
+          карта переворачивается к выпавшему рангу, кости падают на нужные
+          грани, колесо встаёт сектором под указатель, шарик идёт по тому же
+          пути, по которому сервер считал слот. */}
       {round.gameType === 'hilo' && (
-        <div className="risk-card">
-          <span className="risk-card-label">{t('risk:wager.currentCard')}</span>
-          <span className="risk-card-rank">
-            {String(round.gameState.card ?? '—')}
-          </span>
-        </div>
+        <HiLoCard
+          card={round.gameState.card as string | undefined}
+          step={lastStep ?? null}
+        />
       )}
 
-      {round.gameType === 'dice' && (
-        <div className="risk-card">
-          <span className="risk-card-label">
-            {t('risk:wager.diceSum')}
-          </span>
-          <span className="risk-card-rank">
-            {lastStep?.outcome.sum ?? '—'}
-          </span>
-          <span className="risk-card-label">
-            {t('risk:wager.diceTarget')} {String(round.gameState.target ?? '—')}
-          </span>
-        </div>
-      )}
+      {round.gameType === 'dice' && <DiceStage step={lastStep ?? null} />}
 
       {round.gameType === 'wheel' && (
-        <div className="risk-card">
-          <span className="risk-card-label">{t('risk:wager.sector')}</span>
-          <span className="risk-card-rank">
-            {lastStep?.outcome.multiplierMilli !== undefined
-              ? `×${(lastStep.outcome.multiplierMilli / 1000).toFixed(1)}`
-              : '—'}
-          </span>
-        </div>
+        <WheelStage layout={config.wheelLayout} step={lastStep ?? null} />
       )}
 
       {round.gameType === 'plinko' && (
-        <div className="risk-card">
-          <span className="risk-card-label">{t('risk:wager.slot')}</span>
-          <span className="risk-card-rank">
-            {lastStep?.outcome.slot !== undefined
-              ? `×${((lastStep.outcome.multiplierMilli ?? 0) / 1000).toFixed(2)}`
-              : '—'}
-          </span>
-        </div>
+        <PlinkoStage
+          paytable={plinkoPaytable(config, round.gameState)}
+          step={lastStep ?? null}
+        />
+      )}
+
+      {round.gameType === 'dice' && (
+        <p className="risk-board-note">
+          {t('risk:wager.diceTarget')}{' '}
+          {String(round.gameState.target ?? '—')}
+          {lastStep?.outcome.sum !== undefined
+            ? ` · ${t('risk:wager.diceSum')} ${lastStep.outcome.sum}`
+            : ''}
+        </p>
       )}
 
       <div className="risk-mult">
@@ -622,6 +616,27 @@ function RoundView({
 }
 
 // ---------------------------------------------------------------------------
+
+// Множители по слотам текущего режима. Режим лежит в состоянии раунда
+// (снимок сервера), таблицы — в конфиге CMS.
+function plinkoPaytable(
+  config: RiskWagerConfig,
+  state: Record<string, unknown>,
+): number[] {
+  const mode =
+    typeof state.mode === 'string'
+      ? state.mode
+      : (Object.keys(config.plinkoPaytables)[0] ?? 'medium')
+  const table =
+    config.plinkoPaytables[mode] ??
+    config.plinkoPaytables.medium ??
+    Object.values(config.plinkoPaytables)[0] ??
+    []
+  // Подстраховка на случай, если таблица пришла короткой: показываем 9 слотов.
+  const slots = config.plinkoRows + 1
+  if (table.length >= slots) return table
+  return [...table, ...Array(slots - table.length).fill(0)]
+}
 
 // Панель правил: текст и таблица шансов в человеческом виде. Шансы считаются
 // из чисел исходов сервера, множители — из его же ответа.

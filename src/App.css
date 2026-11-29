@@ -3558,3 +3558,308 @@ h2 {
 .risk-odds td:first-child {
   color: var(--text);
 }
+
+/* ============================================================
+   Анимации игр раздела «Риск».
+   Принцип: анимация ПРОИГРЫВАЕТ решение сервера, а не решает его.
+   Компонент получает готовый исход шага и показывает движение к нему.
+   ============================================================ */
+
+/* Общий сброс: движение отключается системной настройкой. */
+@media (prefers-reduced-motion: reduce) {
+  .risk-anim *,
+  .risk-anim *::before,
+  .risk-anim *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Hi-Lo: карта ---------- */
+
+.risk-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 168px;
+  margin-bottom: 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+  perspective: 900px;
+}
+
+.risk-card3d {
+  width: 96px;
+  height: 138px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: linear-gradient(160deg, #18211c, #0d1310);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease;
+  will-change: transform;
+}
+
+.risk-card3d.is-dealing {
+  animation: riskDeal 0.38s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes riskDeal {
+  from {
+    opacity: 0;
+    transform: translateY(46px) rotate(-8deg) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
+/* Половина переворота: в этот момент подменяется значение. */
+.risk-card3d.is-flipping {
+  transform: rotateY(90deg) scale(0.96);
+}
+
+.risk-card-inner {
+  text-align: center;
+}
+
+.risk-card-rank-big {
+  font-family: 'Unbounded', system-ui, sans-serif;
+  font-size: 46px;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.risk-card-rank-big.is-hi {
+  color: var(--accent);
+}
+
+.risk-card-rank-big.is-lo {
+  color: var(--danger);
+}
+
+.risk-card-rank-big.is-mid {
+  color: var(--text);
+}
+
+.risk-card-suit {
+  margin-top: 5px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+/* Карта входит переворотом: половина оборота показывает тыл, затем
+   лицевая сторона уже с выпавшим рангом. */
+.risk-card3d.is-flipping-in {
+  animation: riskFlipIn 0.44s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes riskFlipIn {
+  0% {
+    opacity: 0.2;
+    transform: translateY(-14px) rotateY(-96deg) scale(0.9);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) rotateY(0) scale(1.03);
+  }
+  100% {
+    transform: translateY(0) rotateY(0) scale(1);
+  }
+}
+
+/* ---------- Кости ---------- */
+
+.risk-dice-row {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+}
+
+.risk-die {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f4fbf7;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+}
+
+.risk-die.is-rolling {
+  animation: riskTumble 0.6s cubic-bezier(0.35, 0.1, 0.35, 1);
+}
+
+@keyframes riskTumble {
+  0% {
+    transform: rotate(0) translateY(0) scale(1);
+  }
+  25% {
+    transform: rotate(120deg) translateY(-22px) scale(1.06);
+  }
+  50% {
+    transform: rotate(230deg) translateY(0) scale(1);
+  }
+  75% {
+    transform: rotate(320deg) translateY(-10px) scale(1.03);
+  }
+  100% {
+    transform: rotate(360deg) translateY(0) scale(1);
+  }
+}
+
+.risk-pip {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #0b1410;
+  justify-self: center;
+  align-self: center;
+  opacity: 0;
+}
+
+.risk-pip.is-on {
+  opacity: 1;
+}
+
+/* ---------- Колесо ---------- */
+
+.risk-wheel-zone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+
+.risk-wheel-zone svg {
+  width: 100%;
+  max-width: 290px;
+  height: auto;
+  display: block;
+}
+
+.risk-wheel-pointer {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 16px solid var(--accent);
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 8px rgba(46, 230, 160, 0.6));
+  z-index: 3;
+}
+
+.risk-wheel-rot {
+  transform-origin: 200px 200px;
+  transition: transform 2.6s cubic-bezier(0.15, 0.72, 0.16, 1);
+  will-change: transform;
+}
+
+.risk-wheel-hub {
+  position: absolute;
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(46, 230, 160, 0.35);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #16201a, #080c0a);
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ---------- Плинко ---------- */
+
+.risk-board {
+  margin-bottom: 14px;
+}
+
+.risk-board svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.risk-peg {
+  fill: #2b3a33;
+  transition: fill 0.18s ease;
+}
+
+.risk-peg.is-hit {
+  fill: var(--accent);
+}
+
+.risk-ball {
+  fill: var(--accent-soft);
+  filter: drop-shadow(0 0 6px rgba(46, 230, 160, 0.8));
+}
+
+/* ---------- Множитель и служебное ---------- */
+
+.risk-mult-value.is-bumping {
+  animation: riskBump 0.3s ease;
+}
+
+@keyframes riskBump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.risk-chip.is-new {
+  animation: riskChipIn 0.25s ease;
+}
+
+@keyframes riskChipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Кнопка «Забрать»: мягкое дыхание, когда игрок уже может забрать. */
+.risk-cashout.is-live {
+  animation: riskPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes riskPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(46, 230, 160, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(46, 230, 160, 0.16);
+  }
+}
