@@ -27,7 +27,9 @@ type RiskWagerProps = {
   // Активный раунд на момент открытия (поднят RiskScreen, чтобы не терять
   // уже списанную ставку при перезапуске Mini App).
   initialRound?: RiskWagerRound | null
-  onBalanceChange?: (balanceNano: string) => void
+  // Вызывается, когда ROOT реально сдвинулся (старт раунда, «Забрать»):
+  // родитель перезапрашивает bootstrap, чтобы шапка показала новый баланс.
+  onBalanceChange?: () => void
 }
 
 type Screen = 'list' | 'play' | 'rules'
@@ -65,6 +67,10 @@ function newRequestId(): string {
 export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
   const { t } = useTranslation(['risk', 'common'])
   const [config, setConfig] = useState<RiskWagerConfig | null>(null)
+  // Баланс, который показывает сам раздел. Держим отдельно от config: после
+  // ставки и после «Забрать» он приходит в ответе сервера и должен
+  // обновиться сразу, не дожидаясь повторной загрузки конфига.
+  const [balanceNano, setBalanceNano] = useState<string | null>(null)
   const [round, setRound] = useState<RiskWagerRound | null>(
     initialRound ?? null,
   )
@@ -87,6 +93,7 @@ export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
       .then((data) => {
         if (cancelled) return
         setConfig(data)
+        setBalanceNano(data.rootBalanceNano)
         setStake((current) =>
           Math.min(Math.max(current, data.minStakeRoot), data.maxStakeRoot),
         )
@@ -128,9 +135,13 @@ export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
     return () => window.clearInterval(id)
   }, [round])
 
-  const applyRound = (next: RiskWagerRound) => {
+  // movesRoot: двигал ли этот ответ ROOT. Старт раунда списывает ставку,
+  // «Забрать» начисляет выигрыш — только тогда шапке надо обновиться. Шаг
+  // раунда баланс не трогает, лишний запрос bootstrap не нужен.
+  const applyRound = (next: RiskWagerRound, movesRoot = false) => {
     setRound(next)
-    if (next.rootBalanceNano) onBalanceChange?.(next.rootBalanceNano)
+    if (next.rootBalanceNano) setBalanceNano(next.rootBalanceNano)
+    if (movesRoot) onBalanceChange?.()
   }
 
   const handleStart = (gameType: string) => {
@@ -151,7 +162,7 @@ export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
       params,
     })
       .then((started) => {
-        applyRound(started)
+        applyRound(started, true)
         setSelectedGame(gameType)
         setScreen('play')
       })
@@ -185,7 +196,7 @@ export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
     setBusy(true)
     setError(null)
     cashOutRiskWagerRound(round.roundId)
-      .then(applyRound)
+      .then((settled) => applyRound(settled, true))
       .catch((err: Error) => setError(err.message))
       .finally(() => setBusy(false))
   }
@@ -206,7 +217,9 @@ export function RiskWager({ initialRound, onBalanceChange }: RiskWagerProps) {
     )
   }
 
-  const balanceRoot = formatRootFromNano(config.rootBalanceNano)
+  const balanceRoot = formatRootFromNano(
+    balanceNano ?? config.rootBalanceNano,
+  )
   const canAfford = Number(balanceRoot) >= stake
 
   // ---------- Экран правил ----------

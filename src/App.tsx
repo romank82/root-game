@@ -366,9 +366,23 @@ function App() {
         />
       )}
 
-      {/* Sprint Memory-2b: мини-игра «память» (пары карточек). */}
+      {/* Раздел «Риск»: контейнер доступа + ставки ROOT
+          (docs/risk-wager-contract.md). Ставка и выигрыш двигают ROOT, поэтому
+          после них перезапрашиваем bootstrap — иначе баланс в шапке стоит на
+          месте до перезагрузки Mini App. */}
       {screen === 'risk' && (
-        <RiskScreen onScreenChange={setScreen} />
+        <RiskScreen
+          onScreenChange={setScreen}
+          onBalanceChange={async () => {
+            try {
+              const fresh = await getEngineBootstrap()
+              applyBootstrap(fresh)
+            } catch {
+              // Игра прошла, но bootstrap не обновился — не критично:
+              // баланс подтянется при следующем синке.
+            }
+          }}
+        />
       )}
 
       {screen === 'memory' && (

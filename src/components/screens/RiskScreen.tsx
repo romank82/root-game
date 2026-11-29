@@ -27,6 +27,10 @@ import { RiskWager } from '../risk/RiskWager'
 
 type RiskScreenProps = {
   onScreenChange: (screen: Screen) => void
+  // Ставка и выигрыш двигают ROOT: экран сообщает наверх, что баланс в
+  // шапке пора перезапросить. Без этого шапка показывала старый баланс до
+  // перезагрузки Mini App.
+  onBalanceChange?: () => void
 }
 
 // Газ — Numeric(18,4) на сервере: приходит строкой. Показываем без хвостовых
@@ -37,7 +41,10 @@ function formatGas(value: string): string {
   return Number.isInteger(parsed) ? String(parsed) : String(parsed).replace(/\.?0+$/, '')
 }
 
-export function RiskScreen({ onScreenChange }: RiskScreenProps) {
+export function RiskScreen({
+  onScreenChange,
+  onBalanceChange,
+}: RiskScreenProps) {
   const { t } = useTranslation(['risk', 'common'])
   const [access, setAccess] = useState<EngineRiskAccess | null>(null)
   const [loading, setLoading] = useState(true)
@@ -150,7 +157,10 @@ export function RiskScreen({ onScreenChange }: RiskScreenProps) {
         <h2>{t('risk:header.title')}</h2>
         {/* Игры на ставку ROOT. Внутри — свой экран: список игр, раунд,
             правила. Вероятности и выплаты считает сервер. */}
-        <RiskWager initialRound={wagerRound} />
+        <RiskWager
+          initialRound={wagerRound}
+          onBalanceChange={onBalanceChange}
+        />
       </section>
     )
   }
