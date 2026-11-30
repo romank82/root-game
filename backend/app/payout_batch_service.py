@@ -32,6 +32,11 @@ from app.models import (
     PlayerRestriction,
     WithdrawalRequest,
 )
+from app.ton_fees import (
+    attached_value_with_safety,
+    format_ton,
+    minimal_attached_value,
+)
 from app.withdrawal_service import (
     NANO_PER_ROOT,
     PAYOUT_ATTEMPT_ACTIVE_STATUSES,
@@ -235,6 +240,7 @@ def get_payout_batch(
     # отбивается (bounce) и деньги не доходят. Именно это случилось на
     # первой реальной выплате.
     result["senderJettonWallet"] = _resolve_sender_jetton_wallet()
+    result["transferFee"] = _resolve_transfer_fee(len(result.get("items") or []))
     return result
 
 
@@ -265,6 +271,47 @@ def _resolve_sender_jetton_wallet() -> str | None:
     if address:
         _SENDER_JETTON_CACHE = address
     return address
+
+
+def _resolve_transfer_fee(item_count: int) -> dict[str, Any]:
+    """Сколько TON приложить к КАЖДОМУ переводу батча — из тарифов сети.
+
+    Раньше сумма была зашита в UI (0.05 TON). Тарифы TON меняются голосованием
+    валидаторов (ноябрь 2025 — газ x2.5, апрель 2026 — аренда x3.7), поэтому
+    фиксированная цифра однажды станет меньше минимума контракта, и выплаты
+    начнут отказывать с not_enough_gas.
+
+    Если конфиги сети недоступны — отдаём None и source="unavailable": UI
+    обязан показать это админу и взять собственный консервативный запас, а не
+    притвориться, что расчёт есть.
+    """
+    from app.ton_network_fees import fetch_network_fees
+
+    fees = fetch_network_fees()
+    if fees is None:
+        return {
+            "amountNano": None,
+            "amountTon": None,
+            "totalNano": None,
+            "totalTon": None,
+            "itemCount": item_count,
+            "source": "unavailable",
+            "safetyPercent": None,
+        }
+
+    per_item = attached_value_with_safety(fees)
+    return {
+        # Сколько прикладывается к одному переводу (запас уже внутри).
+        "amountNano": per_item,
+        "amountTon": format_ton(per_item),
+        # Итого по батчу — для окна подтверждения в кошельке.
+        "totalNano": per_item * item_count,
+        "totalTon": format_ton(per_item * item_count),
+        "itemCount": item_count,
+        # "network" = посчитано по актуальным конфигам блокчейна.
+        "source": "network",
+        "minimumNano": minimal_attached_value(fees),
+    }
 
 
 def _load_batch_items(

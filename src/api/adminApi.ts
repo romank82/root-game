@@ -1904,6 +1904,25 @@ export type PayoutBatch = {
   // Jetton-кошелёк САМОГО кошелька выплат: на него отправляется transfer
   // (TEP-74), получатель указывается внутри payload. null — не вычислен.
   senderJettonWallet?: string | null
+  // Сколько TON прикладывать к каждому переводу. Считает бэкенд по актуальным
+  // конфигам сети (газ, пересылка, аренда кошелька получателя на 5 лет) —
+  // цифра не зашита в коде, потому что тарифы TON меняются голосованием
+  // валидаторов. null — тарифы получить не удалось.
+  transferFee?: TransferFee | null
+}
+
+export type TransferFee = {
+  // Сумма на один перевод (уже с запасом), в нано и строкой для кошелька.
+  amountNano: number | null
+  amountTon: string | null
+  // Итого по батчу — показывается в окне подтверждения.
+  totalNano: number | null
+  totalTon: string | null
+  itemCount: number
+  // "network" — посчитано по конфигам блокчейна; "unavailable" — не вышло.
+  source: 'network' | 'unavailable'
+  // Минимум контракта без запаса (только для отображения).
+  minimumNano?: number
 }
 
 export type PayoutBatchRow = {

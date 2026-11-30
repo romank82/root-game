@@ -19,9 +19,13 @@ import { buildTransferPayload } from '../../utils/jettonTransfer'
 // Manifest: 404». Домен берём текущий (prod — himeraprotocol.pro).
 const MANIFEST_URL = `${window.location.origin}/tonconnect-manifest.json`
 
-// Газ на один перевод: 0.05 TON уходит на jetton-wallet, чтобы он смог
-// выполнить transfer. Реальная стоимость ~0.037 TON, остальное — запас.
-const TRANSFER_JETTON_AMOUNT = '0.05'
+// Сколько прикладывать к переводу, если тарифы сети получить не удалось.
+// В норме сумма приходит с бэкенда (batch.transferFee) и считается по
+// актуальным конфигам блокчейна. Аварийное значение держим равным
+// backend ton_fees.FALLBACK_ATTACHED_VALUE: два контракта (старый testnet и
+// новый mainnet) требуют разного — старый около 0.041 TON, новый 0.0021 TON,
+// поэтому запас берём по старшему требованию.
+const FALLBACK_TRANSFER_TON = '0.06'
 
 // Больше кошелёк не соберёт в одну транзакцию.
 const MAX_TRANSFERS_PER_REQUEST = 255
@@ -110,6 +114,16 @@ export function PayBatchButton({
     [items],
   )
 
+  // Сумма TON на один перевод: с бэкенда (по тарифам сети) либо запас.
+  // Недобор здесь = контракт отклонит перевод (not_enough_gas), поэтому
+  // fallback намеренно больше расчётного минимума.
+  const perTransferTon = useMemo(() => {
+    const fromServer = batch.transferFee?.amountTon
+    return fromServer && fromServer !== '0' ? fromServer : FALLBACK_TRANSFER_TON
+  }, [batch.transferFee?.amountTon])
+
+  const feeIsEstimated = !batch.transferFee?.amountTon
+
   const handlePay = useCallback(async () => {
     if (!wallet) {
       onError('Сначала подключите кошелёк.')
@@ -157,7 +171,7 @@ export function PayBatchButton({
       // destination в payload — адрес ВЛАДЕЛЬЦА (игрока), не jetton-кошелёк.
       const messages = items.map((item) => ({
         address: senderWallet,
-        amount: toNano(TRANSFER_JETTON_AMOUNT).toString(),
+        amount: toNano(perTransferTon).toString(),
         payload: buildTransferPayload(
           item.amountRootNano,
           item.toAddress,
@@ -186,20 +200,39 @@ export function PayBatchButton({
     } finally {
       setSigning(false)
     }
-  }, [wallet, items, tonConnectUI, onSigned, onError])
+  }, [wallet, items, tonConnectUI, onSigned, onError, perTransferTon])
 
   const label = signing
     ? 'Ожидание подписи…'
     : `Оплатить батч (${items.length}) · ${formatRootFromNano(totalNano)} ROOT`
 
+  // Комиссия сети — деньги владельца, не игрока. Показываем до подписи,
+  // чтобы сумма в окне кошелька не была сюрпризом.
+  const totalTonFee = batch.transferFee?.totalTon
+  const feeNote = feeIsEstimated
+    ? `Тарифы сети недоступны — прикладываем запас ${perTransferTon} TON на перевод.`
+    : `${perTransferTon} TON × ${items.length} = ${totalTonFee} TON комиссии сети`
+
   return (
-    <button
-      className="admin-primary"
-      onClick={() => void handlePay()}
-      disabled={disabled || signing || !wallet || items.length === 0}
-      title={!wallet ? 'Подключите кошелёк, чтобы оплатить батч' : undefined}
-    >
-      {label}
-    </button>
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
+      <button
+        className="admin-primary"
+        onClick={() => void handlePay()}
+        disabled={disabled || signing || !wallet || items.length === 0}
+        title={!wallet ? 'Подключите кошелёк, чтобы оплатить батч' : undefined}
+      >
+        {label}
+      </button>
+      <span
+        className="admin-muted"
+        style={{
+          fontSize: 11,
+          // Предупреждение о запасе — цветом внимания, обычная смета — серым.
+          color: feeIsEstimated ? '#ffd479' : undefined,
+        }}
+      >
+        {feeNote}
+      </span>
+    </span>
   )
 }

@@ -42,6 +42,12 @@ JETTON_INTERNAL_TRANSFER_OP = 0x178D4519
 JETTON_WALLET_DATA_METHOD = "get_wallet_data"
 # Комиссия, которую Jetton wallet берёт за обработку transfer (наноTON):
 # отправляем transfer-сообщением вместе с ним, чтобы кошельку хватило TON.
+#
+# Должна быть не меньше требования контракта: старый jetton-кошелёк (testnet
+# сейчас) требует ~0.041 TON, новый (mainnet) — ~0.0021 TON. Расчёт по
+# актуальным тарифам сети — app/ton_fees.py. Здесь консервативное значение
+# для legacy-пути; в UI сумма приходит из батча (transferFee) и считается
+# динамически, эта константа используется только при прямой отправке.
 JETTON_TRANSFER_GAS = 60_000_000  # 0.06 TON
 
 # query_id в TEP-74 transfer — uint64 (A7: уникальный id попытки выплаты).
