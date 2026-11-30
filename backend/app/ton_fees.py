@@ -40,15 +40,15 @@ from dataclasses import dataclass
 
 # --- Новый контракт: gas.fc (ton-blockchain/jetton-contract) ----------------
 # Сколько единиц газа съедает каждый этап перевода.
-SEND_TRANSFER_GAS = 10_065
-RECEIVE_TRANSFER_GAS = 10_435
+SEND_TRANSFER_GAS = 8_923
+RECEIVE_TRANSFER_GAS = 10_121
 
 # Размеры состояния jetton-кошелька — по ним считается аренда.
-JETTON_WALLET_BITS = 1_033
-JETTON_WALLET_CELLS = 3
+JETTON_WALLET_BITS = 7_563
+JETTON_WALLET_CELLS = 17
 # StateInit — отдельный набор, по нему считается надбавка за пересылку init.
-JETTON_WALLET_INITSTATE_BITS = 931
-JETTON_WALLET_INITSTATE_CELLS = 3
+JETTON_WALLET_INITSTATE_BITS = 7_461
+JETTON_WALLET_INITSTATE_CELLS = 17
 
 # Аренда места под кошелёк получателя, которую контракт требует оплатить.
 MIN_STORAGE_DURATION_SECONDS = 5 * 365 * 24 * 3600  # 5 лет, из gas.fc

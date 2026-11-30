@@ -84,10 +84,10 @@ class TestForwardAndStorage(unittest.TestCase):
 
 class TestContractMinimums(unittest.TestCase):
     def test_new_contract_minimum_is_about_2_milli_ton(self):
-        # ~0.0021 TON: газ двух этапов + пересылки + аренда на 5 лет.
+        # ~0.0048 TON без library: газ двух этапов + пересылка + большая StateInit.
         value = new_contract_minimum(MAINNET_FEES)
         self.assertGreater(value, 1_500_000)
-        self.assertLess(value, 3_000_000)
+        self.assertLess(value, 5_000_000)
 
     def test_old_contract_minimum_is_about_41_milli_ton(self):
         # Старый контракт: 2 * 0.015 + 0.01 + пересылка ~= 0.041 TON.
