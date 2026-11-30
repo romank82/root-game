@@ -378,15 +378,30 @@ def _normalize_query_id(query_id: int | str | None) -> int:
 
 
 def _jetton_transfer_body(
-    to_address: Address, amount_nano: int, query_id: int
+    to_address: Address,
+    amount_nano: int,
+    query_id: int,
+    response_dest: Address | None = None,
 ) -> Cell:
     """Тело transfer (TEP-74) в Jetton wallet: OP, сумма, получатель.
 
     Поля: query_id (uint64, A7 — id payout attempt), jetton_amount=amount_nano,
-    to_owner, response_dest=None, custom_payload=None, forward_ton_amount=0,
+    to_owner, response_destination, custom_payload=None, forward_ton_amount=0,
     forward_payload=None.
     Комиссию за обработку transfer Jetton wallet берёт из value сообщения
     (передаётся через amount=JETTON_TRANSFER_GAS в wallet.transfer).
+
+    ВАЖНО про response_destination. Это адрес, куда контракт возвращает
+    остаток приложенных TON после оплаты газа и аренды. Если он addr_none
+    («некуда возвращать»), остаток ОСТАЁТСЯ на jetton-кошельке получателя
+    навсегда — в контракте нет метода вывода TON, и забрать их нельзя.
+    Проверено в testnet: три перевода оставили на кошельке получателя
+    0.0976 TON при оплаченных 0.0506 на перевод.
+
+    Поэтому по умолчанию указываем кошелёк выплат: излишек вернётся нам
+    сообщением excesses, а фактическая стоимость выплаты упадёт примерно
+    вдвое. Контракт возвращает ровно остаток после вычетов, а не весь
+    баланс, поэтому кошелёк получателя не «обнулится» и ROOT не замёрзнут.
     """
     return (
         begin_cell()
@@ -394,7 +409,7 @@ def _jetton_transfer_body(
         .store_uint(query_id, 64)  # query_id (A7: уникальный id выплаты)
         .store_coins(amount_nano)  # jetton_amount (сумма в наноROOT)
         .store_address(to_address)  # to_owner — TON-адрес игрока
-        .store_address(None)  # response_dest
+        .store_address(response_dest)  # response_destination: куда вернуть сдачу
         .store_bit(0)  # custom_payload: None
         .store_coins(0)  # forward_ton_amount: 0 (без комментария)
         .store_bit(0)  # forward_payload: None
@@ -470,8 +485,10 @@ async def send_jetton_transfer(
         jetton_wallet_address = await get_jetton_wallet_address(
             minter, wallet.address, provider
         )
+        # Сдача возвращается на кошелёк выплат, а не теряется на кошельке
+        # получателя (см. docstring _jetton_transfer_body).
         body = _jetton_transfer_body(
-            destination, amount_nano, normalized_query_id
+            destination, amount_nano, normalized_query_id, response_dest=wallet.address
         )
         # tx hash приходит из provider.raw_send_message (hash сообщения).
         return await wallet.transfer(

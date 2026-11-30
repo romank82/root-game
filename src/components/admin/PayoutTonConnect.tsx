@@ -176,6 +176,10 @@ export function PayBatchButton({
           item.amountRootNano,
           item.toAddress,
           item.queryId as string,
+          // Сдача (остаток приложенных TON) возвращается на кошелёк выплат.
+          // Адрес отправителя берём свой же jetton-кошелёк — но нужен адрес
+          // ВЛАДЕЛЬЦА кошелька выплат, он приходит с бэкенда отдельным полем.
+          batch.payoutWallet ?? null,
         ),
       }))
 

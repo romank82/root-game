@@ -240,6 +240,10 @@ def get_payout_batch(
     # отбивается (bounce) и деньги не доходят. Именно это случилось на
     # первой реальной выплате.
     result["senderJettonWallet"] = _resolve_sender_jetton_wallet()
+    # Адрес ВЛАДЕЛЬЦА кошелька выплат (не его jetton-кошелёк): именно сюда
+    # фронтенд просит контракт вернуть остаток приложенных TON, чтобы сдача не
+    # оседала навсегда на кошельке получателя.
+    result["payoutWallet"] = _resolve_payout_wallet()
     result["transferFee"] = _resolve_transfer_fee(len(result.get("items") or []))
     return result
 
@@ -271,6 +275,19 @@ def _resolve_sender_jetton_wallet() -> str | None:
     if address:
         _SENDER_JETTON_CACHE = address
     return address
+
+
+def _resolve_payout_wallet() -> str | None:
+    """Адрес кошелька выплат из CMS — получатель сдачи по переводу ROOT.
+
+    Не путать с senderJettonWallet: там jetton-кошелёк, куда уходит сообщение
+    transfer, а здесь обычный адрес владельца, куда контракт вернёт остаток
+    приложенных TON (response_destination).
+    """
+    from app.ton_payout_lookup import _read_payout_wallet
+
+    wallet = _read_payout_wallet()
+    return wallet or None
 
 
 def _resolve_transfer_fee(item_count: int) -> dict[str, Any]:

@@ -12,7 +12,7 @@ export const JETTON_TRANSFER_OP = 0xf8a7ea5
  *   query_id:uint64         <- ключ сверки с заявкой на бэкенде
  *   amount:coins            <- сумма ROOT в nano
  *   destination:MsgAddress  <- адрес ВЛАДЕЛЬЦА (игрока), НЕ его jetton-wallet
- *   response_destination:MsgAddress (none)
+ *   response_destination:MsgAddress <- кошелёк выплат (туда вернётся сдача)
  *   custom_payload:(Maybe ^Cell) = 0
  *   forward_ton_amount:coins = 0
  *   forward_payload:(Either Cell ^Cell) = 0
@@ -32,13 +32,19 @@ export function buildTransferPayload(
   amountNano: number,
   ownerAddress: string,
   queryId: string,
+  responseAddress: string | null = null,
 ): string {
   const cell = beginCell()
     .storeUint(JETTON_TRANSFER_OP, 32)
     .storeUint(BigInt(queryId), 64)
     .storeCoins(amountNano)
     .storeAddress(Address.parse(ownerAddress))
-    .storeAddress(null) // response_destination
+    // response_destination. Сюда контракт вернёт остаток приложенных TON
+    // после оплаты газа и аренды. Если поставить null (addr_none), остаток
+    // ОСТАЁТСЯ на jetton-кошельке получателя навсегда: метода вывода TON в
+    // контракте нет. Замерено в testnet — три перевода оставили 0.0976 TON
+    // на кошельке получателя при оплаченных 0.0506 на перевод.
+    .storeAddress(responseAddress ? Address.parse(responseAddress) : null) // response_destination
     .storeMaybeRef(null) // custom_payload
     .storeCoins(0) // forward_ton_amount
     .storeMaybeRef(null) // forward_payload
