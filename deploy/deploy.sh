@@ -65,10 +65,12 @@ mkdir -p "$FRONTEND_ROOT/game"
 find "$FRONTEND_ROOT/game" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a dist/. "$FRONTEND_ROOT/game"/
 
-# Статика сайта: index.html и token.html + шрифты.
+# Статика сайта: index.html, token.html, i18n.js + шрифты.
+# i18n.js вынесен из HTML отдельным файлом: CSP страниц сайта —
+# script-src 'self' без 'unsafe-inline', встроенный скрипт браузер блокирует.
 # Шрифты берём из public/fonts (исходник): сайт использует их по /fonts/,
 # игра получает свою копию внутри game/fonts при сборке Vite.
-cp -a site/index.html site/token.html "$FRONTEND_ROOT"/
+cp -a site/index.html site/token.html site/i18n.js "$FRONTEND_ROOT"/
 mkdir -p "$FRONTEND_ROOT/fonts"
 cp -a public/fonts/*.woff2 "$FRONTEND_ROOT/fonts"/
 
