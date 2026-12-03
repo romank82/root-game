@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 200 200">
+  <!-- ROOT — Himera Protocol. Engraved coin mark.
+       Тёмный металл, тонкое золото, радикал (корень) в ромбе. -->
+  <defs>
+    <radialGradient id="coin" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#1c1306"/>
+      <stop offset="100%" stop-color="#070502"/>
+    </radialGradient>
+  </defs>
+
+  <!-- поле монеты -->
+  <circle cx="100" cy="100" r="95" fill="url(#coin)"/>
+
+  <!-- внешний обод -->
+  <circle cx="100" cy="100" r="91" fill="none" stroke="#d29a2e" stroke-width="3.2"/>
+
+  <!-- пунктирный кант -->
+  <circle cx="100" cy="100" r="84.5" fill="none" stroke="#d29a2e"
+          stroke-width="1.5" stroke-dasharray="2 5" opacity="0.7"/>
+
+  <!-- внутреннее тонкое кольцо -->
+  <circle cx="100" cy="100" r="77.5" fill="none" stroke="#8a6a1f"
+          stroke-width="1.1" opacity="0.6"/>
+
+  <!-- знак: ромб -->
+  <path d="M100 44 L146 100 L100 156 L54 100 Z" fill="none"
+        stroke="#ffe3a0" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- знак: радикал -->
+  <path d="M68 102 L80 102 L90 81 L110 118 L122 102 L132 102"
+        fill="none" stroke="#ffe3a0" stroke-width="5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- уголки-маркировка -->
+  <g stroke="#8a6a1f" stroke-width="1.2" opacity="0.8" fill="none">
+    <path d="M60 60 L69 60 L60 69"/>
+    <path d="M140 60 L131 60 L140 69"/>
+    <path d="M60 140 L69 140 L60 131"/>
+    <path d="M140 140 L131 140 L140 131"/>
+  </g>
+</svg>
