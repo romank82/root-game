@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>CHIMERA — архивный контур</title>
+<meta name="description" content="CHIMERA — интерактивная художественная игра об исследовании города и восстановлении повреждённого архивного контура. Telegram Mini App." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="CHIMERA — архивный контур" />
+<meta property="og:description" content="Наблюдатель восстанавливает повреждённый архивный контур. Часть записей восстановить нельзя." />
+<meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
+<meta name="theme-color" content="#050706" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preload" href="/fonts/Unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/Manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+  @font-face{font-family:'Unbounded';src:url('/fonts/Unbounded-cyrillic.woff2') format('woff2');font-weight:200 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:'Unbounded';src:url('/fonts/Unbounded-latin.woff2') format('woff2');font-weight:200 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Manrope';src:url('/fonts/Manrope-cyrillic.woff2') format('woff2');font-weight:200 800;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:'Manrope';src:url('/fonts/Manrope-latin.woff2') format('woff2');font-weight:200 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'JetBrains Mono';src:url('/fonts/JetBrainsMono-cyrillic.woff2') format('woff2');font-weight:100 800;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:'JetBrains Mono';src:url('/fonts/JetBrainsMono-latin.woff2') format('woff2');font-weight:100 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+  :root{
+    --bg:#050706;
+    --bg-soft:#0a0f0d;
+    --panel:rgba(10,18,15,.72);
+    --line:rgba(86,255,176,.16);
+    --line-strong:rgba(86,255,176,.34);
+    --neon:#56ffb0;
+    --neon-dim:rgba(86,255,176,.62);
+    --text:#d6e5dd;
+    --muted:#7d948a;
+    --warn:#ffb454;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;
+    --display:'Unbounded','Manrope',system-ui,sans-serif;
+    --body:'Manrope',system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--body);
+    font-size:16px;
+    line-height:1.62;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* Фон: сетка + мягкое свечение. Без картинок — только CSS. */
+  body::before{
+    content:'';position:fixed;inset:0;z-index:-2;
+    background:
+      radial-gradient(ellipse 70% 50% at 50% -10%,rgba(86,255,176,.13),transparent 70%),
+      radial-gradient(ellipse 40% 40% at 85% 15%,rgba(86,255,176,.06),transparent 70%),
+      var(--bg);
+  }
+  body::after{
+    content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background-image:
+      linear-gradient(rgba(86,255,176,.045) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(86,255,176,.045) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(ellipse 80% 70% at 50% 0%,#000 20%,transparent 78%);
+    -webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 0%,#000 20%,transparent 78%);
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 24px}
+
+  /* ---------- Шапка ---------- */
+  header{
+    position:sticky;top:0;z-index:50;
+    border-bottom:1px solid var(--line);
+    backdrop-filter:blur(14px);
+    background:rgba(5,7,6,.72);
+  }
+  .nav{display:flex;align-items:center;gap:28px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.16em}
+  .brand svg{width:26px;height:26px;flex:none}
+  .nav-links{display:flex;gap:22px;margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .nav-links a{transition:color .2s}
+  .nav-links a:hover{color:var(--neon)}
+  .nav-cta{
+    font-family:var(--mono);font-size:12px;letter-spacing:.09em;text-transform:uppercase;
+    padding:9px 16px;border:1px solid var(--line-strong);border-radius:2px;
+    color:var(--neon);transition:background .2s,box-shadow .2s;
+  }
+  .nav-cta:hover{background:rgba(86,255,176,.09);box-shadow:0 0 22px rgba(86,255,176,.18)}
+
+  /* ---------- Секции ---------- */
+  section{padding:88px 0;position:relative}
+  .eyebrow{
+    font-family:var(--mono);font-size:11px;letter-spacing:.24em;text-transform:uppercase;
+    color:var(--neon-dim);margin-bottom:18px;display:flex;align-items:center;gap:10px;
+  }
+  .eyebrow::before{content:'';width:22px;height:1px;background:var(--neon-dim);flex:none}
+  h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.12;letter-spacing:-.01em}
+  h1{font-size:clamp(2.1rem,5.4vw,4rem)}
+  h2{font-size:clamp(1.5rem,3.4vw,2.3rem);margin-bottom:20px}
+  h3{font-size:1.03rem;margin-bottom:10px;letter-spacing:0}
+  p{color:var(--muted)}
+  .lead{font-size:clamp(1rem,1.6vw,1.13rem);color:var(--text);max-width:62ch}
+
+  /* ---------- Главный экран ---------- */
+  .hero{padding:clamp(64px,11vh,120px) 0 96px}
+  .hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center}
+  .stamp{
+    display:inline-flex;align-items:center;gap:9px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--muted);border:1px solid var(--line);border-radius:2px;
+    padding:7px 12px;margin-bottom:26px;background:rgba(86,255,176,.03);
+  }
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--warn);box-shadow:0 0 9px var(--warn);animation:pulse 2.4s ease-in-out infinite;flex:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .hero h1 span{color:var(--neon)}
+  .hero .lead{margin-top:24px}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px}
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;
+    font-family:var(--mono);font-size:13px;letter-spacing:.08em;text-transform:uppercase;
+    padding:15px 26px;border-radius:2px;border:1px solid transparent;
+    transition:transform .16s,box-shadow .22s,background .2s;
+  }
+  .btn-primary{background:var(--neon);color:#03110c;font-weight:700;box-shadow:0 0 34px rgba(86,255,176,.22)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 0 48px rgba(86,255,176,.4)}
+  .btn-ghost{border-color:var(--line-strong);color:var(--neon)}
+  .btn-ghost:hover{background:rgba(86,255,176,.08)}
+
+  /* Схема-визуал: контур из фрагментов */
+  .glyph{
+    position:relative;aspect-ratio:1;display:grid;place-items:center;
+    border:1px solid var(--line);border-radius:50%;
+    background:radial-gradient(circle at 50% 50%,rgba(86,255,176,.07),transparent 66%);
+  }
+  .glyph svg{width:78%;height:78%}
+  .glyph .ring{
+    position:absolute;inset:8%;border:1px dashed rgba(86,255,176,.2);border-radius:50%;
+    animation:spin 44s linear infinite;
+  }
+  .glyph .ring2{inset:19%;border-style:solid;border-color:rgba(86,255,176,.11);animation-duration:70s;animation-direction:reverse}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- Показатели ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+  .stat{background:var(--bg-soft);padding:26px 22px}
+  .stat b{display:block;font-family:var(--display);font-size:1.5rem;font-weight:700;color:var(--neon);line-height:1.1}
+  .stat span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:block;margin-top:8px}
+
+  /* ---------- Механики ---------- */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+  .card{background:var(--bg-soft);padding:28px 24px;transition:background .22s}
+  .card:hover{background:#0d1713}
+  .card .num{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--neon-dim);display:block;margin-bottom:14px}
+  .card p{font-size:.94rem;line-height:1.6}
+
+  /* ---------- Легенда ---------- */
+  .legend{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start}
+  .quote{
+    border-left:2px solid var(--neon);padding:4px 0 4px 22px;margin:26px 0;
+    font-family:var(--display);font-weight:400;font-size:clamp(1rem,1.8vw,1.2rem);
+    color:var(--text);line-height:1.55;
+  }
+  .quote small{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:14px}
+
+  /* ---------- Токен ---------- */
+  .token-band{
+    border:1px solid var(--line-strong);border-radius:2px;
+    background:linear-gradient(135deg,rgba(86,255,176,.055),rgba(86,255,176,.012));
+    padding:clamp(28px,4vw,44px);display:grid;grid-template-columns:auto 1fr auto;gap:32px;align-items:center;
+  }
+  .token-band img{width:96px;height:96px;border-radius:50%;box-shadow:0 0 46px rgba(86,255,176,.2)}
+  .token-band h3{font-size:1.25rem;margin-bottom:6px}
+  .token-band p{font-size:.92rem;max-width:52ch}
+
+  /* ---------- Дисклеймер ---------- */
+  .disclaimer{
+    border:1px solid rgba(255,180,84,.3);border-radius:2px;
+    background:rgba(255,180,84,.045);padding:24px 26px;
+  }
+  .disclaimer .eyebrow{color:var(--warn);margin-bottom:12px}
+  .disclaimer .eyebrow::before{background:var(--warn)}
+  .disclaimer p{color:#c9b79a;font-size:.9rem;max-width:76ch}
+
+  /* ---------- Подвал ---------- */
+  footer{border-top:1px solid var(--line);padding:44px 0}
+  .foot{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between}
+  .foot-links{display:flex;gap:22px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .foot-links a:hover{color:var(--neon)}
+  .foot small{font-family:var(--mono);font-size:10px;color:#4f6157;letter-spacing:.06em}
+
+  @media(max-width:900px){
+    .hero-grid,.legend{grid-template-columns:1fr;gap:40px}
+    .glyph{max-width:340px;margin:0 auto;order:-1}
+    .cards{grid-template-columns:1fr 1fr}
+    .stats{grid-template-columns:1fr 1fr}
+    .token-band{grid-template-columns:1fr;text-align:left;gap:22px}
+    .token-band img{width:72px;height:72px}
+  }
+  @media(max-width:620px){
+    .nav-links{display:none}
+    .cards{grid-template-columns:1fr}
+    section{padding:64px 0}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" stroke="#56ffb0" stroke-width="1.5" stroke-dasharray="4 5" opacity=".5"/>
+        <path d="M32 8 L52 42 H12 Z" stroke="#56ffb0" stroke-width="1.8" stroke-linejoin="round"/>
+        <circle cx="32" cy="32" r="7" stroke="#56ffb0" stroke-width="1.8"/>
+      </svg>
+      CHIMERA
+    </a>
+    <nav class="nav-links">
+      <a href="#legend">Легенда</a>
+      <a href="#mechanics">Механики</a>
+      <a href="/token">Токен</a>
+    </nav>
+    <a class="nav-cta" href="/game">Открыть игру</a>
+  </div>
+</header>
+
+<main>
+
+<!-- ГЕРОЙ -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="stamp"><i class="dot"></i> Контур активен · PROTOCOL 01</span>
+      <h1>Архив, собранный<br>из <span>несовместимых</span><br>фрагментов</h1>
+      <p class="lead">
+        CHIMERA — архивный контур, который собирает себя из обломков записей.
+        Вы — наблюдатель, получивший входящий пакет от отправителя, который
+        не пожелал быть названным. Задача одна: восстановить то, что ещё
+        поддаётся восстановлению.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/game">
+          Открыть контур
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="btn btn-ghost" href="#legend">Что это такое</a>
+      </div>
+    </div>
+
+    <div class="glyph" aria-hidden="true">
+      <div class="ring"></div>
+      <div class="ring ring2"></div>
+      <svg viewBox="0 0 200 200" fill="none">
+        <g stroke="#56ffb0" stroke-width="1.4" opacity=".85">
+          <path d="M100 22 L164 88 L136 168 L64 168 L36 88 Z" stroke-linejoin="round"/>
+          <path d="M100 22 L100 100 L136 168" opacity=".45"/>
+          <path d="M100 22 L64 168" opacity=".3"/>
+          <path d="M36 88 L164 88" opacity=".45"/>
+          <path d="M100 100 L164 88" opacity=".3"/>
+          <path d="M100 100 L36 88" opacity=".3"/>
+          <path d="M100 100 L64 168" opacity=".3"/>
+        </g>
+        <circle cx="100" cy="100" r="11" stroke="#56ffb0" stroke-width="1.8"/>
+        <circle cx="100" cy="100" r="3.5" fill="#56ffb0"/>
+        <g fill="#56ffb0">
+          <circle cx="100" cy="22" r="3"/>
+          <circle cx="164" cy="88" r="3"/>
+          <circle cx="136" cy="168" r="3"/>
+          <circle cx="64" cy="168" r="3"/>
+          <circle cx="36" cy="88" r="3"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- ПОКАЗАТЕЛИ -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><b>6</b><span>механик в контуре</span></div>
+      <div class="stat"><b>15</b><span>этапов разработки</span></div>
+      <div class="stat"><b>3</b><span>попытки на миссию</span></div>
+      <div class="stat"><b>1</b><span>актив — ROOT</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ЛЕГЕНДА -->
+<section id="legend">
+  <div class="wrap legend">
+    <div>
+      <div class="eyebrow">Легенда</div>
+      <h2>Химера — это не существо</h2>
+      <p>
+        Химера в мифологии — то, что собрано из частей, которые не должны были
+        соединиться. В игре это буквально: архивный контур, сшитый из
+        повреждённых пакетов, потерянных записей и чужих сегментов.
+      </p>
+      <div class="quote">
+        Часть записей восстановить нельзя.<br>
+        Часть — не нужно было восстанавливать.
+        <small>Из брифинга наблюдателя</small>
+      </div>
+      <p>
+        Поэтому здесь нет врага, которого надо победить. Есть работа:
+        прочитать пакет, найти безопасную точку, снять слепок, собрать
+        последовательность из перемешанных блоков. Контур либо держится,
+        либо рассыпается снова.
+      </p>
+    </div>
+    <div>
+      <div class="eyebrow">Рамка</div>
+      <h3 style="margin-bottom:16px">Честно о том, что это</h3>
+      <p style="font-size:.95rem">
+        CHIMERA — интерактивная художественная игра. Она не получает доступ
+        к вашим файлам, настройкам или устройству. Участие можно остановить
+        в любой момент, прогресс сохраняется.
+      </p>
+      <p style="font-size:.95rem;margin-top:18px">
+        Геолокация и камера используются только там, где этого требует
+        механика сканирования точки, и только с вашего разрешения.
+      </p>
+      <p style="font-size:.95rem;margin-top:18px">
+        Игра работает как Telegram Mini App — отдельно устанавливать
+        ничего не нужно.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- МЕХАНИКИ -->
+<section id="mechanics" style="padding-top:0">
+  <div class="wrap">
+    <div class="eyebrow">Механики</div>
+    <h2>Что делает наблюдатель</h2>
+    <div class="cards">
+      <div class="card">
+        <span class="num">01 / СКАНИРОВАНИЕ</span>
+        <h3>Найти точку</h3>
+        <p>Радар показывает безопасную точку сканирования. Нужно подойти ближе радиуса и снять AR-слепок через камеру.</p>
+      </div>
+      <div class="card">
+        <span class="num">02 / ВОССТАНОВЛЕНИЕ</span>
+        <h3>Собрать порядок</h3>
+        <p>Code Repair: из перемешанных блоков собрать правильную последовательность. Ошибка — попытка потрачена.</p>
+      </div>
+      <div class="card">
+        <span class="num">03 / СВЕРКА</span>
+        <h3>Найти пары</h3>
+        <p>Memory: совместимые фрагменты совпадают попарно. Несовместимые остаются на поле до конца раунда.</p>
+      </div>
+      <div class="card">
+        <span class="num">04 / ДОСТУП</span>
+        <h3>Вскрыть узел</h3>
+        <p>Cipher: кодовый замок повреждённого узла. Часть символов восстанавливается по логике самого архива.</p>
+      </div>
+      <div class="card">
+        <span class="num">05 / КОМАНДА</span>
+        <h3>Собрать группу</h3>
+        <p>Командные миссии: все участники отмечаются в зоне. Волны проходят, пока хотя бы один держит контур.</p>
+      </div>
+      <div class="card">
+        <span class="num">06 / ОБМЕН</span>
+        <h3>Передать ROOT</h3>
+        <p>Внутриигровая валюта переводится другим наблюдателям, тратится в магазине и выводится в TON.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ТОКЕН -->
+<section id="token" style="padding-top:0">
+  <div class="wrap">
+    <div class="eyebrow">Экономика</div>
+    <h2>Один актив — ROOT</h2>
+    <p class="lead" style="margin-bottom:32px">
+      ROOT в игре и ROOT в блокчейне — один и тот же актив. Заработанное
+      можно вывести, внесённое — тратить наравне с заработанным.
+    </p>
+    <a class="token-band" href="/token">
+      <img src="/root-token.png" alt="Жетон ROOT" />
+      <div>
+        <h3>ROOT · Jetton в сети TON</h3>
+        <p>Стандартный jetton-минтер, 8 знаков после запятой, эмиссия
+        зафиксирована один раз. Админство отзывается после выпуска —
+        допечатать или изменить метаданные не сможет никто.</p>
+      </div>
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="flex:none"><path d="M3 8h9M8 4l4 4-4 4" stroke="#56ffb0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<!-- ДИСКЛЕЙМЕР -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="disclaimer">
+      <div class="eyebrow">Важно</div>
+      <p>
+        CHIMERA — интерактивная художественная игра, а не финансовый инструмент.
+        ROOT — игровой утилитарный токен; он не является инвестиционным
+        продуктом, не обещает доходности и может использоваться только внутри
+        проекта. Стоимость токенов может быть нулевой.
+      </p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <small>© 2026 HIMERA PROTOCOL · CHIMERA: PROTOCOL 01</small>
+    <div class="foot-links">
+      <a href="/game">Игра</a>
+      <a href="/token">Токен</a>
+      <a href="https://t.me/HIMERAPROTOCOLBOT">Telegram</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

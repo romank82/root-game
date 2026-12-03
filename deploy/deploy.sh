@@ -10,10 +10,15 @@
 set -eu
 
 APP_ROOT="${APP_ROOT:-/opt/root-game}"
-FRONTEND_ROOT="${FRONTEND_ROOT:-$APP_ROOT/frontend/dist}"
+FRONTEND_ROOT="${FRONTEND_ROOT:-$APP_ROOT/frontend/site-root}"
 VENV="$APP_ROOT/backend/venv"
 SERVICE_ROOT="root-game"
 SERVICE_POLLER="root-game-deposit-poller"
+
+# Файлы из public/, адреса которых зашиты в метаданные жетона и в манифест
+# TON Connect. Их нельзя переносить в /game/: опубликованные URL
+# (https://himeraprotocol.pro/root-token.png) должны продолжать работать.
+ROOT_ASSETS="favicon.svg root-token.png root-token-180.png root-token.svg root-jetton.json tonconnect-manifest.json"
 
 step() { printf '\n=== %s ===\n' "$1"; }
 
@@ -48,44 +53,62 @@ BUILT_ASSET="$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head 
 echo "собран бандл: $BUILT_ASSET"
 
 step "4/7 Выкладка фронтенда в $FRONTEND_ROOT"
-# Копируем содержимое, затем удаляем ассеты, на которые больше не ссылается
-# index.html: каталог не должен разрастаться старыми бандлами.
-mkdir -p "$FRONTEND_ROOT"
-cp -a dist/. "$FRONTEND_ROOT"/
-# Собираем имена ВСЕХ ассетов, на которые ссылается свежий index.html —
-# не только .js, но и .css (иначе стили удаляются и интерфейс теряет
-# оформление). Всё остальное в assets/ — мусор от прошлых сборок.
-REFERENCED_ASSETS="$(grep -oE 'assets/[A-Za-z0-9_.-]+\.(js|css)' "$FRONTEND_ROOT/index.html" | sed 's|assets/||' | sort -u)"
+# Структура корня nginx:
+#   index.html, token.html   — сайт проекта
+#   game/                    — сборка Vite (base='/game/')
+#   картинки и JSON жетона   — в корне, адреса уже опубликованы
+# Копируем сборку в game/, затем кладём статику сайта и корневые файлы.
+mkdir -p "$FRONTEND_ROOT/game"
+
+# Чистим прошлую сборку игры целиком: assets/ с хешами копится, а старые
+# index.html могли бы остаться, если новая сборка их не перезапишет.
+find "$FRONTEND_ROOT/game" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a dist/. "$FRONTEND_ROOT/game"/
+
+# Статика сайта: index.html и token.html + шрифты.
+# Шрифты берём из public/fonts (исходник): сайт использует их по /fonts/,
+# игра получает свою копию внутри game/fonts при сборке Vite.
+cp -a site/index.html site/token.html "$FRONTEND_ROOT"/
+mkdir -p "$FRONTEND_ROOT/fonts"
+cp -a public/fonts/*.woff2 "$FRONTEND_ROOT/fonts"/
+
+# Корневые файлы: только явный список, чтобы не тащить в корень весь public/
+# (models/, icons.svg и прочее нужны только игре).
+for f in $ROOT_ASSETS; do
+    if [ -f "dist/$f" ]; then
+        cp -a "dist/$f" "$FRONTEND_ROOT/$f"
+    else
+        echo "ОШИБКА: dist/$f не найден — адрес в метаданных жетона сломается"
+        exit 1
+    fi
+done
+echo "корневые файлы: $ROOT_ASSETS"
+
+REFERENCED_ASSETS="$(grep -oE 'assets/[A-Za-z0-9_.-]+\.(js|css)' "$FRONTEND_ROOT/game/index.html" | sed 's|assets/||' | sort -u)"
 if [ -z "$REFERENCED_ASSETS" ]; then
-    echo "ОШИБКА: в index.html не найдено ни одного ассета"
+    echo "ОШИБКА: в game/index.html не найдено ни одного ассета"
     exit 1
 fi
 echo "ассеты новой сборки:"
 echo "$REFERENCED_ASSETS" | sed 's/^/  - /'
-find "$FRONTEND_ROOT/assets" -maxdepth 1 -type f \( -name 'index-*' -o -name '*.css' \) 2>/dev/null | while read -r old; do
-    name="$(basename "$old")"
-    if ! printf '%s\n' "$REFERENCED_ASSETS" | grep -qxF "$name"; then
-        rm -f "$old"
-        echo "  удалён старый: $name"
-    fi
-done
+
 # Проверяем, что каждый ассет из index.html реально существует на диске.
 MISSING=0
 for name in $REFERENCED_ASSETS; do
-    if [ ! -f "$FRONTEND_ROOT/assets/$name" ]; then
-        echo "ОШИБКА: index.html ссылается на assets/$name, но файла нет"
+    if [ ! -f "$FRONTEND_ROOT/game/assets/$name" ]; then
+        echo "ОШИБКА: game/index.html ссылается на assets/$name, но файла нет"
         MISSING=1
     fi
 done
 if [ "$MISSING" -ne 0 ]; then
     exit 1
 fi
-DEPLOYED_ASSET="$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' "$FRONTEND_ROOT/index.html" | head -1)"
+DEPLOYED_ASSET="$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' "$FRONTEND_ROOT/game/index.html" | head -1)"
 if [ "$DEPLOYED_ASSET" != "$BUILT_ASSET" ]; then
-    echo "ОШИБКА: index.html указывает на $DEPLOYED_ASSET, ожидался $BUILT_ASSET"
+    echo "ОШИБКА: game/index.html указывает на $DEPLOYED_ASSET, ожидался $BUILT_ASSET"
     exit 1
 fi
-echo "выложено: $DEPLOYED_ASSET (+ CSS)"
+echo "выложено: game/$DEPLOYED_ASSET (+ CSS)"
 
 step "5/7 Миграции и зависимости бэкенда"
 "$VENV/bin/pip" install -q -r backend/requirements.txt
@@ -114,17 +137,41 @@ else
     exit 1
 fi
 
-# Проверяем, что nginx отдаёт именно новый бандл.
+# Проверяем, что nginx отдаёт новый бандл игры и страницы сайта.
 SITE_URL="${SITE_URL:-}"
 if [ -n "$SITE_URL" ]; then
-    SERVED="$(curl -fsS --max-time 10 "$SITE_URL/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)"
+    SERVED="$(curl -fsS --max-time 10 "$SITE_URL/game/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1)"
     if [ "$SERVED" = "$BUILT_ASSET" ]; then
-        echo "nginx отдаёт: $SERVED (совпадает)"
+        echo "nginx /game/ отдаёт: $SERVED (совпадает)"
     else
-        echo "ОШИБКА: nginx отдаёт $SERVED, ожидался $BUILT_ASSET"
+        echo "ОШИБКА: nginx /game/ отдаёт '$SERVED', ожидался '$BUILT_ASSET'"
         echo "проверьте root в /etc/nginx/sites-available/root-game"
         exit 1
     fi
+
+    if curl -fsS --max-time 10 "$SITE_URL/" | grep -q 'CHIMERA'; then
+        echo "nginx / отдаёт лендинг: OK"
+    else
+        echo "ОШИБКА: / не отдаёт лендинг"
+        exit 1
+    fi
+
+    if curl -fsS --max-time 10 "$SITE_URL/token" | grep -q 'ROOT'; then
+        echo "nginx /token отдаёт страницу токена: OK"
+    else
+        echo "ОШИБКА: /token не отдаёт страницу токена"
+        exit 1
+    fi
+
+    # Адреса из метаданных жетона обязаны отвечать: они уже опубликованы.
+    for f in root-token.png root-jetton.json tonconnect-manifest.json; do
+        if curl -fsS --max-time 10 -o /dev/null "$SITE_URL/$f"; then
+            echo "nginx /$f: OK"
+        else
+            echo "ОШИБКА: /$f не отдаётся"
+            exit 1
+        fi
+    done
 else
     echo "SITE_URL не задан — проверка выдачи nginx пропущена"
     echo "для полной проверки: SITE_URL=https://himeraprotocol.pro sh deploy/deploy.sh"

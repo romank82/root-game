@@ -26,7 +26,7 @@ import type { FontData } from '@react-three/drei'
 import type { Group } from 'three'
 
 /** Локальный typeface.json (из DejaVu Sans Bold), без CDN. */
-const FONT_URL = '/models/root-font.json'
+const FONT_URL = `${import.meta.env.BASE_URL}models/root-font.json`
 
 function GoldenComposition() {
   const groupRef = useRef<Group>(null)
