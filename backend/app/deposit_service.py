@@ -55,8 +55,6 @@ logger = logging.getLogger(__name__)
 DEPOSIT_ENABLED_KEY = "ton.deposit_enabled"
 DEPOSIT_WALLET_KEY = "ton.deposit_wallet"
 DEPOSIT_MIN_AMOUNT_KEY = "ton.min_deposit_root"
-# Резервный адрес приёма: кошелёк проекта, уже настроенный для выплат.
-PAYOUT_WALLET_KEY = "ton.payout_wallet"
 
 # Reference type immutable-проводки зачисления депозита.
 DEPOSIT_REFERENCE_TYPE = "jetton_deposit"
@@ -126,32 +124,19 @@ def _read_string_setting(session: Session, key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def resolve_deposit_owner_address(session: Session) -> str:
-    """Адрес владельца сейфа: ton.deposit_wallet, иначе ton.payout_wallet.
-
-    Отдельный адрес приёма нужен не всегда: один кошелёк проекта может и
-    принимать ROOT, и платить. Без fallback серверу требовалась бы вторая
-    ручная настройка, без которой депозит молча не работает.
-
-    Возвращает '' если не настроено ничего.
-    """
-    address = _read_string_setting(session, DEPOSIT_WALLET_KEY).strip()
-    if address:
-        return address
-    return _read_string_setting(session, PAYOUT_WALLET_KEY).strip()
-
-
 def get_deposit_wallet_address(session: Session) -> str:
-    """Адрес приёма ROOT-jetton (ton.deposit_wallet, иначе ton.payout_wallet).
+    """Адрес кошелька приёма ROOT-jetton из CMS (ton.deposit_wallet).
+
+    Это отдельный кошелёк: ton.payout_wallet сюда НЕ подставляется — с него
+    платят игрокам, и смешивать приём с выплатой нельзя.
 
     Пусто/без активной записи — MissionEngineError(503): депозит не настроен.
     """
-    address = resolve_deposit_owner_address(session)
+    address = _read_string_setting(session, DEPOSIT_WALLET_KEY).strip()
     if not address:
         raise MissionEngineError(
             503,
-            "Депозит ROOT-jetton не настроен: задайте ton.deposit_wallet "
-            "или ton.payout_wallet.",
+            "Депозит ROOT-jetton не настроен: задайте ton.deposit_wallet.",
         )
     return address
 
@@ -281,8 +266,9 @@ def process_incoming_transfer(
     # 5. Адрес получателя == jetton-кошелёк сейфа.
     # Poller запрашивает историю только этого адреса, но проверка должна
     # жить в самом сервисе: вызывающий может передать любой tx-dict.
-    destination = expected_destination or resolve_deposit_owner_address(
-        session
+    destination = (
+        expected_destination
+        or _read_string_setting(session, DEPOSIT_WALLET_KEY).strip()
     )
     if not destination:
         deposit = _build_deposit(

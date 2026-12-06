@@ -10,8 +10,9 @@ Create Date: 2026-12-06
 
 Миграция идемпотентна и безопасна:
   * включает депозит ТОЛЬКО если уже задан адрес приёма
-    (`ton.deposit_wallet` или `ton.payout_wallet`) — иначе игроки увидели бы
-    адрес, на который не зачисляют;
+    (`ton.deposit_wallet`) — иначе игроки увидели бы адрес, на который
+    не зачисляют. `ton.payout_wallet` здесь НЕ учитывается: это кошелёк
+    выплат игрокам, отдельная сущность;
   * меняет только явный `false`: если админ выставил `true` сам, значение
     не перетирается;
   * не трогает адреса и прочие ton.*-настройки;
@@ -52,19 +53,19 @@ def _read(connection, key: str):
     ).scalar()
 
 
-def _has_owner_address(connection) -> bool:
-    """Задан ли адрес приёма: ton.deposit_wallet или ton.payout_wallet."""
-    for key in ("ton.deposit_wallet", "ton.payout_wallet"):
-        value = _read(connection, key)
-        if isinstance(value, str) and value.strip():
-            return True
-    return False
+def _has_deposit_address(connection) -> bool:
+    """Задан ли адрес приёма: только ton.deposit_wallet.
+
+    ton.payout_wallet не подходит: это кошелёк для выплат игрокам.
+    """
+    value = _read(connection, "ton.deposit_wallet")
+    return isinstance(value, str) and bool(value.strip())
 
 
 def upgrade() -> None:
     """Включить депозит, если адрес приёма настроен (иначе — ничего)."""
     connection = op.get_bind()
-    if not _has_owner_address(connection):
+    if not _has_deposit_address(connection):
         return
 
     # Только явный False -> True. True или нестандартное значение не трогаем.
