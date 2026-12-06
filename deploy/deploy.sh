@@ -9,6 +9,24 @@
 # (запускать под deployer, sudo только для systemctl/nginx).
 set -eu
 
+# Защита от рекурсии: deploy.sh вызывает pnpm/npm run build, а тот — npm
+# postbuild, который снова зовёт deploy.sh. Флаг говорит postbuild: «сборка
+# уже идёт, не начинай деплой заново».
+export DEPLOY_IN_PROGRESS=1
+
+# Префикс для привилегированных команд.
+#   * под root sudo не нужен вовсе (на этом сервере сервисы работают от root);
+#   * DEPLOY_SUDO позволяет подменить префикс (doas и подобные);
+#   * в неинтерактивном запуске (из npm postbuild) — `sudo -n`, чтобы сборка
+#     не повисла на приглашении ввести пароль.
+SUDO="${DEPLOY_SUDO-sudo}"
+if [ "$(id -u)" = "0" ]; then
+    SUDO=""
+fi
+if [ -n "$SUDO" ] && [ "${DEPLOY_NONINTERACTIVE:-0}" = "1" ]; then
+    SUDO="$SUDO -n"
+fi
+
 APP_ROOT="${APP_ROOT:-/opt/root-game}"
 FRONTEND_ROOT="${FRONTEND_ROOT:-$APP_ROOT/frontend/site-root}"
 VENV="$APP_ROOT/backend/venv"
@@ -41,12 +59,17 @@ else
 fi
 
 step "3/7 Сборка фронтенда"
-# VITE_API_BASE_URL НЕ задаём: пути в коде уже содержат /api.
-# Проект использует pnpm (pnpm-lock.yaml); package-lock.json в .gitignore.
-if command -v pnpm >/dev/null 2>&1; then
-    pnpm run build
+if [ "${DEPLOY_SKIP_BUILD:-0}" = "1" ]; then
+    # Вызваны из npm postbuild: сборка уже выполнена, dist/ свежий.
+    echo "сборка пропущена (DEPLOY_SKIP_BUILD=1) — используем готовый dist/"
 else
-    npm run build
+    # VITE_API_BASE_URL НЕ задаём: пути в коде уже содержат /api.
+    # Проект использует pnpm (pnpm-lock.yaml); package-lock.json в .gitignore.
+    if command -v pnpm >/dev/null 2>&1; then
+        pnpm run build
+    else
+        npm run build
+    fi
 fi
 test -f dist/index.html || { echo "ОШИБКА: dist/index.html не создан"; exit 1; }
 BUILT_ASSET="$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)"
@@ -112,12 +135,67 @@ if [ "$DEPLOYED_ASSET" != "$BUILT_ASSET" ]; then
 fi
 echo "выложено: game/$DEPLOYED_ASSET (+ CSS)"
 
+# Проверяем, что nginx отдаёт именно этот каталог. Иначе сборка выложена
+# «в никуда»: старый конфиг мог смотреть в frontend/dist, куда раньше
+# копировали вручную.
+# NGINX_SITE можно задать снаружи: на нестандартной установке конфиг лежит
+# в другом месте, и угадывать пути не нужно.
+if [ -z "${NGINX_SITE:-}" ]; then
+    for candidate in /etc/nginx/sites-available/root-game \
+                     /etc/nginx/conf.d/root-game.conf; do
+        if [ -f "$candidate" ]; then
+            NGINX_SITE="$candidate"
+            break
+        fi
+    done
+fi
+if [ -n "$NGINX_SITE" ]; then
+    NGINX_ROOT="$(grep -E '^[[:space:]]*root[[:space:]]+' "$NGINX_SITE" \
+        | head -1 | awk '{print $2}' | tr -d ';')"
+    if [ -n "$NGINX_ROOT" ] && [ "$NGINX_ROOT" != "$FRONTEND_ROOT" ]; then
+        echo "nginx отдаёт $NGINX_ROOT, а сборка в $FRONTEND_ROOT — обновляю конфиг"
+        NGINX_BACKUP="$NGINX_SITE.bak_$(date +%Y%m%d_%H%M%S)"
+        $SUDO cp -a "$NGINX_SITE" "$NGINX_BACKUP"
+        $SUDO cp "$APP_ROOT/deploy/nginx.conf" "$NGINX_SITE"
+        if $SUDO nginx -t >/dev/null 2>&1; then
+            $SUDO systemctl reload nginx \
+                || echo "ВНИМАНИЕ: nginx не перезагрузился"
+            echo "nginx: конфиг обновлён (бэкап: $NGINX_BACKUP)"
+        else
+            # Битый конфиг не оставляем: откат и стоп.
+            $SUDO cp -a "$NGINX_BACKUP" "$NGINX_SITE"
+            echo "ОШИБКА: новый nginx.conf не прошёл 'nginx -t', откатил бэкап"
+            echo "  Проверьте $APP_ROOT/deploy/nginx.conf и $NGINX_SITE вручную"
+            exit 1
+        fi
+    else
+        echo "nginx root: $NGINX_ROOT (совпадает)"
+    fi
+else
+    echo "ВНИМАНИЕ: конфиг nginx не найден — проверка каталога пропущена"
+fi
+
 step "5/7 Миграции и зависимости бэкенда"
 "$VENV/bin/pip" install -q -r backend/requirements.txt
 cd "$APP_ROOT/backend" && "$VENV/bin/alembic" upgrade head
 cd "$APP_ROOT"
 
 step "6/7 Перезапуск сервисов"
+
+# Проверяем привилегии ДО правок: иначе скрипт падает посреди шага с
+# невнятным «interactive authentication is required».
+if [ -n "$SUDO" ]; then
+    if ! $SUDO true 2>/dev/null; then
+        echo "ОШИБКА: нужны права на systemctl и запись в .env, но sudo"
+        echo "  недоступен без пароля (запуск неинтерактивный)."
+        echo "  Варианты:"
+        echo "    1) разрешить без пароля:"
+        echo "       echo \"$USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl, /usr/bin/tee\" | sudo tee /etc/sudoers.d/root-game"
+        echo "    2) запустить деплой вручную и ввести пароль:"
+        echo "       sh deploy/deploy.sh"
+        exit 1
+    fi
+fi
 
 # --- TON: доводим .env до рабочего состояния ---------------------------------
 #
@@ -132,7 +210,7 @@ if [ -f "$ENV_FILE" ]; then
     }
     env_ensure() {
         if ! grep -qE "^$1=" "$ENV_FILE" 2>/dev/null; then
-            printf '%s=%s\n' "$1" "$2" | sudo tee -a "$ENV_FILE" >/dev/null
+            printf '%s=%s\n' "$1" "$2" | $SUDO tee -a "$ENV_FILE" >/dev/null
             echo "  добавлено в .env: $1=$2"
         fi
     }
@@ -160,7 +238,7 @@ else
     echo "ВНИМАНИЕ: $ENV_FILE не найден — сервис не запустится"
 fi
 
-sudo systemctl restart "$SERVICE_ROOT"
+$SUDO systemctl restart "$SERVICE_ROOT"
 
 # Юнит поллера ставим сами. Раньше здесь было «юнит не установлен —
 # пропускаем»: на чистом сервере поллер депозита не запускался никогда, а
@@ -173,17 +251,17 @@ if [ -f "$POLLER_UNIT_SRC" ]; then
     RENDERED_UNIT="$(mktemp)"
     sed "s|/opt/root-game|$APP_ROOT|g" "$POLLER_UNIT_SRC" > "$RENDERED_UNIT"
     if [ ! -f "$POLLER_UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$POLLER_UNIT_DST"; then
-        sudo cp "$RENDERED_UNIT" "$POLLER_UNIT_DST"
-        sudo systemctl daemon-reload
+        $SUDO cp "$RENDERED_UNIT" "$POLLER_UNIT_DST"
+        $SUDO systemctl daemon-reload
         echo "юнит $SERVICE_POLLER установлен/обновлён"
     else
         echo "юнит $SERVICE_POLLER без изменений"
     fi
     rm -f "$RENDERED_UNIT"
 
-    sudo systemctl enable "$SERVICE_POLLER" >/dev/null 2>&1 \
+    $SUDO systemctl enable "$SERVICE_POLLER" >/dev/null 2>&1 \
         || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_POLLER"
-    sudo systemctl restart "$SERVICE_POLLER" \
+    $SUDO systemctl restart "$SERVICE_POLLER" \
         || echo "ВНИМАНИЕ: поллер депозитов не перезапустился"
 else
     echo "ВНИМАНИЕ: $POLLER_UNIT_SRC не найден — депозит ROOT не заработает"
@@ -191,18 +269,18 @@ fi
 
 step "7/7 Проверка"
 sleep 2
-sudo systemctl is-active "$SERVICE_ROOT" >/dev/null \
+$SUDO systemctl is-active "$SERVICE_ROOT" >/dev/null \
     && echo "сервис $SERVICE_ROOT: active" \
-    || { echo "ОШИБКА: $SERVICE_ROOT не active"; sudo systemctl status "$SERVICE_ROOT" --no-pager | tail -20; exit 1; }
+    || { echo "ОШИБКА: $SERVICE_ROOT не active"; $SUDO systemctl status "$SERVICE_ROOT" --no-pager | tail -20; exit 1; }
 
 # Поллер депозита — отдельный процесс (не внутри gunicorn). Без него
 # входящие ROOT не зачисляются, поэтому его состояние проверяем явно.
 if [ -f "/etc/systemd/system/$SERVICE_POLLER.service" ]; then
-    sudo systemctl is-active "$SERVICE_POLLER" >/dev/null \
+    $SUDO systemctl is-active "$SERVICE_POLLER" >/dev/null \
         && echo "сервис $SERVICE_POLLER: active" \
         || {
             echo "ОШИБКА: $SERVICE_POLLER не active — депозит ROOT не работает"
-            sudo systemctl status "$SERVICE_POLLER" --no-pager | tail -20
+            $SUDO systemctl status "$SERVICE_POLLER" --no-pager | tail -20
             exit 1
         }
 else

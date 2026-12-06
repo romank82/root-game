@@ -4,18 +4,38 @@
 
 ## 0. Обновление уже работающего сервера
 
+Достаточно двух команд:
+
 ```bash
 cd /opt/root-game
-git pull
+git pull && npm run build
+```
+
+`npm run build` собирает фронтенд и сразу после сборки запускает
+`deploy/postbuild.mjs`, который вызывает `deploy/deploy.sh`. Тот делает всё
+остальное: бэкап текущей сборки, выкладку в каталог, который отдаёт nginx,
+`pip install`, `alembic upgrade head`, установку и перезапуск
+`root-game-deposit-poller`, перезапуск `root-game`, самопроверку TON-конфига,
+`health` и сверку бандла, который реально отдаёт nginx.
+
+Хук срабатывает **только при `APP_ENV=production`** в `backend/.env`, поэтому
+локальная разработка не затронута. Управление:
+`DEPLOY_ON_BUILD=0` — отключить, `DEPLOY_ON_BUILD=1` — включить принудительно.
+
+Полный путь тоже работает (сборка внутри скрипта):
+
+```bash
+cd /opt/root-game
 SITE_URL=https://himeraprotocol.pro sh deploy/deploy.sh
 ```
 
-Скрипт делает всё сам: бэкап текущей сборки, `npm run build`, выкладку в
-каталог, который отдаёт nginx, `pip install`, `alembic upgrade head`,
-перезапуск `root-game` и поллера депозитов, проверку `health` и сверку
-бандла, который реально отдаёт nginx.
-
 Если `SITE_URL` не задан, проверка выдачи nginx пропускается.
+
+**`cp -r dist/* frontend/dist/` больше не нужен.** nginx отдаёт
+`frontend/site-root`, и deploy.sh выкладывает сборку туда сам. Если на сервере
+остался старый `nginx.conf`, смотрящий в `frontend/dist`, deploy.sh это
+заметит, сделает бэкап, поставит конфиг из репозитория, проверит `nginx -t`
+и перезагрузит nginx (при ошибке — откатит бэкап и остановится).
 
 ## 1. Подготовка сервера
 
@@ -176,9 +196,10 @@ ls -la /opt/root-game/frontend/dist/assets/
 ## Обновление
 
 ```bash
-cd /opt/root-game && git pull
-SITE_URL=https://himeraprotocol.pro sh deploy/deploy.sh
+cd /opt/root-game && git pull && npm run build
 ```
+
+Подробности и полный путь — в разделе 0.
 
 ## Бэкап
 
