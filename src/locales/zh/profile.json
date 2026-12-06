@@ -67,6 +67,30 @@
       "invalidAmount": "金额必须为正整数。"
     }
   },
+  "deposit": {
+    "title": "从 TON 充值 ROOT",
+    "addressLabel": "将 ROOT jetton 发送到此地址：",
+    "copy": "复制地址",
+    "copied": "地址已复制",
+    "minHint": "最低充值金额为 {{amount}} ROOT。",
+    "networkHint": "请仅发送 ROOT（jetton）。普通 TON 不会入账。转账后余额将在一分钟内更新。",
+    "disabled": "ROOT 充值暂时不可用。",
+    "error": {
+      "copyFailed": "无法复制地址——请手动选择。"
+    }
+  },
+  "depositHistory": {
+    "title": "我的充值",
+    "empty": "暂无充值记录。",
+    "refresh": "刷新",
+    "refreshing": "正在刷新…",
+    "summary": "+{{amount}} ROOT"
+  },
+  "depositStatus": {
+    "pending": "等待匹配",
+    "confirmed": "已入账",
+    "rejected": "已拒绝"
+  },
   "applications": {
     "title": "我的请求",
     "empty": "暂无请求。",

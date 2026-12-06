@@ -67,6 +67,30 @@
       "invalidAmount": "Amount must be a positive integer."
     }
   },
+  "deposit": {
+    "title": "Top up ROOT from TON",
+    "addressLabel": "Send ROOT jettons to this address:",
+    "copy": "Copy address",
+    "copied": "Address copied",
+    "minHint": "Minimum top-up is {{amount}} ROOT.",
+    "networkHint": "Send ROOT (jetton) only. Plain TON will not be credited. Your balance updates within a minute after the transfer.",
+    "disabled": "ROOT top-up is temporarily unavailable.",
+    "error": {
+      "copyFailed": "Could not copy the address — please select it manually."
+    }
+  },
+  "depositHistory": {
+    "title": "My top-ups",
+    "empty": "No top-ups yet.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "summary": "+{{amount}} ROOT"
+  },
+  "depositStatus": {
+    "pending": "Awaiting match",
+    "confirmed": "Credited",
+    "rejected": "Rejected"
+  },
   "applications": {
     "title": "My requests",
     "empty": "No requests yet.",

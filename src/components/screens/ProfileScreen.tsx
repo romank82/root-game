@@ -6,13 +6,17 @@ import {
   createWithdrawal,
   deleteMyTonWallet,
   getEngineBootstrap,
+  getMyDeposit,
   getMyProfile,
   getMyReferralInfo,
   getMyTonWallet,
+  listMyDeposits,
   listMyWithdrawals,
   saveMyProfile,
   saveMyTonWallet,
   sendGasInvoice,
+  type MyDeposit,
+  type MyDepositInfo,
   type MyProfile,
   type MyProfilePayload,
   type MyReferralInfo,
@@ -388,6 +392,13 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
   const [withdrawRequestId, setWithdrawRequestId] = useState<string>(() =>
     makeWithdrawRequestId(),
   )
+  // P1-4: пополнение ROOT из TON — адрес сейфа, минимум и история поступлений.
+  const [depositInfo, setDepositInfo] = useState<MyDepositInfo | null>(null)
+  const [depositLoading, setDepositLoading] = useState(true)
+  const [depositError, setDepositError] = useState<string | null>(null)
+  const [deposits, setDeposits] = useState<MyDeposit[]>([])
+  const [refreshingDeposits, setRefreshingDeposits] = useState(false)
+  const [copiedDepositAddress, setCopiedDepositAddress] = useState(false)
   // 11.0-b: сохранённый адрес (удобное сужение типа для JSX).
   const savedAddress = tonWallet?.address ?? null
   // 10.0.5-b-2: страна определена автоматически по координатам ('auto') —
@@ -462,6 +473,27 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
       })
       .finally(() => {
         if (!cancelled) setWithdrawalsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // P1-4: куда пополнять ROOT и что уже пришло. Отдельный запрос: сбой
+  // депозита не должен ломать анкету, газ и вывод.
+  useEffect(() => {
+    let cancelled = false
+    getMyDeposit()
+      .then((data) => {
+        if (cancelled) return
+        setDepositInfo(data)
+        setDeposits(data.deposits)
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setDepositError(err.message)
+      })
+      .finally(() => {
+        if (!cancelled) setDepositLoading(false)
       })
     return () => {
       cancelled = true
@@ -660,6 +692,37 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
     }
   }
 
+  // P1-4: скопировать адрес пополнения. В Telegram WebView clipboard может
+  // быть недоступен — тогда показываем ошибку, а адрес остаётся на экране,
+  // так что его можно выделить вручную.
+  async function handleCopyDepositAddress() {
+    const address = depositInfo?.address
+    if (!address) return
+    setDepositError(null)
+    try {
+      await navigator.clipboard.writeText(address)
+      setCopiedDepositAddress(true)
+      window.setTimeout(() => setCopiedDepositAddress(false), 2000)
+    } catch {
+      setDepositError(t('profile:deposit.error.copyFailed'))
+    }
+  }
+
+  // P1-4: обновить историю поступлений. Поллер зачисляет переводы раз в
+  // ~30 секунд, поэтому после отправки ROOT игроку нужна ручная перечитка.
+  async function handleRefreshDeposits() {
+    setRefreshingDeposits(true)
+    setDepositError(null)
+    try {
+      const data = await listMyDeposits(20, 0)
+      setDeposits(data.deposits)
+    } catch (err) {
+      setDepositError((err as Error).message)
+    } finally {
+      setRefreshingDeposits(false)
+    }
+  }
+
   // Sprint Referral R-7: поделиться реферальной ссылкой. Ссылку собирает
   // бэкенд (GET /me/referral) — имя бота фронт не знает. В Telegram открываем
   // штатный шер-диалог (openTelegramLink), вне WebApp — новую вкладку.
@@ -770,6 +833,85 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
         {tonWalletError && <p className="repair-error">{tonWalletError}</p>}
         {tonWalletNotice && (
           <p className="mission-success-card">{tonWalletNotice}</p>
+        )}
+      </div>
+
+      <div className="gas-block">
+        <h3>{t('profile:deposit.title')}</h3>
+        {depositLoading ? (
+          <p>{t('common:loading')}</p>
+        ) : depositInfo?.enabled && depositInfo.address ? (
+          <>
+            <p>{t('profile:deposit.addressLabel')}</p>
+            <p>
+              <code style={{ wordBreak: 'break-all' }}>
+                {depositInfo.address}
+              </code>
+            </p>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={handleCopyDepositAddress}
+            >
+              {copiedDepositAddress
+                ? t('profile:deposit.copied')
+                : t('profile:deposit.copy')}
+            </button>
+            <p className="admin-muted">
+              {t('profile:deposit.minHint', {
+                amount: depositInfo.minAmountRoot,
+              })}
+            </p>
+            <p className="admin-muted">{t('profile:deposit.networkHint')}</p>
+          </>
+        ) : (
+          <p className="admin-muted">{t('profile:deposit.disabled')}</p>
+        )}
+        {depositError && <p className="repair-error">{depositError}</p>}
+
+        <h4>{t('profile:depositHistory.title')}</h4>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={refreshingDeposits}
+          onClick={handleRefreshDeposits}
+        >
+          {refreshingDeposits
+            ? t('profile:depositHistory.refreshing')
+            : t('profile:depositHistory.refresh')}
+        </button>
+        {deposits.length === 0 ? (
+          <p>{t('profile:depositHistory.empty')}</p>
+        ) : (
+          <ul>
+            {deposits.map((item) => {
+              const statusLabel =
+                (
+                  {
+                    pending: t('profile:depositStatus.pending'),
+                    confirmed: t('profile:depositStatus.confirmed'),
+                    rejected: t('profile:depositStatus.rejected'),
+                  } as Record<string, string>
+                )[item.status] ?? t('profile:depositStatus.pending')
+              const createdAt = item.createdAt
+                ? new Date(item.createdAt).toLocaleString()
+                : '—'
+              return (
+                <li key={item.id}>
+                  <p>
+                    {t('profile:depositHistory.summary', {
+                      amount: formatRootFromNano(item.amountNano),
+                    })}
+                    <br />
+                    {t('profile:applications.statusLabel')}{' '}
+                    <b>{statusLabel}</b>
+                    {t('profile:applications.separator')}
+                    {createdAt}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </div>
 

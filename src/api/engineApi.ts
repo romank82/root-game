@@ -794,6 +794,66 @@ export async function listMyWithdrawals(
 }
 
 // ============================================================================
+// Пополнение ROOT из TON (P1-4): GET /api/v1/me/deposit и /api/v1/me/deposits.
+//
+// depositAddress — адрес ВЛАДЕЛЬЦА сейфа: на него игрок отправляет ROOT-jetton
+// из своего кошелька. Бэкенд слушает jetton-кошелёк этого владельца (туда
+// приходит internal_transfer), но игроку нужен обычный адрес.
+//
+// status поступления: pending — перевод пришёл, но кошелёк не сопоставлен с
+// игроком (разбирает админ); confirmed — зачислено; rejected — отклонено.
+export type MyDeposit = {
+  id: string
+  amountNano: number
+  amountRoot: number
+  status: string
+  txHash: string
+  createdAt: string | null
+  confirmedAt: string | null
+}
+
+export type MyDepositInfo = {
+  enabled: boolean
+  // null, когда пополнение выключено или адрес не задан: показывать адрес,
+  // на который не зачислят, нельзя.
+  address: string | null
+  minAmountRoot: number
+  deposits: MyDeposit[]
+}
+
+export type DepositsListResponse = {
+  deposits: MyDeposit[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export async function getMyDeposit(): Promise<MyDepositInfo> {
+  const response = await apiFetch('/api/v1/me/deposit')
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  return response.json() as Promise<MyDepositInfo>
+}
+
+export async function listMyDeposits(
+  limit = 20,
+  offset = 0,
+): Promise<DepositsListResponse> {
+  const response = await apiFetch(
+    `/api/v1/me/deposits?limit=${limit}&offset=${offset}`,
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  return response.json() as Promise<DepositsListResponse>
+}
+
+// ============================================================================
 // Teams (этап 6.4) и командные сессии (этап 7.1) — player-facing endpoints.
 // Контракты соответствуют сериализаторам бэкенда: _serialize_team
 // (teams_service.py) и _serialize_team_session (team_missions_service.py):
