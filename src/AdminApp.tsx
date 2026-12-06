@@ -27,6 +27,7 @@ import { ContentSection } from './components/admin/ContentSection'
 import { PlayersSection } from './components/admin/PlayersSection'
 import { AdminTree } from './components/admin/AdminTree'
 import { MonitoringSection } from './components/admin/MonitoringSection'
+import { DepositsSection } from './components/admin/DepositsSection'
 import { WithdrawalsSection } from './components/admin/WithdrawalsSection'
 import { PayoutBatchesSection } from './components/admin/PayoutBatchesSection'
 import { PayoutTonConnectProvider } from './components/admin/PayoutTonConnect'
@@ -49,6 +50,7 @@ const ADMIN_SECTIONS = [
   'players',
   'monitoring',
   'withdrawals',
+  'deposits',
   'payout-batches',
   'stars-payments',
   'geo-audit',
@@ -501,6 +503,7 @@ function AdminApp() {
             {section === 'players' && 'Игроки'}
             {section === 'monitoring' && 'Мониторинг'}
             {section === 'withdrawals' && 'Заявки на вывод'}
+            {section === 'deposits' && 'Пополнения ROOT'}
             {section === 'payout-batches' && 'Батчи выплат'}
             {section === 'stars-payments' && 'Журнал Stars-платежей'}
             {section === 'geo-audit' && 'Гео-аудит'}
@@ -571,6 +574,13 @@ function AdminApp() {
               onClick={() => setSection('withdrawals')}
             >
               Заявки на вывод
+            </button>
+
+            <button
+              className={section === 'deposits' ? 'is-active' : ''}
+              onClick={() => setSection('deposits')}
+            >
+              Пополнения ROOT
             </button>
 
             <button
@@ -675,6 +685,15 @@ function AdminApp() {
 
       {section === 'withdrawals' && (
         <WithdrawalsSection
+          onOpenPlayer={(playerId) => {
+            setPendingPlayerId(playerId)
+            setSection('players')
+          }}
+        />
+      )}
+
+      {section === 'deposits' && (
+        <DepositsSection
           onOpenPlayer={(playerId) => {
             setPendingPlayerId(playerId)
             setSection('players')

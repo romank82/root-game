@@ -1872,6 +1872,96 @@ export async function listWithdrawals(
   return response.json() as Promise<WithdrawalsListResponse>
 }
 
+// --- Пополнения ROOT-jetton (P1-5 аудита TON-ввода) ------------------------
+//
+// pending — перевод пришёл на сейф, но адрес отправителя не привязан к
+// игроку: деньги в сети есть, в ledger нет. Разбирается вручную.
+// rejected — не зачислен автоматически (выключенный депозит, ниже минимума,
+// чужой jetton, не тот адрес); reason показывает, почему.
+export type AdminDeposit = {
+  id: string
+  txHash: string
+  lt: number
+  queryId: string | null
+  fromAddress: string
+  toAddress: string
+  jettonMaster: string
+  amountNano: number
+  amountRoot: number
+  playerId: string | null
+  // Читаемый логин вида «roman#491-773-811»; null — игрок не сопоставлен.
+  playerNickname?: string | null
+  status: string
+  // Причина отказа из raw_payload (deposit_service). null — не отказ.
+  reason: string | null
+  createdAt: string | null
+  confirmedAt: string | null
+}
+
+export type AdminDepositsListResponse = {
+  deposits: AdminDeposit[]
+  total: number
+  limit: number
+  offset: number
+}
+
+// players.read (чтение) / players.manage (мутации) — проверяются на бэке.
+export async function listDeposits(
+  options: {
+    status?: string
+    playerId?: string
+    period?: string
+    limit?: number
+    offset?: number
+  } = {},
+): Promise<AdminDepositsListResponse> {
+  const params = new URLSearchParams()
+  if (options.status) params.set('status', options.status)
+  if (options.playerId) params.set('player_id', options.playerId)
+  if (options.period) params.set('period', options.period)
+  if (options.limit !== undefined) params.set('limit', String(options.limit))
+  if (options.offset !== undefined) params.set('offset', String(options.offset))
+  const query = params.toString() ? `?${params.toString()}` : ''
+  const response = await adminFetch(`/api/v1/admin/deposits${query}`)
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminDepositsListResponse>
+}
+
+/** Сопоставить поступление с игроком и зачислить ROOT (необратимо). */
+export async function matchDeposit(
+  depositId: string,
+  playerId: string,
+  reason: string,
+): Promise<AdminDeposit> {
+  const response = await adminFetch(
+    `/api/v1/admin/deposits/${encodeURIComponent(depositId)}/match`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_id: playerId, reason }),
+    },
+  )
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminDeposit>
+}
+
+/** Отклонить поступление без зачисления (с обязательной причиной). */
+export async function rejectDeposit(
+  depositId: string,
+  reason: string,
+): Promise<AdminDeposit> {
+  const response = await adminFetch(
+    `/api/v1/admin/deposits/${encodeURIComponent(depositId)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    },
+  )
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminDeposit>
+}
+
 // --- Батчи для внешней оплаты (TON Connect, 11.x-external-payout) ----------
 
 export type PayoutBatchItem = {

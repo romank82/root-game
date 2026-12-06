@@ -211,16 +211,30 @@ def _apply_wallet_adjustment(
         )
 
     before_balance = wallet.available_balance if wallet is not None else 0
+    # NanoROOT — источник истины: арифметика по целому available_balance
+    # стирала дробную часть (34.5 ROOT + 10 = 44.5, а не 44).
+    # getattr, а не прямое обращение: часть тестов подменяет Wallet
+    # упрощённым объектом с одним available_balance.
+    before_nano = 0
+    if wallet is not None:
+        nano = getattr(wallet, "available_balance_nano", None)
+        before_nano = (
+            nano
+            if nano is not None
+            else wallet.available_balance * NANO_PER_ROOT
+        )
+    delta_nano = amount * NANO_PER_ROOT
     if direction == "debit":
-        if wallet.available_balance < amount:
+        if before_nano < delta_nano:
             raise WalletAdjustmentError(
                 status.HTTP_409_CONFLICT,
                 "insufficient_balance",
                 "Недостаточно ROOT для списания.",
             )
-        new_balance = wallet.available_balance - amount
+        new_nano = before_nano - delta_nano
     else:
-        new_balance = before_balance + amount
+        new_nano = before_nano + delta_nano
+    new_balance = new_nano // NANO_PER_ROOT
 
     if wallet is None:  # credit, кошелёк отсутствует — создаём.
         wallet = Wallet(
@@ -237,8 +251,9 @@ def _apply_wallet_adjustment(
         session.flush()
 
     wallet.available_balance = new_balance
-    # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-    wallet.available_balance_nano = new_balance * NANO_PER_ROOT
+    # Sprint 11.8 NanoROOT: пишем точное значение, а не производное от
+    # целого баланса — иначе дробная часть теряется.
+    wallet.available_balance_nano = new_nano
 
     reference_type = (
         ADMIN_CREDIT_REFERENCE_TYPE if direction == "credit" else ADMIN_DEBIT_REFERENCE_TYPE

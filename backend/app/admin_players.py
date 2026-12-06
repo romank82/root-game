@@ -870,17 +870,24 @@ def update_admin_player_root(
             session.flush()
 
         old_balance = wallet.available_balance
-        new_balance = old_balance + payload.amount
-        if new_balance < 0:
+        # NanoROOT — источник истины: считаем от него, а не от целого
+        # available_balance. Иначе правка на дробном балансе (34.5 ROOT)
+        # стирала дробную часть: 34 + delta вместо 34.5 + delta.
+        # getattr: тесты могут подменять Wallet упрощённым объектом.
+        old_balance_nano = (
+            getattr(wallet, "available_balance_nano", None)
+            if getattr(wallet, "available_balance_nano", None) is not None
+            else old_balance * NANO_PER_ROOT
+        )
+        new_balance_nano = old_balance_nano + payload.amount * NANO_PER_ROOT
+        if new_balance_nano < 0:
             raise HTTPException(
                 status_code=422,
                 detail="Недостаточно ROOT для списания.",
             )
+        new_balance = new_balance_nano // NANO_PER_ROOT
         wallet.available_balance = new_balance
-        # Sprint 2.3-fix NanoROOT: зеркальная запись (dual-write). Без неё
-        # available_balance_nano оставался 0/NULL и рассинхронизировался
-        # с available_balance (баг отображения баланса во фронтенде).
-        wallet.available_balance_nano = new_balance * NANO_PER_ROOT
+        wallet.available_balance_nano = new_balance_nano
 
         transaction_type = "credit" if payload.amount > 0 else "debit"
         session.add(
