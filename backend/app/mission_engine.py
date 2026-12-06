@@ -256,6 +256,34 @@ def _get_or_create_root_wallet(session: Session, player_id: str) -> Wallet:
     return wallet
 
 
+def _wallet_balance_nano(wallet: Wallet) -> int:
+    """Текущий баланс кошелька в nanoROOT — источник истины для денег.
+
+    `available_balance` (целый ROOT) — legacy-поле и производное: при дробном
+    балансе оно округлено вниз, поэтому арифметика по нему теряет остаток.
+    Если nano ещё NULL (старые строки) — выводим из целого.
+    """
+    # getattr, а не прямое обращение: часть тестов подменяет Wallet
+    # упрощённым объектом с одним available_balance.
+    nano = getattr(wallet, "available_balance_nano", None)
+    if nano is None:
+        nano = wallet.available_balance * NANO_PER_ROOT
+    return nano
+
+
+def _add_wallet_nano(wallet: Wallet, delta_nano: int) -> None:
+    """Изменить баланс на delta_nano, СОХРАНЯЯ дробную часть.
+
+    Раньше начисление/списание считалось по целому `available_balance`, а nano
+    зеркалировался умножением на 10^8 — при дробном балансе (34.5 ROOT после
+    jetton-депозита) остаток 0.5 ROOT стирался. Теперь nano — источник истины,
+    целое поле — floor(nano / 10^8).
+    """
+    nano = _wallet_balance_nano(wallet) + delta_nano
+    wallet.available_balance_nano = nano
+    wallet.available_balance = nano // NANO_PER_ROOT
+
+
 def _get_root_wallet_for_update(session: Session, player_id: str) -> Wallet:
     """ROOT-кошелёк с FOR UPDATE (PostgreSQL; SQLite — no-op).
 
@@ -1393,11 +1421,7 @@ def _award_mission_rewards(
             if scaled_amount <= 0:
                 continue
 
-            wallet.available_balance += scaled_amount
-            # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-            wallet.available_balance_nano = (
-                wallet.available_balance * NANO_PER_ROOT
-            )
+            _add_wallet_nano(wallet, scaled_amount * NANO_PER_ROOT)
             awarded_root += scaled_amount
 
             metadata_json: dict = {
@@ -1641,11 +1665,7 @@ def _apply_entry_debit(
             )
         )
         if existing_debit is None:
-            wallet.available_balance -= root_debit
-            # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-            wallet.available_balance_nano = (
-                wallet.available_balance * NANO_PER_ROOT
-            )
+            _add_wallet_nano(wallet, -root_debit * NANO_PER_ROOT)
             session.add(
                 WalletTransaction(
                     id=_new_id("wallet-transaction"),
@@ -3136,11 +3156,7 @@ def _refund_mission_entry(
             )
         )
         if existing_refund is None:
-            wallet.available_balance += root_debit
-            # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-            wallet.available_balance_nano = (
-                wallet.available_balance * NANO_PER_ROOT
-            )
+            _add_wallet_nano(wallet, root_debit * NANO_PER_ROOT)
             session.add(
                 WalletTransaction(
                     id=_new_id("wallet-transaction"),

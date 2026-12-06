@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 
 from app.mission_engine import (
     ROOT_CURRENCY,
+    _add_wallet_nano,
     _get_root_wallet_for_update,
     _new_id,
 )
@@ -310,11 +311,7 @@ def check_and_reward(
         return None
 
     wallet = _get_root_wallet_for_update(session, reward.referrer_player_id)
-    wallet.available_balance += reward.amount_root
-    # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-    wallet.available_balance_nano = (
-        wallet.available_balance * NANO_PER_ROOT
-    )
+    _add_wallet_nano(wallet, reward.amount_root * NANO_PER_ROOT)
     session.add(
         WalletTransaction(
             id=_new_id("wallet-transaction"),

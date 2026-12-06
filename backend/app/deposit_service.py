@@ -47,6 +47,7 @@ from app.models import (
     Wallet,
     WalletTransaction,
 )
+from app.ton_connect_parser import same_address
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,10 @@ DEPOSIT_REFERENCE_TYPE = "jetton_deposit"
 
 # Sprint 11.8 NanoROOT: 1 ROOT = 10^8 наноROOT.
 NANO_PER_ROOT = 100_000_000
+
+# Предел перебора активных TonWallet при поиске по нормализованному
+# адресу (точное совпадение идёт первым и в переборе не нуждается).
+MAX_WALLET_SCAN = 5000
 
 
 def _read_bool_setting(session: Session, key: str, fallback: bool) -> bool:
@@ -192,11 +197,22 @@ def _build_deposit(
     )
 
 
-def process_incoming_transfer(session: Session, tx: dict) -> JettonDeposit:
+def process_incoming_transfer(
+    session: Session,
+    tx: dict,
+    *,
+    expected_destination: str | None = None,
+) -> JettonDeposit:
     """Зачислить входящий ROOT-jetton перевод (ядро, Sprint 1.5).
 
     Транзакцию открывает вызывающий (поллер — SessionLocal.begin()).
     Здесь — проверки, row-lock, ledger-credit и flush; commit — снаружи.
+
+    expected_destination — адрес, на который ДОЛЖЕН был прийти перевод.
+    Для jetton-депозита это jetton-кошелёк сейфа, а не адрес владельца из
+    CMS: поллер вычисляет его get-методом минтера (get_wallet_address) и
+    передаёт сюда. Без аргумента берётся значение CMS ton.deposit_wallet —
+    legacy-поведение для прямых вызовов и тестов.
 
     Возвращает JettonDeposit (confirmed / pending / rejected / существующий).
     Идемпотентность двухуровневая: unique tx_hash (модель) + unique
@@ -231,25 +247,33 @@ def process_incoming_transfer(session: Session, tx: dict) -> JettonDeposit:
         return deposit
 
     # 4. Проверка jetton-мастера == TON_ROOT_JETTON_MASTER.
+    # Сравниваем через same_address: user-friendly форма зависит от флагов
+    # (test-only, url-safe, bounceable), поэтому строковое равенство давало
+    # ложное «чужой jetton» и отклоняло корректные депозиты.
     expected_master = settings.ton_root_jetton_master
-    if not expected_master or tx.get("jetton_master") != expected_master:
+    if not expected_master or not same_address(
+        tx.get("jetton_master") or "", expected_master
+    ):
         deposit = _build_deposit(tx, None, "rejected", reason="wrong_jetton")
         session.add(deposit)
         session.flush()
         return deposit
 
-    # 5. Адрес получателя == активный депозитный кошелёк из CMS.
-    # Poller запрашивает историю только своего адреса, но проверка должна
+    # 5. Адрес получателя == jetton-кошелёк сейфа.
+    # Poller запрашивает историю только этого адреса, но проверка должна
     # жить в самом сервисе: вызывающий может передать любой tx-dict.
-    expected_destination = _read_string_setting(session, DEPOSIT_WALLET_KEY).strip()
-    if not expected_destination:
+    destination = (
+        expected_destination
+        or _read_string_setting(session, DEPOSIT_WALLET_KEY).strip()
+    )
+    if not destination:
         deposit = _build_deposit(
             tx, None, "rejected", reason="deposit_wallet_not_configured"
         )
         session.add(deposit)
         session.flush()
         return deposit
-    expected_raw = normalize_address_for_compare(expected_destination)
+    expected_raw = normalize_address_for_compare(destination)
     actual_raw = normalize_address_for_compare(tx.get("to_address"))
     if expected_raw is None or actual_raw is None or expected_raw != actual_raw:
         deposit = _build_deposit(tx, None, "rejected", reason="wrong_destination")
@@ -258,12 +282,32 @@ def process_incoming_transfer(session: Session, tx: dict) -> JettonDeposit:
         return deposit
 
     # 6. Сопоставление отправителя с активным TonWallet игрока.
+    # Точное совпадение — быстрый путь. Но TonWallet.address хранится в
+    # user-friendly форме с СОХРАНЁННЫМ testnet-флагом (kQ…), а from_address
+    # приходит из Address.to_str() уже без него (EQ…) — на тестнете строки
+    # не совпали бы никогда. Поэтому при промахе сравниваем нормализованные
+    # raw-адреса; перебор ограничен: в него попадают только игроки,
+    # сохранившие TON-адрес.
     ton_wallet = session.scalar(
         select(TonWallet).where(
             TonWallet.address == tx["from_address"],
             TonWallet.status == "active",
         )
     )
+    if ton_wallet is None:
+        sender_raw = normalize_address_for_compare(tx["from_address"])
+        if sender_raw is not None:
+            for candidate in session.scalars(
+                select(TonWallet)
+                .where(TonWallet.status == "active")
+                .limit(MAX_WALLET_SCAN)
+            ):
+                if (
+                    normalize_address_for_compare(candidate.address)
+                    == sender_raw
+                ):
+                    ton_wallet = candidate
+                    break
     if ton_wallet is None:
         deposit = _build_deposit(tx, None, "pending")
         session.add(deposit)

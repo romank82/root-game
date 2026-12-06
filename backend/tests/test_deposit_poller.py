@@ -10,7 +10,11 @@ alembic upgrade head на каждый тест. Сеть TON не вызыва�
   3. test_poll_once_disabled — ton.deposit_enabled=False -> 0, get_transactions
      не вызывался;
   4. test_poll_once_no_deposit_wallet — ton.deposit_wallet="" -> 0;
-  5. test_poll_once_updates_cursor — курсор = lt/hash последней tx.
+  5. test_poll_once_updates_cursor — курсор = lt/hash последней tx;
+  6. test_poll_once_skips_already_processed — курсор идёт ВПЕРЁД: уже
+     прочитанное не переобрабатывается (регресс на P0-2 аудита);
+  7. test_poll_once_passes_jetton_wallet — в сервис передаётся
+     jetton-кошелёк сейфа, а не адрес владельца из CMS (P0-1).
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from pytoniq_core import Address
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
@@ -33,6 +38,10 @@ from app.models import SystemSetting, TonPollCursor
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPOSITORY_ROOT / "backend"
+
+# Минтер ROOT и jetton-кошелёк сейфа (raw-форма, как в конфиге).
+JETTON_MASTER = "0:" + "a" * 64
+DEPOSIT_JETTON_WALLET = "0:" + "b" * 64
 
 
 class _FakeProvider:
@@ -147,10 +156,17 @@ class DepositPollerTests(unittest.TestCase):
     def _run_poll(self, provider: "_FakeProvider") -> int:
         """poll_once с подменённым провайдером и валидным endpoint."""
         fake_settings = SimpleNamespace(
-            ton_api_endpoint="https://testnet.toncenter.com/api/v2"
+            ton_api_endpoint="https://testnet.toncenter.com/api/v2",
+            ton_root_jetton_master=JETTON_MASTER,
         )
+        # get_wallet_address ходит в сеть: подменяем вычисление адреса.
+        jetton_wallet = Address(DEPOSIT_JETTON_WALLET)
         with patch.object(deposit_poller, "settings", fake_settings), patch.object(
             deposit_poller, "_TonCenterProvider", lambda endpoint: provider
+        ), patch.object(
+            deposit_poller,
+            "get_jetton_wallet_address",
+            AsyncMock(return_value=jetton_wallet),
         ):
             with self.SessionLocal() as session:
                 return asyncio.run(deposit_poller.poll_once(session))
@@ -250,4 +266,73 @@ class DepositPollerTests(unittest.TestCase):
         self.assertEqual(cursor.last_lt, 300)
         self.assertIsInstance(cursor.last_lt, int)
         self.assertEqual(cursor.last_hash, "h3")
+
+    def test_poll_once_skips_already_processed(self) -> None:
+        """Курсор идёт ВПЕРЁД: старое не переобрабатывается (P0-2).
+
+        Регресс: раньше курсор ставился на самую новую tx и передавался
+        в следующий запрос как lt — TonCenter трактует его как точку
+        пагинации В ПРОШЛОЕ, поэтому каждый проход отдавал тот же срез,
+        и новые переводы не виделись никогда.
+        """
+        with self.SessionLocal.begin() as session:
+            self._enable_and_set_wallet(session)
+            session.add(
+                TonPollCursor(
+                    id=deposit_poller.CURSOR_ID,
+                    last_lt=200,
+                    last_hash="h2",
+                )
+            )
+            session.flush()
+
+        provider = _FakeProvider("endpoint")
+        provider.transactions = [
+            self._make_tx("h3", "300"),
+            self._make_tx("h2", "200"),
+            self._make_tx("h1", "100"),
+        ]
+        provider.parsed = {
+            "h1": {"tx_hash": "h1"},
+            "h2": {"tx_hash": "h2"},
+            "h3": {"tx_hash": "h3"},
+        }
+
+        with patch.object(deposit_poller, "process_incoming_transfer") as process:
+            processed = self._run_poll(provider)
+
+        # Только h3 новее курсора (300 > 200).
+        self.assertEqual(processed, 1)
+        self.assertEqual(process.call_count, 1)
+        cursor = self._cursor()
+        self.assertEqual(cursor.last_lt, 300)
+        self.assertEqual(cursor.last_hash, "h3")
+
+    def test_poll_once_passes_jetton_wallet(self) -> None:
+        """В сервис передаётся jetton-кошелёк сейфа (P0-1).
+
+        Регресс: раньше опрашивался адрес владельца из CMS, а
+        internal_transfer приходит на jetton-кошелёк — история была
+        пустой всегда.
+        """
+        with self.SessionLocal.begin() as session:
+            self._enable_and_set_wallet(session)
+
+        provider = _FakeProvider("endpoint")
+        provider.transactions = [self._make_tx("h1", "100")]
+        provider.parsed = {"h1": {"tx_hash": "h1"}}
+
+        with patch.object(deposit_poller, "process_incoming_transfer") as process:
+            self._run_poll(provider)
+
+        self.assertEqual(process.call_count, 1)
+        expected = Address(DEPOSIT_JETTON_WALLET).to_str(is_user_friendly=True)
+        self.assertEqual(
+            process.call_args.kwargs.get("expected_destination"),
+            expected,
+        )
+
+        # Опрашивался именно jetton-кошелёк, а не адрес владельца.
+        polled_address = provider.get_transactions.await_args.args[0]
+        self.assertEqual(polled_address, expected)
 

@@ -50,7 +50,7 @@ from app.risk_wager_service import (
     get_wager_config as get_risk_wager_config,
     start_round as start_risk_wager_round,
 )
-from app.models import GamePlayer, GasWallet, TonWallet
+from app.models import GamePlayer, GasWallet, JettonDeposit, TonWallet
 from app.fallback_shop import get_fallback_offers, purchase_fallback_offer_entrypoint
 from app.shop_service import list_catalog_items, purchase_catalog_item
 from app.referral_service import (
@@ -109,6 +109,14 @@ from app.stars_service import (
     handle_pre_checkout_query,
     handle_successful_payment,
     send_gas_invoice,
+)
+from app.deposit_service import (
+    DEPOSIT_ENABLED_KEY,
+    DEPOSIT_MIN_AMOUNT_KEY,
+    NANO_PER_ROOT,
+    _read_bool_setting as _read_deposit_bool_setting,
+    _read_int_setting as _read_deposit_int_setting,
+    _read_string_setting as _read_deposit_string_setting,
 )
 from app.ton_service import validate_ton_address
 from app.withdrawal_service import (
@@ -1184,6 +1192,121 @@ def transfer_root_route(
             status_code=error.status_code,
             detail=error.detail,
         ) from error
+
+
+def _serialize_player_deposit(deposit: JettonDeposit) -> dict:
+    """Поступление для игрока: сумма, статус, время. Без raw_payload.
+
+    raw_payload содержит сырую транзакцию из сети — игроку она не нужна,
+    а наружу отдавать её незачем.
+    """
+    return {
+        "id": deposit.id,
+        "amountNano": deposit.amount_nano,
+        "amountRoot": deposit.amount_nano / NANO_PER_ROOT,
+        "status": deposit.status,
+        "txHash": deposit.tx_hash,
+        "createdAt": (
+            deposit.created_at.isoformat() if deposit.created_at else None
+        ),
+        "confirmedAt": (
+            deposit.confirmed_at.isoformat() if deposit.confirmed_at else None
+        ),
+    }
+
+
+@limiter.limit("30/minute")
+@app.get("/api/v1/me/deposit")
+def get_my_deposit_route(
+    request: Request,
+    player_id: str = Depends(get_current_player_id),
+):
+    """Куда пополнять ROOT и что уже пришло (P1-4).
+
+    depositAddress — адрес ВЛАДЕЛЬЦА сейфа: именно на него игрок отправляет
+    ROOT-jetton из своего кошелька. Поллер при этом слушает jetton-кошелёк
+    этого владельца (входящий internal_transfer приходит туда), но игроку
+    нужен обычный адрес.
+
+    Возвращает {enabled, address, minAmountRoot, deposits[]}.
+    Отключённый депозит (ton.deposit_enabled=false) отдаёт enabled=false и
+    address=null: показывать адрес, на который не зачислят, нельзя.
+    """
+    with SessionLocal() as session:
+        enabled = _read_deposit_bool_setting(
+            session, DEPOSIT_ENABLED_KEY, False
+        )
+        address = _read_deposit_string_setting(
+            session, "ton.deposit_wallet"
+        ).strip()
+        min_amount = _read_deposit_int_setting(
+            session, DEPOSIT_MIN_AMOUNT_KEY, 1
+        )
+        rows = list(
+            session.scalars(
+                select(JettonDeposit)
+                .where(JettonDeposit.player_id == player_id)
+                .order_by(
+                    JettonDeposit.created_at.desc(), JettonDeposit.id.desc()
+                )
+                .limit(20)
+            ).all()
+        )
+
+    return {
+        "enabled": bool(enabled and address),
+        # Адрес отдаём только когда он реально есть: пустая строка при
+        # включённом флаге означала бы «пополняйте в никуда».
+        "address": address if (enabled and address) else None,
+        "minAmountRoot": min_amount,
+        "deposits": [_serialize_player_deposit(row) for row in rows],
+    }
+
+
+@limiter.limit("30/minute")
+@app.get("/api/v1/me/deposits")
+def list_my_deposits_route(
+    request: Request,
+    limit: int = 50,
+    offset: int = 0,
+    player_id: str = Depends(get_current_player_id),
+) -> dict:
+    """История моих поступлений ROOT-jetton (P1-4).
+
+    Только свои записи и только игровые поля. Статус pending означает
+    «перевод пришёл, но кошелёк не сопоставлен с игроком» — такие разбирает
+    админ; игроку они видны, чтобы он мог сообщить о проблеме.
+    """
+    safe_limit = max(1, min(limit, 200))
+    safe_offset = max(0, offset)
+
+    with SessionLocal() as session:
+        total = (
+            session.scalar(
+                select(func.count())
+                .select_from(JettonDeposit)
+                .where(JettonDeposit.player_id == player_id)
+            )
+            or 0
+        )
+        rows = list(
+            session.scalars(
+                select(JettonDeposit)
+                .where(JettonDeposit.player_id == player_id)
+                .order_by(
+                    JettonDeposit.created_at.desc(), JettonDeposit.id.desc()
+                )
+                .offset(safe_offset)
+                .limit(safe_limit)
+            ).all()
+        )
+
+    return {
+        "deposits": [_serialize_player_deposit(row) for row in rows],
+        "total": total,
+        "limit": safe_limit,
+        "offset": safe_offset,
+    }
 
 
 @limiter.limit("10/minute")

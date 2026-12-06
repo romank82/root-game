@@ -282,11 +282,11 @@ def purchase_catalog_item(
 
     # Списание ROOT. amount всегда положительный (инвариант 4.1):
     # transaction_type="debit" определяет направление.
-    wallet.available_balance -= price
-    # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-    wallet.available_balance_nano = (
-        wallet.available_balance * NANO_PER_ROOT
-    )
+    # Локальный импорт: mission_engine тянет fallback_shop на верхнем
+    # уровне, поэтому верхнеуровневый импорт дал бы цикл.
+    from app.mission_engine import _add_wallet_nano
+
+    _add_wallet_nano(wallet, -price * NANO_PER_ROOT)
     session.add(
         WalletTransaction(
             id=_new_id("wallet-transaction"),

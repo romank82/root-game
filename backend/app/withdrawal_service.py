@@ -35,6 +35,7 @@ from app.db import SessionLocal
 from app.mission_engine import (
     MissionEngineError,
     ROOT_CURRENCY,
+    _add_wallet_nano,
     _get_root_wallet_for_update,
     _new_id,
     _utcnow,
@@ -260,11 +261,7 @@ def _create_withdrawal_request_impl(
 
         # 7. Холд: списание + immutable-проводка + заявка pending.
         withdrawal_id = _new_id("withdrawal")
-        wallet.available_balance -= amount_root
-        # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-        wallet.available_balance_nano = (
-            wallet.available_balance * NANO_PER_ROOT
-        )
+        _add_wallet_nano(wallet, -amount_root * NANO_PER_ROOT)
         session.add(
             WalletTransaction(
                 id=_new_id("wallet-transaction"),
@@ -348,11 +345,7 @@ def _refund_withdrawal_hold(
             409, "ROOT-кошелёк игрока не найден при возврате холда."
         )
 
-    wallet.available_balance += withdrawal.amount_root
-    # Sprint 11.8 NanoROOT: зеркальная запись (dual-write).
-    wallet.available_balance_nano = (
-        wallet.available_balance * NANO_PER_ROOT
-    )
+    _add_wallet_nano(wallet, withdrawal.amount_root * NANO_PER_ROOT)
     session.add(
         WalletTransaction(
             id=_new_id("wallet-transaction"),

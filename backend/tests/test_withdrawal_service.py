@@ -227,6 +227,28 @@ class WithdrawalServiceTests(unittest.TestCase):
         session.flush()
         return wallet_id
 
+    def _seed_wallet_nano(
+        self, session, player_id: str, balance_nano: int
+    ) -> str:
+        """ROOT-кошелёк с ТОЧНЫМ nano-балансом (дробный ROOT).
+
+        available_balance — производное floor(nano / 10^8): именно такое
+        расхождение возникает после jetton-депозита на нецелую сумму.
+        """
+        wallet_id = f"wallet-{uuid.uuid4().hex[:12]}"
+        session.add(
+            Wallet(
+                id=wallet_id,
+                player_id=player_id,
+                currency="ROOT",
+                available_balance=balance_nano // 100_000_000,
+                available_balance_nano=balance_nano,
+                locked_balance=0,
+            )
+        )
+        session.flush()
+        return wallet_id
+
     def _seed_withdrawal_restricted(self, session, player_id: str) -> None:
         """Активное ограничение withdrawal_restricted (нужен admin)."""
         admin_id = f"admin-{uuid.uuid4().hex[:12]}"
@@ -583,3 +605,58 @@ class WithdrawalServiceTests(unittest.TestCase):
                 select(Wallet).where(Wallet.player_id == player_id)
             )
             self.assertEqual(wallet.available_balance, 1000)
+
+
+    def test_hold_preserves_fractional_nano(self) -> None:
+        """Холд не стирает дробную часть баланса (P0-3 аудита).
+
+        Регресс: nano пересчитывался из ЦЕЛОГО available_balance, поэтому у
+        кошелька с 34.5 ROOT заявка на 10 ROOT оставляла 24.0 вместо 24.5 —
+        0.5 ROOT исчезали из ledger.
+        """
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_withdrawal_settings(session)
+            self._seed_wallet_nano(
+                session, player_id, 34 * 10**8 + 50_000_000
+            )
+
+        self.withdrawal_service.create_withdrawal_request(
+            player_id, 10, VALID_TON_ADDRESS, request_id="fractional-hold"
+        )
+
+        with self.SessionLocal() as session:
+            wallet = session.scalar(
+                select(Wallet).where(Wallet.player_id == player_id)
+            )
+            self.assertEqual(
+                wallet.available_balance_nano, 24 * 10**8 + 50_000_000
+            )
+            self.assertEqual(wallet.available_balance, 24)
+
+    def test_refund_restores_fractional_nano(self) -> None:
+        """Возврат холда тоже сохраняет дробь (P0-3 аудита)."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            admin_id = self._make_admin(session)
+            self._seed_withdrawal_settings(session)
+            self._seed_wallet_nano(
+                session, player_id, 34 * 10**8 + 50_000_000
+            )
+
+        withdrawal_id = self.withdrawal_service.create_withdrawal_request(
+            player_id, 10, VALID_TON_ADDRESS, request_id="fractional-refund"
+        )["withdrawalId"]
+
+        self.withdrawal_service.reject_withdrawal(
+            admin_id, withdrawal_id, "Проверка возврата холда."
+        )
+
+        with self.SessionLocal() as session:
+            wallet = session.scalar(
+                select(Wallet).where(Wallet.player_id == player_id)
+            )
+            self.assertEqual(
+                wallet.available_balance_nano, 34 * 10**8 + 50_000_000
+            )
+            self.assertEqual(wallet.available_balance, 34)
