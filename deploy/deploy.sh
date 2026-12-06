@@ -118,11 +118,75 @@ cd "$APP_ROOT/backend" && "$VENV/bin/alembic" upgrade head
 cd "$APP_ROOT"
 
 step "6/7 Перезапуск сервисов"
-sudo systemctl restart "$SERVICE_ROOT"
-if systemctl list-unit-files | grep -q "^$SERVICE_POLLER"; then
-    sudo systemctl restart "$SERVICE_POLLER" || echo "ВНИМАНИЕ: поллер депозитов не перезапустился"
+
+# --- TON: доводим .env до рабочего состояния ---------------------------------
+#
+# .env не лежит в git, поэтому обновление шаблона его не меняет. Добавляем
+# ТОЛЬКО отсутствующие ключи: существующие значения (ключи, мнемоники, свои
+# адреса) не трогаем никогда.
+ENV_FILE="$APP_ROOT/backend/.env"
+if [ -f "$ENV_FILE" ]; then
+    env_get() {
+        grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2- \
+            | tr -d '"' | tr -d "'" | tr -d '[:space:]'
+    }
+    env_ensure() {
+        if ! grep -qE "^$1=" "$ENV_FILE" 2>/dev/null; then
+            printf '%s=%s\n' "$1" "$2" | sudo tee -a "$ENV_FILE" >/dev/null
+            echo "  добавлено в .env: $1=$2"
+        fi
+    }
+
+    ENV_APP_ENV="$(env_get APP_ENV)"
+    if [ "$ENV_APP_ENV" = "production" ]; then
+        env_ensure TON_NETWORK mainnet
+        env_ensure TON_API_ENDPOINT https://toncenter.com/api/v2
+        env_ensure TON_ROOT_JETTON_MASTER \
+            EQDiOqUMzJk3P4PiTfG55_MQ-YbvuK3ZI9BIum0XB3QOw7t5
+
+        ENV_TON_NETWORK="$(env_get TON_NETWORK)"
+        if [ "$ENV_TON_NETWORK" = "testnet" ]; then
+            echo "ВНИМАНИЕ: APP_ENV=production, но TON_NETWORK=testnet."
+            echo "  ROOT выпущен в mainnet — при testnet депозит и выплаты"
+            echo "  ищут токены в тестовой сети и не найдут ничего."
+            echo "  Исправьте TON_NETWORK в $ENV_FILE на mainnet."
+        else
+            echo "TON: сеть $ENV_TON_NETWORK"
+        fi
+    else
+        echo "APP_ENV=$ENV_APP_ENV — TON-ключи в .env не правим"
+    fi
 else
-    echo "юнит $SERVICE_POLLER не установлен — пропускаем"
+    echo "ВНИМАНИЕ: $ENV_FILE не найден — сервис не запустится"
+fi
+
+sudo systemctl restart "$SERVICE_ROOT"
+
+# Юнит поллера ставим сами. Раньше здесь было «юнит не установлен —
+# пропускаем»: на чистом сервере поллер депозита не запускался никогда, а
+# деплой рапортовал успех. Депозит ROOT при этом молча не работал.
+POLLER_UNIT_SRC="$APP_ROOT/deploy/$SERVICE_POLLER.service"
+POLLER_UNIT_DST="/etc/systemd/system/$SERVICE_POLLER.service"
+if [ -f "$POLLER_UNIT_SRC" ]; then
+    # В юните захардкожен /opt/root-game; подставляем фактический APP_ROOT,
+    # если он другой (юнит во временном файле, оригинал не трогаем).
+    RENDERED_UNIT="$(mktemp)"
+    sed "s|/opt/root-game|$APP_ROOT|g" "$POLLER_UNIT_SRC" > "$RENDERED_UNIT"
+    if [ ! -f "$POLLER_UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$POLLER_UNIT_DST"; then
+        sudo cp "$RENDERED_UNIT" "$POLLER_UNIT_DST"
+        sudo systemctl daemon-reload
+        echo "юнит $SERVICE_POLLER установлен/обновлён"
+    else
+        echo "юнит $SERVICE_POLLER без изменений"
+    fi
+    rm -f "$RENDERED_UNIT"
+
+    sudo systemctl enable "$SERVICE_POLLER" >/dev/null 2>&1 \
+        || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_POLLER"
+    sudo systemctl restart "$SERVICE_POLLER" \
+        || echo "ВНИМАНИЕ: поллер депозитов не перезапустился"
+else
+    echo "ВНИМАНИЕ: $POLLER_UNIT_SRC не найден — депозит ROOT не заработает"
 fi
 
 step "7/7 Проверка"
@@ -130,6 +194,30 @@ sleep 2
 sudo systemctl is-active "$SERVICE_ROOT" >/dev/null \
     && echo "сервис $SERVICE_ROOT: active" \
     || { echo "ОШИБКА: $SERVICE_ROOT не active"; sudo systemctl status "$SERVICE_ROOT" --no-pager | tail -20; exit 1; }
+
+# Поллер депозита — отдельный процесс (не внутри gunicorn). Без него
+# входящие ROOT не зачисляются, поэтому его состояние проверяем явно.
+if [ -f "/etc/systemd/system/$SERVICE_POLLER.service" ]; then
+    sudo systemctl is-active "$SERVICE_POLLER" >/dev/null \
+        && echo "сервис $SERVICE_POLLER: active" \
+        || {
+            echo "ОШИБКА: $SERVICE_POLLER не active — депозит ROOT не работает"
+            sudo systemctl status "$SERVICE_POLLER" --no-pager | tail -20
+            exit 1
+        }
+else
+    echo "ВНИМАНИЕ: $SERVICE_POLLER не установлен — депозит ROOT не работает"
+fi
+
+# Состояние TON: сеть, минтер, адрес приёма, рубильники. Секретов не
+# печатает. Падает только если приём включён, а принимать некуда — иначе
+# деплой молча выкатывает нерабочий приём денег.
+cd "$APP_ROOT/backend"
+if ! "$VENV/bin/python" -m scripts.check_ton_config; then
+    echo "ОШИБКА: TON-конфигурация не готова (см. ПРОБЛЕМЫ выше)"
+    exit 1
+fi
+cd "$APP_ROOT"
 
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8001/health}"
 if curl -fsS --max-time 10 "$HEALTH_URL" >/dev/null; then

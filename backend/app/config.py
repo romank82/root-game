@@ -67,6 +67,69 @@ class Settings:
 DEFAULT_SQLITE_PATH = BACKEND_DIR / "chimera.db"
 DEFAULT_DATABASE_URL = f"sqlite:///{DEFAULT_SQLITE_PATH}"
 
+# --- TON: значения по умолчанию для каждой сети -----------------------------
+#
+# Зачем дефолты. Пустой TON_API_ENDPOINT/TON_ROOT_JETTON_MASTER — не «режим
+# выключено», а тихая поломка: поллер депозита выходит на первой же проверке,
+# выплаты падают на resolve jetton-кошелька, а в логах нет ни одной ошибки.
+# Поэтому адреса известных минтеров ROOT и адреса API зашиты по сети, а
+# переменные окружения их ПЕРЕОПРЕДЕЛЯЮТ (важно при перевыпуске минтера).
+#
+# Адреса сверены с tonapi 06.12.2026: name/symbol = ROOT, decimals = 8,
+# total_supply = 1e18, admin отозван (addr_none).
+TON_NETWORK_DEFAULTS: dict[str, dict[str, str]] = {
+    "mainnet": {
+        "api_endpoint": "https://toncenter.com/api/v2",
+        "indexer_endpoint": "https://tonapi.io/v2",
+        "jetton_master": "EQDiOqUMzJk3P4PiTfG55_MQ-YbvuK3ZI9BIum0XB3QOw7t5",
+    },
+    "testnet": {
+        "api_endpoint": "https://testnet.toncenter.com/api/v2",
+        "indexer_endpoint": "https://testnet.tonapi.io/v2",
+        "jetton_master": "kQBWjAjSX5UMczpSMrb2b0cPf7T9gdSMMve4IiFcIS4NY2aY",
+    },
+}
+
+
+def _ton_default(network: str, key: str) -> str:
+    """Дефолт TON-параметра для сети ('' для неизвестной сети)."""
+    profile = TON_NETWORK_DEFAULTS.get((network or "testnet").strip().lower())
+    if profile is None:
+        return ""
+    return profile[key]
+
+
+def _ton_value(env_name: str, network: str, key: str) -> str:
+    """Явное значение из окружения, иначе дефолт сети."""
+    explicit = os.getenv(env_name, "").strip()
+    if explicit:
+        return explicit
+    return _ton_default(network, key)
+
+
+_ton_network = os.getenv("TON_NETWORK", "testnet").strip().lower()
+_ton_api_endpoint = _ton_value("TON_API_ENDPOINT", _ton_network, "api_endpoint")
+_ton_indexer_endpoint = _ton_value(
+    "TON_INDEXER_ENDPOINT", _ton_network, "indexer_endpoint"
+)
+_ton_root_jetton_master = _ton_value(
+    "TON_ROOT_JETTON_MASTER", _ton_network, "jetton_master"
+)
+
+if not os.getenv("TON_API_ENDPOINT", "").strip() and _ton_api_endpoint:
+    logger.info(
+        "TON_API_ENDPOINT не задан — используется дефолт сети %s: %s",
+        _ton_network,
+        _ton_api_endpoint,
+    )
+if not os.getenv("TON_ROOT_JETTON_MASTER", "").strip() and _ton_root_jetton_master:
+    logger.info(
+        "TON_ROOT_JETTON_MASTER не задан — используется известный минтер ROOT "
+        "сети %s: %s",
+        _ton_network,
+        _ton_root_jetton_master,
+    )
+
 settings = Settings(
     app_env=os.getenv("APP_ENV", "development"),
     database_url=os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL),
@@ -93,11 +156,11 @@ settings = Settings(
         os.getenv("ADMIN_SESSION_LIFETIME_SECONDS", "86400")
     ),
     ton_payout_mnemonic=os.getenv("TON_PAYOUT_MNEMONIC", ""),
-    ton_network=os.getenv("TON_NETWORK", "testnet"),
-    ton_api_endpoint=os.getenv("TON_API_ENDPOINT", ""),
+    ton_network=_ton_network,
+    ton_api_endpoint=_ton_api_endpoint,
     ton_api_key=os.getenv("TON_API_KEY", ""),
-    ton_indexer_endpoint=os.getenv("TON_INDEXER_ENDPOINT", ""),
-    ton_root_jetton_master=os.getenv("TON_ROOT_JETTON_MASTER", ""),
+    ton_indexer_endpoint=_ton_indexer_endpoint,
+    ton_root_jetton_master=_ton_root_jetton_master,
     sentry_dsn=os.getenv("SENTRY_DSN", ""),
     sentry_environment=os.getenv(
         "SENTRY_ENVIRONMENT", os.getenv("APP_ENV", "development")

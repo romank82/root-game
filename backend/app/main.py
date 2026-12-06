@@ -116,7 +116,7 @@ from app.deposit_service import (
     NANO_PER_ROOT,
     _read_bool_setting as _read_deposit_bool_setting,
     _read_int_setting as _read_deposit_int_setting,
-    _read_string_setting as _read_deposit_string_setting,
+    resolve_deposit_owner_address,
 )
 from app.ton_service import validate_ton_address
 from app.withdrawal_service import (
@@ -1237,9 +1237,9 @@ def get_my_deposit_route(
         enabled = _read_deposit_bool_setting(
             session, DEPOSIT_ENABLED_KEY, False
         )
-        address = _read_deposit_string_setting(
-            session, "ton.deposit_wallet"
-        ).strip()
+        # ton.deposit_wallet, иначе ton.payout_wallet — тот же адрес, что
+        # слушает поллер. Иначе экран скажет «недоступно» при рабочем приёме.
+        address = resolve_deposit_owner_address(session).strip()
         min_amount = _read_deposit_int_setting(
             session, DEPOSIT_MIN_AMOUNT_KEY, 1
         )

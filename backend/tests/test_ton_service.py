@@ -176,6 +176,9 @@ class TonServiceTests(unittest.TestCase):
             "ton_payout_mnemonic": getattr(real, "ton_payout_mnemonic", ""),
             "ton_root_jetton_master": getattr(real, "ton_root_jetton_master", ""),
             "ton_api_endpoint": getattr(real, "ton_api_endpoint", ""),
+            # Провайдер читает ключ при создании: без поля SimpleNamespace
+            # падает с AttributeError, если до провайдера доходит дело.
+            "ton_api_key": getattr(real, "ton_api_key", ""),
         }
         defaults.update(values)
         return patch.object(self.ton_service, "settings", SimpleNamespace(**defaults))
@@ -254,8 +257,12 @@ class TonServiceTests(unittest.TestCase):
         self.assertIn("Jetton master", context.exception.detail)
 
         # 3. Не заполнен TON_API_ENDPOINT -> 503.
+        # Endpoint опустошаем явно: config подставляет дефолт сети, а здесь
+        # проверяется именно валидация пустого значения.
         with self._patch_ton_settings(
-            ton_payout_mnemonic=mnemonic, ton_root_jetton_master=MINTER_ADDRESS
+            ton_payout_mnemonic=mnemonic,
+            ton_root_jetton_master=MINTER_ADDRESS,
+            ton_api_endpoint="",
         ):
             with self.assertRaises(MissionEngineError) as context:
                 send_jetton_transfer_sync(MINTER_ADDRESS, AMOUNT_NANO)

@@ -31,6 +31,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# Шаблоны конфигурации без секретов должны лежать в репозитории: по ним
+# настраивают сервер. Без исключения `deploy/.env.production.example`
+# игнорировался, и прод собирали «по памяти» — с testnet-значениями.
+!*.env.example
+!deploy/.env.production.example
 # Local SQLite game state
 backend/chimera.db
 chimera.db
