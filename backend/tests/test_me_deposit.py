@@ -214,6 +214,36 @@ class MeDepositRoutesTests(unittest.TestCase):
         self.assertEqual(result["address"], DEPOSIT_ADDRESS)
         self.assertEqual(result["minAmountRoot"], 3)
 
+    def test_jetton_master_returned_when_enabled(self) -> None:
+        """Включённый депозит -> jettonMaster отдаётся для deeplink."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_setting(
+                session, "ton.deposit_enabled", True, "boolean"
+            )
+            self._seed_setting(
+                session, "ton.deposit_wallet", DEPOSIT_ADDRESS, "string"
+            )
+
+        result = self._get_deposit(player_id)
+
+        self.assertIsNotNone(result.get("jettonMaster"))
+
+    def test_jetton_master_hidden_when_disabled(self) -> None:
+        """Выключенный депозит -> jettonMaster=None (кнопки быть не должно)."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_setting(
+                session, "ton.deposit_enabled", False, "boolean"
+            )
+            self._seed_setting(
+                session, "ton.deposit_wallet", DEPOSIT_ADDRESS, "string"
+            )
+
+        result = self._get_deposit(player_id)
+
+        self.assertIsNone(result.get("jettonMaster"))
+
     def test_deposit_address_hidden_when_disabled(self) -> None:
         """Выключенный депозит -> enabled=False и address=None.
 

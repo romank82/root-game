@@ -817,6 +817,10 @@ export type MyDepositInfo = {
   // null, когда пополнение выключено или адрес не задан: показывать адрес,
   // на который не зачислят, нельзя.
   address: string | null
+  // Адрес минтера ROOT (user-friendly). Нужен, чтобы deeplink в Tonkeeper
+  // открывал перевод с предвыбранным токеном: иначе игрок отправит обычные
+  // TON, и они не будут зачислены.
+  jettonMaster?: string | null
   minAmountRoot: number
   deposits: MyDeposit[]
 }

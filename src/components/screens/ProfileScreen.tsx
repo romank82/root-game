@@ -708,6 +708,22 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
     }
   }
 
+  // Открыть перевод в Tonkeeper с предвыбранным токеном ROOT.
+  // Deeplink без amount: сумму игрок вводит сам, чтобы кнопка не отправила
+  // больше, чем он планировал. jetton — адрес минтера: без него Tonkeeper
+  // предложит отправить обычные TON, а они не зачисляются.
+  function handleOpenTonkeeper() {
+    const address = depositInfo?.address
+    if (!address) return
+    const master = depositInfo?.jettonMaster
+    const query = master ? `?jetton=${encodeURIComponent(master)}` : ''
+    window.open(
+      `https://app.tonkeeper.com/transfer/${address}${query}`,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }
+
   // P1-4: обновить историю поступлений. Поллер зачисляет переводы раз в
   // ~30 секунд, поэтому после отправки ROOT игроку нужна ручная перечитка.
   async function handleRefreshDeposits() {
@@ -857,12 +873,30 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
                 ? t('profile:deposit.copied')
                 : t('profile:deposit.copy')}
             </button>
+            {/* Кнопка только при известном минтере: без параметра jetton
+                Tonkeeper откроет перевод обычных TON, а они не зачисляются. */}
+            {depositInfo.jettonMaster ? (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={handleOpenTonkeeper}
+              >
+                {t('profile:deposit.openInTonkeeper')}
+              </button>
+            ) : null}
             <p className="admin-muted">
               {t('profile:deposit.minHint', {
                 amount: depositInfo.minAmountRoot,
               })}
             </p>
             <p className="admin-muted">{t('profile:deposit.networkHint')}</p>
+            <p className="admin-muted">
+              {savedAddress
+                ? t('profile:deposit.autoCreditLinked', {
+                    address: savedAddress,
+                  })
+                : t('profile:deposit.autoCreditLinkFirst')}
+            </p>
           </>
         ) : (
           <p className="admin-muted">{t('profile:deposit.disabled')}</p>

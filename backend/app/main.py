@@ -1216,6 +1216,24 @@ def _serialize_player_deposit(deposit: JettonDeposit) -> dict:
     }
 
 
+def _root_jetton_master_user_friendly() -> str | None:
+    """Адрес минтера ROOT в user-friendly форме — для deeplink в Tonkeeper.
+
+    Настройка может быть в raw-форме (`0:hex`); Tonkeeper ожидает
+    user-friendly (`EQ…`). Импорт локальный: pytoniq нужен только здесь,
+    и модуль main не должен падать при его отсутствии.
+    """
+    master = (settings.ton_root_jetton_master or "").strip()
+    if not master:
+        return None
+    try:
+        from pytoniq_core import Address
+
+        return Address(master).to_str(is_user_friendly=True)
+    except Exception:  # noqa: BLE001 — битая настройка: отдаём как есть
+        return master
+
+
 @limiter.limit("30/minute")
 @app.get("/api/v1/me/deposit")
 def get_my_deposit_route(
@@ -1261,6 +1279,14 @@ def get_my_deposit_route(
         # Адрес отдаём только когда он реально есть: пустая строка при
         # включённом флаге означала бы «пополняйте в никуда».
         "address": address if (enabled and address) else None,
+        # Минтер ROOT нужен клиенту, чтобы кнопка «Открыть в Tonkeeper»
+        # открывала перевод с предвыбранным токеном. Иначе игрок отправит
+        # обычные TON, и они не будут зачислены. Адрес минтера публичен.
+        "jettonMaster": (
+            _root_jetton_master_user_friendly()
+            if (enabled and address)
+            else None
+        ),
         "minAmountRoot": min_amount,
         "deposits": [_serialize_player_deposit(row) for row in rows],
     }

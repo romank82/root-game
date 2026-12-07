@@ -69,15 +69,18 @@
   },
   "deposit": {
     "title": "从 TON 充值 ROOT",
-    "addressLabel": "将 ROOT jetton 发送到此地址：",
+    "addressLabel": "请将 ROOT 发送到此地址：",
     "copy": "复制地址",
     "copied": "地址已复制",
     "minHint": "最低充值金额为 {{amount}} ROOT。",
-    "networkHint": "请仅发送 ROOT（jetton）。普通 TON 不会入账。转账后余额将在一分钟内更新。",
+    "networkHint": "请只发送 ROOT 代币（jetton）。普通 TON 不会被计入。",
     "disabled": "ROOT 充值暂时不可用。",
     "error": {
       "copyFailed": "无法复制地址——请手动选择。"
-    }
+    },
+    "openInTonkeeper": "在 Tonkeeper 中打开",
+    "autoCreditLinked": "已绑定钱包 {{address}} — 充值将在一分钟内自动入账。",
+    "autoCreditLinkFirst": "请在上方绑定您的 TON 钱包并从该钱包发送，充值将自动入账。"
   },
   "depositHistory": {
     "title": "我的充值",
