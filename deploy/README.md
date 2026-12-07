@@ -37,6 +37,35 @@ SITE_URL=https://himeraprotocol.pro sh deploy/deploy.sh
 заметит, сделает бэкап, поставит конфиг из репозитория, проверит `nginx -t`
 и перезагрузит nginx (при ошибке — откатит бэкап и остановится).
 
+## 0.1. Включить приём ROOT (депозит)
+
+Депозит выключен, пока не задан адрес приёма. Это защита: иначе игроки
+увидели бы адрес, на который ROOT не зачислят.
+
+Задать кошелёк приёма и включить депозит:
+
+```bash
+cd /opt/root-game/backend
+venv/bin/python -m scripts.set_deposit_wallet UQ…
+```
+
+Скрипт сам проверит, что адрес разбирается, относится к mainnet и не
+совпадает с `ton.payout_wallet` (кошелёк выплат — отдельная сущность,
+смешивать нельзя), запишет его в bounceable-форме `EQ…` и выставит
+`ton.deposit_enabled=true`.
+
+Перезапуск не нужен: поллер читает адрес каждый цикл. Проверить состояние:
+
+```bash
+venv/bin/python -m scripts.check_ton_config
+```
+
+Отключить приём, не стирая адрес:
+
+```bash
+venv/bin/python -m scripts.set_deposit_wallet --disable
+```
+
 ## 1. Подготовка сервера
 
 ```bash
