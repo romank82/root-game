@@ -88,12 +88,22 @@ mkdir -p "$FRONTEND_ROOT/game"
 find "$FRONTEND_ROOT/game" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a dist/. "$FRONTEND_ROOT/game"/
 
+# Локализация: страницы site/ правятся вручную, и расхождение HTML со
+# словарём не видно глазом — просто русский текст в EN-версии. Проверяем
+# до копирования, чтобы битая локализация не доехала до сервера.
+node deploy/check-site-i18n.mjs || {
+    echo "ОШИБКА: проверка локализации сайта не пройдена — деплой остановлен"
+    exit 1
+}
+
 # Статика сайта: index.html, token.html, i18n.js + шрифты.
 # i18n.js вынесен из HTML отдельным файлом: CSP страниц сайта —
 # script-src 'self' без 'unsafe-inline', встроенный скрипт браузер блокирует.
 # Шрифты берём из public/fonts (исходник): сайт использует их по /fonts/,
 # игра получает свою копию внутри game/fonts при сборке Vite.
 cp -a site/index.html site/token.html site/i18n.js "$FRONTEND_ROOT"/
+cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/
+cp -a site/robots.txt site/sitemap.xml "$FRONTEND_ROOT"/
 mkdir -p "$FRONTEND_ROOT/fonts"
 cp -a public/fonts/*.woff2 "$FRONTEND_ROOT/fonts"/
 
@@ -154,11 +164,22 @@ fi
 if [ -n "$NGINX_SITE" ]; then
     NGINX_ROOT="$(grep -E '^[[:space:]]*root[[:space:]]+' "$NGINX_SITE" \
         | head -1 | awk '{print $2}' | tr -d ';')"
+    NGINX_REPO_CONF="$APP_ROOT/deploy/nginx.conf"
+
     if [ -n "$NGINX_ROOT" ] && [ "$NGINX_ROOT" != "$FRONTEND_ROOT" ]; then
-        echo "nginx отдаёт $NGINX_ROOT, а сборка в $FRONTEND_ROOT — обновляю конфиг"
+        echo "nginx отдаёт $NGINX_ROOT, а сборка в $FRONTEND_ROOT — нужен новый конфиг"
+    fi
+
+    # Сравниваем конфиг ЦЕЛИКОМ, а не только root: добавленные location
+    # (страницы, robots, sitemap) иначе не доедут до сервера, и новые URL
+    # будут отдавать 404 при внешне успешном деплое.
+    if cmp -s "$NGINX_REPO_CONF" "$NGINX_SITE"; then
+        echo "nginx: конфиг совпадает с репозиторием"
+    else
+        echo "nginx: конфиг отличается от репозитория — обновляю"
         NGINX_BACKUP="$NGINX_SITE.bak_$(date +%Y%m%d_%H%M%S)"
         $SUDO cp -a "$NGINX_SITE" "$NGINX_BACKUP"
-        $SUDO cp "$APP_ROOT/deploy/nginx.conf" "$NGINX_SITE"
+        $SUDO cp "$NGINX_REPO_CONF" "$NGINX_SITE"
         if $SUDO nginx -t >/dev/null 2>&1; then
             $SUDO systemctl reload nginx \
                 || echo "ВНИМАНИЕ: nginx не перезагрузился"
@@ -167,11 +188,11 @@ if [ -n "$NGINX_SITE" ]; then
             # Битый конфиг не оставляем: откат и стоп.
             $SUDO cp -a "$NGINX_BACKUP" "$NGINX_SITE"
             echo "ОШИБКА: новый nginx.conf не прошёл 'nginx -t', откатил бэкап"
-            echo "  Проверьте $APP_ROOT/deploy/nginx.conf и $NGINX_SITE вручную"
+            echo "  Проверьте $NGINX_REPO_CONF и $NGINX_SITE вручную"
+            echo "  Вывод nginx -t:"
+            $SUDO nginx -t 2>&1 | tail -5 || true
             exit 1
         fi
-    else
-        echo "nginx root: $NGINX_ROOT (совпадает)"
     fi
 else
     echo "ВНИМАНИЕ: конфиг nginx не найден — проверка каталога пропущена"

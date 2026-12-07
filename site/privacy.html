@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Политика конфиденциальности · CHIMERA</title>
+<meta name="description" content="Какие данные собирает CHIMERA, зачем они нужны, кому передаются и как их удалить. Сырые координаты и содержимое камеры не сохраняются." />
+<meta name="theme-color" content="#050706" />
+<link rel="canonical" href="https://himeraprotocol.pro/privacy" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="CHIMERA" />
+<meta property="og:url" content="https://himeraprotocol.pro/privacy" />
+<meta property="og:title" content="Политика конфиденциальности · CHIMERA" />
+<meta property="og:description" content="Какие данные собирает CHIMERA, зачем они нужны, кому передаются и как их удалить." />
+<meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preload" href="/fonts/Unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/Manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/legal.css" />
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <a class="brand" href="/">CHIMERA</a>
+    <nav class="nav-links">
+      <a href="/" data-i18n="nav.about">О проекте</a>
+      <a href="/token" data-i18n="nav.token">Токен</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+    </div>
+    <a class="nav-cta" href="/game" data-i18n="nav.play">Открыть игру</a>
+  </div>
+</header>
+
+<main>
+
+<div class="doc-head wrap">
+  <div class="eyebrow" data-i18n="priv.eyebrow">Документы</div>
+  <h1 data-i18n="priv.title">Политика конфиденциальности</h1>
+  <div class="updated" data-i18n="priv.updated">Обновлено 7 декабря 2026</div>
+  <p class="lead" data-i18n="priv.lead">
+    Коротко: мы храним то, без чего игра не работает. Сырые координаты и
+    изображение с камеры мы не сохраняем. Ниже — точный перечень.
+  </p>
+</div>
+
+<div class="doc wrap">
+
+  <section>
+    <h2 data-i18n="priv.s1.title">1. Кто отвечает за данные</h2>
+    <p data-i18n-html="priv.s1.text">
+      CHIMERA — интерактивная игра проекта Himera Protocol, работающая как
+      Telegram Mini App. Данные обрабатываются командой проекта. Связаться
+      можно через бота поддержки: <a href="https://t.me/HIMERAPROTOCOLBOT">@HIMERAPROTOCOLBOT</a>.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s2.title">2. Что мы храним</h2>
+    <p data-i18n="priv.s2.text">
+      Только то, что нужно для работы игры и защиты от злоупотреблений:
+    </p>
+    <div class="grid2">
+      <div class="yes">
+        <h3 data-i18n="priv.s2.yesTitle">Храним</h3>
+        <ul>
+          <li data-i18n="priv.s2.y1">Профиль Telegram: числовой ID, имя, фамилия, username, ссылка на аватар — если вы открываете игру через Telegram.</li>
+          <li data-i18n="priv.s2.y2">Игровой ник и необязательные поля профиля: страна, пол, возраст. Их можно не заполнять.</li>
+          <li data-i18n="priv.s2.y3">Игровой прогресс: миссии, инвентарь, баланс ROOT и история операций.</li>
+          <li data-i18n="priv.s2.y4">TON-адрес — только если вы сами его добавили в профиле.</li>
+          <li data-i18n="priv.s2.y5">Результат проверки местоположения: провайдер, статус, идентификатор зоны и время. Без координат.</li>
+          <li data-i18n="priv.s2.y6">Технический журнал ошибок: тип ошибки, адрес запроса и время — без содержимого ваших данных.</li>
+        </ul>
+      </div>
+      <div class="no">
+        <h3 data-i18n="priv.s2.noTitle">Не храним</h3>
+        <ul>
+          <li data-i18n="priv.s2.n1">Сырые GPS-координаты. В базе остаётся только факт «проверка пройдена», а не где вы находились.</li>
+          <li data-i18n="priv.s2.n2">Изображение с камеры. Кадры обрабатываются на устройстве при сканировании и не отправляются на сервер.</li>
+          <li data-i18n="priv.s2.n3">Содержимое файлов, контактов, буфера обмена и других приложений.</li>
+          <li data-i18n="priv.s2.n4">Идентификаторы устройства и рекламные идентификаторы.</li>
+          <li data-i18n="priv.s2.n5">Приватные ключи. На сервере их нет: выплаты подписываются в кошельке владельца.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s3.title">3. Зачем это нужно</h2>
+    <ul>
+      <li data-i18n="priv.s3.p1">Показать ваш прогресс и баланс при следующем входе.</li>
+      <li data-i18n="priv.s3.p2">Провести миссию: подтвердить, что вы в нужной точке, не сохраняя саму точку.</li>
+      <li data-i18n="priv.s3.p3">Провести переводы ROOT между игроками и зачислить пополнения.</li>
+      <li data-i18n="priv.s3.p4">Не дать накручивать награды и разбирать спорные операции.</li>
+      <li data-i18n="priv.s3.p5">Починить ошибку, если что-то сломалось: по техническому журналу.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s4.title">4. Кто ещё видит данные</h2>
+    <ul>
+      <li data-i18n-html="priv.s4.t1"><strong>Telegram</strong> — платформа, через которую вы открываете игру. Обработка данных на стороне Telegram регулируется его собственными правилами.</li>
+      <li data-i18n-html="priv.s4.t2"><strong>Блокчейн TON</strong> — публичный по своей природе. Переводы ROOT и адреса кошельков видны всем и не могут быть удалены или скрыты.</li>
+      <li data-i18n-html="priv.s4.t3"><strong>Сервисы чтения блокчейна</strong> — TonCenter и TonAPI. Им передаются только адреса и запросы к сети, без ваших персональных данных.</li>
+      <li data-i18n-html="priv.s4.t4"><strong>Хостинг-провайдер</strong> — сервер, на котором работает игра.</li>
+    </ul>
+    <p data-i18n="priv.s4.text">
+      Мы не продаём данные и не передаём их рекламным сетям.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s5.title">5. Журналы сервера</h2>
+    <p data-i18n="priv.s5.text">
+      Веб-сервер ведёт стандартный журнал обращений: IP-адрес, время, адрес
+      страницы и тип браузера. Это техническая необходимость для
+      работоспособности и защиты от атак. Журналы хранятся ограниченное время
+      и не используются для профилирования.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s6.title">6. Сколько храним</h2>
+    <p data-i18n="priv.s6.text">
+      Данные аккаунта — пока существует аккаунт. Технические журналы —
+      ограниченный срок, после чего удаляются. Записи о переводах ROOT
+      остаются в блокчейне навсегда: это свойство сети, а не наш выбор.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s7.title">7. Ваши права</h2>
+    <p data-i18n="priv.s7.text">
+      Вы можете запросить доступ к своим данным, их исправление или удаление
+      аккаунта — через бота поддержки. При удалении аккаунта персональные
+      данные удаляются; записи в блокчейне удалить невозможно.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s8.title">8. Возраст</h2>
+    <p data-i18n="priv.s8.text">
+      Игра не предназначена для детей. Если по законам вашей страны для
+      использования таких сервисов требуется согласие родителей или
+      определённый возраст, не пользуйтесь игрой, пока не достигнете его.
+    </p>
+  </section>
+
+  <section>
+    <h2 data-i18n="priv.s9.title">9. Изменения</h2>
+    <p data-i18n="priv.s9.text">
+      Если политика изменится, дата обновления в начале страницы изменится
+      вместе с ней. Существенные изменения мы дополнительно сообщим в игре.
+    </p>
+  </section>
+
+  <div class="callout">
+    <div class="eyebrow" data-i18n="priv.callout.eyebrow">Связаться</div>
+    <p data-i18n="priv.callout.text">
+      Вопросы о данных и запросы на удаление — через @HIMERAPROTOCOLBOT.
+      Отвечаем в порядке очереди.
+    </p>
+  </div>
+
+</div>
+
+<div class="wrap actions">
+  <a class="btn" href="/" data-i18n="cta.about">О проекте</a>
+  <a class="btn" href="/terms" data-i18n="priv.toTerms">Условия и риски</a>
+</div>
+
+</main>
+
+<footer>
+  <div class="foot">
+    <small>© 2026 HIMERA PROTOCOL · CHIMERA: PROTOCOL 01</small>
+    <div class="foot-links">
+      <a href="/" data-i18n="foot.about">О проекте</a>
+      <a href="/token" data-i18n="foot.token">Токен</a>
+      <a href="/privacy" data-i18n="foot.privacy">Конфиденциальность</a>
+      <a href="/terms" data-i18n="foot.terms">Условия</a>
+    </div>
+  </div>
+</footer>
+
+<script src="/i18n.js" defer></script>
+
+</body>
+</html>

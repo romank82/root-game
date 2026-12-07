@@ -1,0 +1,24 @@
+# CHIMERA — robots.txt
+#
+# Закрываем от индексации всё, что не является публичной страницей:
+#  - /game/     — Telegram Mini App: требует авторизации, контент
+#                 генерируется на клиенте, индексировать нечего;
+#  - /game/admin — админка: закрыта авторизацией, в поиске ей не место;
+#  - /api/      — служебное API.
+# Остальное (лендинг, /token, /privacy, /terms) индексируется.
+
+User-agent: *
+Allow: /$
+Allow: /token
+Allow: /privacy
+Allow: /terms
+Allow: /root-jetton.json
+Allow: /favicon.svg
+Disallow: /game/
+Disallow: /game/admin
+Disallow: /admin
+Disallow: /api/
+Disallow: /webhook/
+Disallow: /health
+
+Sitemap: https://himeraprotocol.pro/sitemap.xml
