@@ -214,6 +214,60 @@ class MeDepositRoutesTests(unittest.TestCase):
         self.assertEqual(result["address"], DEPOSIT_ADDRESS)
         self.assertEqual(result["minAmountRoot"], 3)
 
+    def test_memo_code_returned(self) -> None:
+        """Включённый депозит -> memoCode отдаётся игроку."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_setting(
+                session, "ton.deposit_enabled", True, "boolean"
+            )
+            self._seed_setting(
+                session, "ton.deposit_wallet", DEPOSIT_ADDRESS, "string"
+            )
+
+        result = self._get_deposit(player_id)
+
+        self.assertTrue(result.get("memoCode"))
+
+    def test_memo_code_issued_when_missing(self) -> None:
+        """Кода нет -> выдаётся на месте, чтобы игрок мог пополнить."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_setting(
+                session, "ton.deposit_enabled", True, "boolean"
+            )
+            self._seed_setting(
+                session, "ton.deposit_wallet", DEPOSIT_ADDRESS, "string"
+            )
+
+        first = self._get_deposit(player_id)
+        second = self._get_deposit(player_id)
+
+        self.assertTrue(first.get("memoCode"))
+        self.assertEqual(
+            first["memoCode"],
+            second["memoCode"],
+            "код стабилен: повторный запрос не выдаёт новый",
+        )
+
+    def test_memo_code_persisted(self) -> None:
+        """Выданный код сохранён в БД, а не только в ответе."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._seed_setting(
+                session, "ton.deposit_enabled", True, "boolean"
+            )
+            self._seed_setting(
+                session, "ton.deposit_wallet", DEPOSIT_ADDRESS, "string"
+            )
+
+        result = self._get_deposit(player_id)
+        code = result.get("memoCode")
+
+        with self.SessionLocal() as session:
+            player = session.get(GamePlayer, player_id)
+            self.assertEqual(player.deposit_memo_code, code)
+
     def test_jetton_master_returned_when_enabled(self) -> None:
         """Включённый депозит -> jettonMaster отдаётся для deeplink."""
         with self.SessionLocal.begin() as session:

@@ -110,6 +110,7 @@ from app.stars_service import (
     handle_successful_payment,
     send_gas_invoice,
 )
+from app.deposit_memo import generate_memo_code
 from app.deposit_service import (
     DEPOSIT_ENABLED_KEY,
     DEPOSIT_MIN_AMOUNT_KEY,
@@ -707,6 +708,9 @@ def _upsert_telegram_player(
                 telegram_photo_url=photo_url,
                 nickname=nickname,
                 nickname_lower=nickname.lower(),
+                # Memo-код пополнения: по нему опознаётся платёж, присланный
+                # с любого кошелька (не только привязанного).
+                deposit_memo_code=generate_memo_code(),
                 status="active",
             )
             session.add(player)
@@ -1216,6 +1220,33 @@ def _serialize_player_deposit(deposit: JettonDeposit) -> dict:
     }
 
 
+def _ensure_deposit_memo_code(session, player_id: str) -> str | None:
+    """Memo-код игрока; выдаётся, если его ещё нет.
+
+    Без кода игрок не сможет опознать свой платёж, поэтому отсутствие кода —
+    не «нормально», а тихая поломка. Здесь страховка: если кода нет (игрок
+    создан в обход обычной регистрации), выдаём на месте.
+    """
+    player = session.get(GamePlayer, player_id)
+    if player is None:
+        return None
+    if player.deposit_memo_code:
+        return player.deposit_memo_code
+
+    for _attempt in range(10):
+        candidate = generate_memo_code()
+        taken = session.scalar(
+            select(GamePlayer.id).where(
+                GamePlayer.deposit_memo_code == candidate
+            )
+        )
+        if taken is None:
+            player.deposit_memo_code = candidate
+            session.commit()
+            return candidate
+    return None
+
+
 def _root_jetton_master_user_friendly() -> str | None:
     """Адрес минтера ROOT в user-friendly форме — для deeplink в Tonkeeper.
 
@@ -1263,6 +1294,9 @@ def get_my_deposit_route(
         min_amount = _read_deposit_int_setting(
             session, DEPOSIT_MIN_AMOUNT_KEY, 1
         )
+        # Memo-код: игрок указывает его в комментарии к переводу, и платёж
+        # опознаётся с любого кошелька. Выдаём, если ещё нет.
+        memo_code = _ensure_deposit_memo_code(session, player_id)
         rows = list(
             session.scalars(
                 select(JettonDeposit)
@@ -1287,6 +1321,8 @@ def get_my_deposit_route(
             if (enabled and address)
             else None
         ),
+        # Код для комментария к переводу — основной способ идентификации.
+        "memoCode": memo_code,
         "minAmountRoot": min_amount,
         "deposits": [_serialize_player_deposit(row) for row in rows],
     }

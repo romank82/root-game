@@ -399,6 +399,7 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
   const [deposits, setDeposits] = useState<MyDeposit[]>([])
   const [refreshingDeposits, setRefreshingDeposits] = useState(false)
   const [copiedDepositAddress, setCopiedDepositAddress] = useState(false)
+  const [copiedMemoCode, setCopiedMemoCode] = useState(false)
   // 11.0-b: сохранённый адрес (удобное сужение типа для JSX).
   const savedAddress = tonWallet?.address ?? null
   // 10.0.5-b-2: страна определена автоматически по координатам ('auto') —
@@ -708,6 +709,20 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
     }
   }
 
+  // Скопировать memo-код: его игрок вставляет в комментарий к переводу.
+  async function handleCopyMemoCode() {
+    const code = depositInfo?.memoCode
+    if (!code) return
+    setDepositError(null)
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedMemoCode(true)
+      window.setTimeout(() => setCopiedMemoCode(false), 2000)
+    } catch {
+      setDepositError(t('profile:deposit.error.copyFailed'))
+    }
+  }
+
   // Открыть перевод в Tonkeeper с предвыбранным токеном ROOT.
   // Deeplink без amount: сумму игрок вводит сам, чтобы кнопка не отправила
   // больше, чем он планировал. jetton — адрес минтера: без него Tonkeeper
@@ -890,12 +905,32 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
               })}
             </p>
             <p className="admin-muted">{t('profile:deposit.networkHint')}</p>
+            {depositInfo.memoCode ? (
+              <>
+                <p>{t('profile:deposit.memoLabel')}</p>
+                <p>
+                  <code style={{ wordBreak: 'break-all' }}>
+                    {depositInfo.memoCode}
+                  </code>
+                </p>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={handleCopyMemoCode}
+                >
+                  {copiedMemoCode
+                    ? t('profile:deposit.memoCopied')
+                    : t('profile:deposit.memoCopy')}
+                </button>
+                <p className="admin-muted">
+                  {t('profile:deposit.memoHint')}
+                </p>
+              </>
+            ) : null}
             <p className="admin-muted">
               {savedAddress
-                ? t('profile:deposit.autoCreditLinked', {
-                    address: savedAddress,
-                  })
-                : t('profile:deposit.autoCreditLinkFirst')}
+                ? t('profile:deposit.fallbackLinked')
+                : t('profile:deposit.fallbackUnlinked')}
             </p>
           </>
         ) : (

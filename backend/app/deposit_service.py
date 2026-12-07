@@ -40,7 +40,9 @@ from app.mission_engine import (
     _new_id,
     _utcnow,
 )
+from app.deposit_memo import extract_memo_candidates
 from app.models import (
+    GamePlayer,
     JettonDeposit,
     SystemSetting,
     TonWallet,
@@ -201,6 +203,58 @@ def _build_deposit(
     )
 
 
+def _find_player_by_memo(session: Session, memo: str | None) -> str | None:
+    """Игрок по memo-коду из комментария перевода, либо None.
+
+    Код ищется как окно в тексте комментария: игрок вправе написать
+    «оплата CH7K4M2P». Сравнение идёт по уникальной колонке
+    game_players.deposit_memo_code, поэтому ложное срабатывание практически
+    исключено (вероятность ~1e-12 на случайную строку).
+    """
+    candidates = extract_memo_candidates(memo)
+    if not candidates:
+        return None
+    return session.scalar(
+        select(GamePlayer.id)
+        .where(GamePlayer.deposit_memo_code.in_(candidates))
+        .limit(1)
+    )
+
+
+def _find_player_by_linked_wallet(
+    session: Session, from_address: str
+) -> str | None:
+    """Игрок, привязавший этот TON-адрес (резервный способ), либо None.
+
+    Точное совпадение — быстрый путь. Но TonWallet.address хранится в
+    user-friendly форме с СОХРАНЁННЫМ testnet-флагом (kQ…), а from_address
+    приходит из Address.to_str() уже без него (EQ…) — на тестнете строки не
+    совпали бы никогда. Поэтому при промахе сравниваем нормализованные
+    raw-адреса; перебор ограничен: в него попадают только игроки,
+    сохранившие TON-адрес.
+    """
+    ton_wallet = session.scalar(
+        select(TonWallet).where(
+            TonWallet.address == from_address,
+            TonWallet.status == "active",
+        )
+    )
+    if ton_wallet is not None:
+        return ton_wallet.player_id
+
+    sender_raw = normalize_address_for_compare(from_address)
+    if sender_raw is None:
+        return None
+    for candidate in session.scalars(
+        select(TonWallet)
+        .where(TonWallet.status == "active")
+        .limit(MAX_WALLET_SCAN)
+    ):
+        if normalize_address_for_compare(candidate.address) == sender_raw:
+            return candidate.player_id
+    return None
+
+
 def process_incoming_transfer(
     session: Session,
     tx: dict,
@@ -285,40 +339,23 @@ def process_incoming_transfer(
         session.flush()
         return deposit
 
-    # 6. Сопоставление отправителя с активным TonWallet игрока.
-    # Точное совпадение — быстрый путь. Но TonWallet.address хранится в
-    # user-friendly форме с СОХРАНЁННЫМ testnet-флагом (kQ…), а from_address
-    # приходит из Address.to_str() уже без него (EQ…) — на тестнете строки
-    # не совпали бы никогда. Поэтому при промахе сравниваем нормализованные
-    # raw-адреса; перебор ограничен: в него попадают только игроки,
-    # сохранившие TON-адрес.
-    ton_wallet = session.scalar(
-        select(TonWallet).where(
-            TonWallet.address == tx["from_address"],
-            TonWallet.status == "active",
+    # 6. Идентификация плательщика.
+    # Основной способ — memo-код в комментарии: платёж опознаётся с ЛЮБОГО
+    # кошелька, включая биржу, и не требует привязки. Резервный — привязанный
+    # TON-кошелёк: покрывает случай «игрок забыл комментарий, но платит со
+    # своего адреса» и сохраняет совместимость со старым поведением.
+    player_id = _find_player_by_memo(session, tx.get("memo"))
+    if player_id is None:
+        player_id = _find_player_by_linked_wallet(
+            session, tx["from_address"]
         )
-    )
-    if ton_wallet is None:
-        sender_raw = normalize_address_for_compare(tx["from_address"])
-        if sender_raw is not None:
-            for candidate in session.scalars(
-                select(TonWallet)
-                .where(TonWallet.status == "active")
-                .limit(MAX_WALLET_SCAN)
-            ):
-                if (
-                    normalize_address_for_compare(candidate.address)
-                    == sender_raw
-                ):
-                    ton_wallet = candidate
-                    break
-    if ton_wallet is None:
-        deposit = _build_deposit(tx, None, "pending")
+    if player_id is None:
+        deposit = _build_deposit(
+            tx, None, "pending", reason="no_memo_or_linked_wallet"
+        )
         session.add(deposit)
         session.flush()
         return deposit
-
-    player_id = ton_wallet.player_id
 
     # 7. Row-lock ROOT-кошелька игрока (сериализация параллельных депозитов).
     wallet = _get_root_wallet_for_update(session, player_id)

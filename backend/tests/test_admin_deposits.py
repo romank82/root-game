@@ -255,8 +255,9 @@ class AdminDepositsTests(unittest.TestCase):
         self.assertEqual(pending_only["total"], 1)
         row = pending_only["deposits"][0]
         self.assertEqual(row["id"], pending)
-        # Причина из raw_payload — админ должен видеть, почему не зачислили.
-        self.assertEqual(row["reason"], "below_minimum")
+        # Причина из raw_payload — админ должен видеть, почему не зачислили,
+        # причём понятным текстом, а не машинным кодом.
+        self.assertIn("минимальн", row["reason"])
         # raw_payload целиком наружу не отдаётся.
         self.assertNotIn("raw_payload", row)
         self.assertNotIn("rawPayload", row)
@@ -264,6 +265,21 @@ class AdminDepositsTests(unittest.TestCase):
         all_rows = self.admin_deposits.list_admin_deposits(_admin=admin)
         confirmed = [r for r in all_rows["deposits"] if r["status"] == "confirmed"]
         self.assertEqual(confirmed[0]["playerNickname"], "roman#111-222-333")
+
+    def test_unknown_reason_code_shown_as_is(self) -> None:
+        """Неизвестный код причины не скрываем: это диагностика."""
+        with self.SessionLocal.begin() as session:
+            admin = self._make_admin(session)
+            deposit_id = self._seed_deposit(
+                session,
+                status="pending",
+                reason="some_new_code",
+            )
+
+        result = self.admin_deposits.list_admin_deposits(_admin=admin)
+
+        row = next(r for r in result["deposits"] if r["id"] == deposit_id)
+        self.assertEqual(row["reason"], "some_new_code")
 
     def test_match_credits_player(self) -> None:
         """pending -> confirmed + зачисление + ledger-проводка + аудит."""

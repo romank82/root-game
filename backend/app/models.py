@@ -699,6 +699,16 @@ class GamePlayer(TimestampMixin, Base):
         index=True,
     )
 
+    # Memo-код для идентификации пополнения ROOT (ввод). Игрок указывает его
+    # в комментарии к переводу, поэтому платёж опознаётся с любого кошелька,
+    # а не только с привязанного. Nullable: выдаётся при регистрации и
+    # backfill'ом существующим игрокам (migration). Уникальность — partial
+    # index ниже: код опознаёт ровно одного игрока.
+    deposit_memo_code: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+    )
+
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
@@ -728,6 +738,15 @@ class GamePlayer(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("nickname_lower IS NOT NULL"),
             sqlite_where=text("nickname_lower IS NOT NULL"),
+        ),
+        # Memo-код пополнения: unique среди выданных. Partial-предикат, чтобы
+        # игроки без кода (NULL) не конфликтовали между собой.
+        Index(
+            "uq_game_players_deposit_memo_code",
+            "deposit_memo_code",
+            unique=True,
+            postgresql_where=text("deposit_memo_code IS NOT NULL"),
+            sqlite_where=text("deposit_memo_code IS NOT NULL"),
         ),
     )
 

@@ -11,6 +11,7 @@ Usage (dev only):  cd backend && python -m app.seed
 
 from app.config import settings
 from app.db import SessionLocal
+from app.deposit_memo import generate_memo_code
 from app.models import (
     GamePlayer,
     Item,
@@ -292,6 +293,9 @@ def seed_content() -> None:
                 display_name="Demo Operator",
                 auth_provider="demo",
                 external_id="demo-player",
+                # Memo-код пополнения: демо-игрок тоже должен уметь
+                # опознать свой платёж по комментарию.
+                deposit_memo_code=generate_memo_code(),
                 status="active",
             )
             session.add(demo_player)

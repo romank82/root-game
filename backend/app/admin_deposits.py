@@ -92,6 +92,23 @@ class DepositRejectPayload(BaseModel):
     reason: str = Field(..., min_length=1, max_length=MAX_REASON_LENGTH)
 
 
+# Человекочитаемые причины: админ должен понять, что делать, а не читать
+# машинный код. Неизвестный код показываем как есть — это диагностика.
+REASON_LABELS: dict[str, str] = {
+    "no_memo_or_linked_wallet": (
+        "Не опознан плательщик: нет memo-кода в комментарии, а кошелёк "
+        "отправителя не привязан ни к одному игроку. Сопоставьте вручную."
+    ),
+    "below_minimum": "Сумма меньше минимальной суммы пополнения.",
+    "wrong_jetton": "Пришёл не ROOT, а другой жетон.",
+    "wrong_destination": "Перевод пришёл не на адрес приёма.",
+    "disabled": "Пополнение было выключено в момент перевода.",
+    "deposit_wallet_not_configured": (
+        "Адрес приёма не был настроен в момент перевода."
+    ),
+}
+
+
 def _deposit_reason(deposit: JettonDeposit) -> str | None:
     """Причина отказа, записанная deposit_service в raw_payload["reason"].
 
@@ -103,7 +120,9 @@ def _deposit_reason(deposit: JettonDeposit) -> str | None:
     if not isinstance(payload, dict):
         return None
     reason = payload.get("reason")
-    return reason if isinstance(reason, str) else None
+    if not isinstance(reason, str):
+        return None
+    return REASON_LABELS.get(reason, reason)
 
 
 def _serialize_deposit(

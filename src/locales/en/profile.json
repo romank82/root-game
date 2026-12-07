@@ -79,8 +79,12 @@
       "copyFailed": "Could not copy the address — please select it manually."
     },
     "openInTonkeeper": "Open in Tonkeeper",
-    "autoCreditLinked": "Wallet {{address}} is linked — your deposit is credited automatically within a minute.",
-    "autoCreditLinkFirst": "Link your TON wallet above and send from it so deposits are credited automatically."
+    "memoLabel": "Comment code for your transfer:",
+    "memoCopy": "Copy code",
+    "memoCopied": "Code copied",
+    "memoHint": "Put this code in the transfer comment — your deposit is then credited automatically from any wallet.",
+    "fallbackLinked": "If you cannot add a comment, send from your linked wallet — the payment is matched by it.",
+    "fallbackUnlinked": "Without the comment the payment cannot be matched. Link your TON wallet above as a backup."
   },
   "depositHistory": {
     "title": "My top-ups",

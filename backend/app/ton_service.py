@@ -287,6 +287,37 @@ class _TonCenterProvider:
         except Exception:
             return None
 
+    @staticmethod
+    def _extract_forward_comment(parser) -> str | None:
+        """Комментарий из forward_payload (TEP-74), либо None.
+
+        Вызывается ПОСЛЕ чтения from-адреса. Читает оставшиеся поля
+        internal_transfer: response_address, forward_ton_amount,
+        forward_payload. Любая неожиданность (короткое тело, не тот формат)
+        даёт None: отсутствие комментария не должно ломать разбор перевода —
+        платёж всё равно зачислится по привязанному кошельку.
+        """
+        parser.load_address()  # response_address
+        parser.load_coins()  # forward_ton_amount
+
+        # forward_payload:(Either Cell ^Cell): 1 бит — 1 = ссылка, 0 = инлайн.
+        if parser.load_bit():
+            payload = parser.load_ref().begin_parse()
+        else:
+            payload = parser
+
+        if payload.remaining_bits < 32:
+            return None
+        if payload.load_uint(32) != 0:
+            # 0xff — бинарный комментарий, иное — не текстовый формат.
+            return None
+        try:
+            text = payload.load_snake_string()
+        except Exception:  # noqa: BLE001 — обрезанный/битый комментарий
+            return None
+        text = (text or "").strip()
+        return text or None
+
     async def parse_jetton_transfer(
         self, tx: dict, session: Session | None = None
     ) -> dict | None:
@@ -311,6 +342,7 @@ class _TonCenterProvider:
         if body_cell is None:
             return None
 
+        memo: str | None = None
         try:
             parser = body_cell.begin_parse()
             if parser.load_uint(32) != JETTON_INTERNAL_TRANSFER_OP:
@@ -318,6 +350,12 @@ class _TonCenterProvider:
             query_id = parser.load_uint(64)
             amount_nano = parser.load_coins()
             sender_jetton_wallet = parser.load_address()
+            # Комментарий читаем отдельным try: его отсутствие или битый
+            # формат не должны отбрасывать корректный перевод.
+            try:
+                memo = self._extract_forward_comment(parser)
+            except Exception:  # noqa: BLE001
+                memo = None
         except Exception:
             return None
         if sender_jetton_wallet is None:
@@ -350,6 +388,9 @@ class _TonCenterProvider:
             "to_address": in_msg.get("destination"),
             "jetton_master": jetton_master.to_str(is_user_friendly=True),
             "amount_nano": amount_nano,
+            # Комментарий игрока: по нему опознаём плательщика, если он
+            # указал memo-код. None — комментария нет.
+            "memo": memo,
             "raw_payload": tx,
         }
 

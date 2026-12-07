@@ -128,8 +128,12 @@ class DepositServiceTests(unittest.TestCase):
 
     # ---- Fixtures и хелперы -------------------------------------------------
 
-    def _make_player(self, session) -> str:
-        """Игрок GamePlayer (active) + ROOT-кошелёк с нулевым балансом."""
+    def _make_player(self, session, memo_code: str | None = None) -> str:
+        """Игрок GamePlayer (active) + ROOT-кошелёк с нулевым балансом.
+
+        memo_code — код для комментария к переводу; None, если игрок должен
+        опознаваться только по привязанному кошельку.
+        """
         player_id = f"deposit-player-{uuid.uuid4().hex[:12]}"
         session.add(
             GamePlayer(
@@ -137,6 +141,7 @@ class DepositServiceTests(unittest.TestCase):
                 display_name="Deposit test",
                 auth_provider="demo",
                 external_id=f"test-deposit-{uuid.uuid4().hex}",
+                deposit_memo_code=memo_code,
                 status="active",
             )
         )
@@ -211,6 +216,7 @@ class DepositServiceTests(unittest.TestCase):
         tx_hash: str | None = None,
         jetton_master: str = ROOT_MASTER,
         to_address: str = DEPOSIT_WALLET_RAW,
+        memo: str | None = None,
     ) -> dict:
         """Распарсенный incoming-перевод (выход ton_service.parse_jetton_transfer)."""
         return {
@@ -221,6 +227,7 @@ class DepositServiceTests(unittest.TestCase):
             "to_address": to_address,
             "jetton_master": jetton_master,
             "amount_nano": amount_nano,
+            "memo": memo,
             "raw_payload": {"mock": True},
         }
 
@@ -240,11 +247,113 @@ class DepositServiceTests(unittest.TestCase):
             deposit = self.deposit_service.process_incoming_transfer(session, tx)
             return deposit.id
 
+    def _process_with_master(self, tx: dict) -> str:
+        """Как _process, но с тестовым минтером ROOT (как в старых тестах)."""
+        with patch.object(
+            self.deposit_service,
+            "settings",
+            SimpleNamespace(ton_root_jetton_master=ROOT_MASTER),
+        ):
+            return self._process(tx)
+
     def _get_deposit(self, deposit_id: str) -> JettonDeposit:
         with self.SessionLocal() as session:
             return session.get(JettonDeposit, deposit_id)
 
     # ---- Тесты ---------------------------------------------------------------
+
+    def test_memo_credits_without_linked_wallet(self) -> None:
+        """Платёж с ЧУЖОГО кошелька + memo-код -> зачислен.
+
+        Раньше такой платёж висел в pending: идентификация шла только по
+        адресу отправителя в ton_wallets.
+        """
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session, memo_code="CH7K4M2P")
+            self._enable_deposit(session)
+            # Кошелёк НЕ привязываем — платёж пришёл с постороннего адреса.
+        tx = self._make_tx(
+            "0:" + "e" * 64, memo="CH7K4M2P", amount_nano=5 * NANO_PER_ROOT
+        )
+
+        deposit_id = self._process_with_master(tx)
+
+        deposit = self._get_deposit(deposit_id)
+        self.assertEqual(deposit.status, "confirmed")
+        self.assertEqual(deposit.player_id, player_id)
+        self.assertEqual(self._wallet_nano(player_id), 5 * NANO_PER_ROOT)
+
+    def test_memo_with_surrounding_text(self) -> None:
+        """Комментарий «оплата CH7K4M2P» тоже опознаётся."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session, memo_code="CH7K4M2P")
+            self._enable_deposit(session)
+
+        deposit_id = self._process_with_master(
+            self._make_tx("0:" + "e" * 64, memo="оплата CH7K4M2P")
+        )
+
+        self.assertEqual(self._get_deposit(deposit_id).status, "confirmed")
+        self.assertEqual(self._wallet_nano(player_id), NANO_PER_ROOT)
+
+    def test_memo_lowercase_matches(self) -> None:
+        """Регистр не важен: код вводят руками."""
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session, memo_code="CH7K4M2P")
+            self._enable_deposit(session)
+
+        deposit_id = self._process_with_master(
+            self._make_tx("0:" + "e" * 64, memo="ch-7k4m2p")
+        )
+
+        self.assertEqual(self._get_deposit(deposit_id).status, "confirmed")
+        self.assertEqual(self._wallet_nano(player_id), NANO_PER_ROOT)
+
+    def test_unknown_memo_without_wallet_is_pending(self) -> None:
+        """Ни кода, ни привязанного кошелька -> pending."""
+        with self.SessionLocal.begin() as session:
+            self._make_player(session, memo_code="CH7K4M2P")
+            self._enable_deposit(session)
+
+        deposit_id = self._process_with_master(
+            self._make_tx("0:" + "e" * 64, memo="WRONGCODE")
+        )
+
+        deposit = self._get_deposit(deposit_id)
+        self.assertEqual(deposit.status, "pending")
+        self.assertIsNone(deposit.player_id)
+        self.assertEqual(
+            deposit.raw_payload.get("reason"), "no_memo_or_linked_wallet"
+        )
+
+    def test_linked_wallet_still_works_without_memo(self) -> None:
+        """Резервный способ: без комментария, но с привязанного кошелька."""
+        sender = "0:" + "e" * 64
+        with self.SessionLocal.begin() as session:
+            player_id = self._make_player(session)
+            self._bind_ton_wallet(session, player_id, sender)
+            self._enable_deposit(session)
+
+        deposit_id = self._process_with_master(self._make_tx(sender))
+
+        self.assertEqual(self._get_deposit(deposit_id).status, "confirmed")
+        self.assertEqual(self._wallet_nano(player_id), NANO_PER_ROOT)
+
+    def test_memo_wins_over_linked_wallet(self) -> None:
+        """Код приоритетнее привязки: платёж уходит тому, кто указан в memo."""
+        sender = "0:" + "e" * 64
+        with self.SessionLocal.begin() as session:
+            memo_player = self._make_player(session, memo_code="CH7K4M2P")
+            wallet_player = self._make_player(session)
+            self._bind_ton_wallet(session, wallet_player, sender)
+            self._enable_deposit(session)
+
+        deposit_id = self._process_with_master(self._make_tx(sender, memo="CH7K4M2P"))
+
+        deposit = self._get_deposit(deposit_id)
+        self.assertEqual(deposit.player_id, memo_player)
+        self.assertEqual(self._wallet_nano(memo_player), NANO_PER_ROOT)
+        self.assertEqual(self._wallet_nano(wallet_player), 0)
 
     def test_successful_deposit(self) -> None:
         """Успех: confirmed, баланс вырос на amount, ledger-credit записан."""

@@ -79,8 +79,12 @@
       "copyFailed": "无法复制地址——请手动选择。"
     },
     "openInTonkeeper": "在 Tonkeeper 中打开",
-    "autoCreditLinked": "已绑定钱包 {{address}} — 充值将在一分钟内自动入账。",
-    "autoCreditLinkFirst": "请在上方绑定您的 TON 钱包并从该钱包发送，充值将自动入账。"
+    "memoLabel": "转账备注代码：",
+    "memoCopy": "复制代码",
+    "memoCopied": "代码已复制",
+    "memoHint": "请将此代码填入转账备注，充值即可从任意钱包自动入账。",
+    "fallbackLinked": "如果无法填写备注，请从已绑定的钱包发送——系统会通过钱包识别。",
+    "fallbackUnlinked": "没有备注将无法识别付款。请在上方绑定 TON 钱包作为备用方式。"
   },
   "depositHistory": {
     "title": "我的充值",
