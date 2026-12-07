@@ -36,7 +36,7 @@ SERVICE_POLLER="root-game-deposit-poller"
 # Файлы из public/, адреса которых зашиты в метаданные жетона и в манифест
 # TON Connect. Их нельзя переносить в /game/: опубликованные URL
 # (https://himeraprotocol.pro/root-token.png) должны продолжать работать.
-ROOT_ASSETS="favicon.svg root-token.png root-token-180.png root-token.svg root-jetton.json tonconnect-manifest.json"
+ROOT_ASSETS="favicon.svg root-token.png root-token-180.png root-token.svg root-jetton.json tonconnect-manifest.json tonconnect-icon.png"
 
 step() { printf '\n=== %s ===\n' "$1"; }
 
@@ -139,8 +139,10 @@ echo "выложено: game/$DEPLOYED_ASSET (+ CSS)"
 # «в никуда»: старый конфиг мог смотреть в frontend/dist, куда раньше
 # копировали вручную.
 # NGINX_SITE можно задать снаружи: на нестандартной установке конфиг лежит
-# в другом месте, и угадывать пути не нужно.
-if [ -z "${NGINX_SITE:-}" ]; then
+# в другом месте, и угадывать пути не нужно. Инициализируем пустой строкой:
+# при `set -u` обращение к неустановленной переменной роняет скрипт.
+NGINX_SITE="${NGINX_SITE:-}"
+if [ -z "$NGINX_SITE" ]; then
     for candidate in /etc/nginx/sites-available/root-game \
                      /etc/nginx/conf.d/root-game.conf; do
         if [ -f "$candidate" ]; then
