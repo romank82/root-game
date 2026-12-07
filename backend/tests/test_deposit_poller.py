@@ -29,6 +29,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
 from pytoniq_core import Address
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -211,6 +213,68 @@ class DepositPollerTests(unittest.TestCase):
         self.assertEqual(cursor.last_lt, 200)
         self.assertIsInstance(cursor.last_lt, int)
         self.assertEqual(cursor.last_hash, "h2")
+
+    def test_transient_error_does_not_lose_deposit(self) -> None:
+        """Сетевой сбой: курсор стоит, транзакция перечитывается и зачисляется.
+
+        Регресс: parse_jetton_transfer ходит в сеть (get_wallet_data), и при
+        429/таймауте депозит раньше «съедался» сдвигом курсора.
+        """
+        with self.SessionLocal.begin() as session:
+            self._enable_and_set_wallet(session)
+
+        provider = _FakeProvider("endpoint")
+        provider.transactions = [self._make_tx("h1", "100")]
+        provider.parsed = {"h1": {"tx_hash": "h1"}}
+
+        # Первый проход: парсер падает «как при 429».
+        provider.parse_jetton_transfer = AsyncMock(
+            side_effect=httpx.ConnectError("429 Too Many Requests")
+        )
+        with patch.object(deposit_poller, "process_incoming_transfer") as process:
+            processed = self._run_poll(provider)
+
+        self.assertEqual(processed, 0)
+        self.assertEqual(process.call_count, 0)
+        cursor = self._cursor()
+        self.assertEqual(
+            int(cursor.last_lt or 0),
+            0,
+            "курсор не должен сдвигаться при временной ошибке сети",
+        )
+
+        # Второй проход: сеть восстановилась — транзакция должна зачесться.
+        provider.parse_jetton_transfer = AsyncMock(side_effect=provider._parse)
+        with patch.object(deposit_poller, "process_incoming_transfer") as process:
+            processed = self._run_poll(provider)
+
+        self.assertEqual(processed, 1, "депозит должен зачесться после повтора")
+        self.assertEqual(process.call_count, 1)
+        cursor = self._cursor()
+        self.assertEqual(cursor.last_lt, 100)
+        self.assertEqual(cursor.last_hash, "h1")
+
+    def test_non_transient_error_still_skips(self) -> None:
+        """Не-сетевая ошибка по-прежнему пропускается, чтобы поллер не встал."""
+        with self.SessionLocal.begin() as session:
+            self._enable_and_set_wallet(session)
+
+        provider = _FakeProvider("endpoint")
+        provider.transactions = [self._make_tx("h1", "100")]
+        provider.parse_jetton_transfer = AsyncMock(
+            side_effect=ValueError("неожиданный формат")
+        )
+
+        with patch.object(deposit_poller, "process_incoming_transfer"):
+            processed = self._run_poll(provider)
+
+        self.assertEqual(processed, 0)
+        cursor = self._cursor()
+        self.assertEqual(
+            cursor.last_lt,
+            100,
+            "битую транзакцию пропускаем, иначе поллинг встанет навсегда",
+        )
 
     def test_poll_once_disabled(self) -> None:
         """ton.deposit_enabled=False -> 0 и get_transactions не вызывался."""

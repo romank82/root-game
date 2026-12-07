@@ -40,6 +40,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import httpx
 from pytoniq_core import Address
 from sqlalchemy.orm import Session
 
@@ -66,6 +67,17 @@ POLL_LIMIT = 20
 MAX_CATCH_UP_PAGES = 5
 # Фиксированный id singleton-курсора (см. TonPollCursor).
 CURSOR_ID = "ton_poll_cursor"
+
+# Ошибки, означающие «сеть/лимит подвёл», а не «транзакция плохая».
+# Такие ошибки НЕ должны сдвигать курсор: иначе депозит игрока будет
+# пропущен навсегда (parse_jetton_transfer ходит в сеть за get_wallet_data,
+# и при 429 транзакция не разбирается).
+TRANSIENT_ERRORS: tuple[type[BaseException], ...] = (
+    httpx.HTTPError,
+    asyncio.TimeoutError,
+    ConnectionError,
+    TimeoutError,
+)
 
 
 def _get_or_create_cursor(session: Session) -> TonPollCursor:
@@ -211,10 +223,22 @@ async def poll_once(session: Session) -> int:
                         session, parsed, expected_destination=jetton_wallet
                     )
                     processed += 1
+            except TRANSIENT_ERRORS as error:
+                # Сеть/лимит TonCenter подвёл — это не свойство транзакции.
+                # Курсор НЕ двигаем и прерываем проход: следующая итерация
+                # перечитает эту транзакцию. Иначе депозит игрока потеряется
+                # навсегда (ROOT в сети есть, в игре — нет).
+                logger.warning(
+                    "Deposit poller: временная ошибка на tx %s, "
+                    "повторю в следующем проходе: %s",
+                    tx.get("hash"),
+                    error,
+                )
+                break
             except Exception:  # noqa: BLE001 — одна tx не должна ронять проход
-                # Курсор всё равно двигаем: иначе «отравленная» транзакция
-                # останавливает поллинг навсегда (исключение до commit'а
-                # откатывало и сдвиг курсора).
+                # Не-сетевая ошибка (битые данные, неожиданный формат).
+                # Курсор двигаем: иначе «отравленная» транзакция остановит
+                # поллинг навсегда.
                 logger.exception(
                     "Deposit poller: транзакция %s не обработана",
                     tx.get("hash"),
