@@ -400,6 +400,7 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
   const [refreshingDeposits, setRefreshingDeposits] = useState(false)
   const [copiedDepositAddress, setCopiedDepositAddress] = useState(false)
   const [copiedMemoCode, setCopiedMemoCode] = useState(false)
+  const [tonkeeperOpened, setTonkeeperOpened] = useState(false)
   // 11.0-b: сохранённый адрес (удобное сужение типа для JSX).
   const savedAddress = tonWallet?.address ?? null
   // 10.0.5-b-2: страна определена автоматически по координатам ('auto') —
@@ -730,13 +731,21 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
   function handleOpenTonkeeper() {
     const address = depositInfo?.address
     if (!address) return
+    // URLSearchParams сам кодирует значения: код состоит из латиницы и цифр,
+    // но подстрахуемся, если формат кода когда-нибудь расширят.
+    const params = new URLSearchParams()
     const master = depositInfo?.jettonMaster
-    const query = master ? `?jetton=${encodeURIComponent(master)}` : ''
+    if (master) params.set('jetton', master)
+    // Комментарий к переводу: по нему поллер опознаёт плательщика.
+    const code = depositInfo?.memoCode
+    if (code) params.set('text', code)
+    const query = params.toString()
     window.open(
-      `https://app.tonkeeper.com/transfer/${address}${query}`,
+      `https://app.tonkeeper.com/transfer/${address}${query ? `?${query}` : ''}`,
       '_blank',
       'noopener,noreferrer',
     )
+    setTonkeeperOpened(true)
   }
 
   // P1-4: обновить историю поступлений. Поллер зачисляет переводы раз в
@@ -879,6 +888,18 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
                 {depositInfo.address}
               </code>
             </p>
+            {/* Код стоит сразу после адреса: это второй обязательный элемент
+                перевода, без него платёж не опознается. */}
+            {depositInfo.memoCode ? (
+              <>
+                <p>{t('profile:deposit.memoLabel')}</p>
+                <p>
+                  <code style={{ wordBreak: 'break-all' }}>
+                    {depositInfo.memoCode}
+                  </code>
+                </p>
+              </>
+            ) : null}
             <button
               type="button"
               className="primary-button"
@@ -888,6 +909,17 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
                 ? t('profile:deposit.copied')
                 : t('profile:deposit.copy')}
             </button>
+            {depositInfo.memoCode ? (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={handleCopyMemoCode}
+              >
+                {copiedMemoCode
+                  ? t('profile:deposit.memoCopied')
+                  : t('profile:deposit.memoCopy')}
+              </button>
+            ) : null}
             {/* Кнопка только при известном минтере: без параметра jetton
                 Tonkeeper откроет перевод обычных TON, а они не зачисляются. */}
             {depositInfo.jettonMaster ? (
@@ -899,6 +931,11 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
                 {t('profile:deposit.openInTonkeeper')}
               </button>
             ) : null}
+            {tonkeeperOpened ? (
+              <p className="admin-muted">
+                {t('profile:deposit.tonkeeperCheck')}
+              </p>
+            ) : null}
             <p className="admin-muted">
               {t('profile:deposit.minHint', {
                 amount: depositInfo.minAmountRoot,
@@ -906,26 +943,7 @@ export function ProfileScreen({ onScreenChange }: ProfileScreenProps) {
             </p>
             <p className="admin-muted">{t('profile:deposit.networkHint')}</p>
             {depositInfo.memoCode ? (
-              <>
-                <p>{t('profile:deposit.memoLabel')}</p>
-                <p>
-                  <code style={{ wordBreak: 'break-all' }}>
-                    {depositInfo.memoCode}
-                  </code>
-                </p>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={handleCopyMemoCode}
-                >
-                  {copiedMemoCode
-                    ? t('profile:deposit.memoCopied')
-                    : t('profile:deposit.memoCopy')}
-                </button>
-                <p className="admin-muted">
-                  {t('profile:deposit.memoHint')}
-                </p>
-              </>
+              <p className="admin-muted">{t('profile:deposit.memoHint')}</p>
             ) : null}
             <p className="admin-muted">
               {savedAddress

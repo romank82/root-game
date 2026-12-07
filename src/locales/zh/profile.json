@@ -76,15 +76,16 @@
     "networkHint": "请只发送 ROOT 代币（jetton）。普通 TON 不会被计入。",
     "disabled": "ROOT 充值暂时不可用。",
     "error": {
-      "copyFailed": "无法复制地址——请手动选择。"
+      "copyFailed": "复制失败——请手动选择文本。"
     },
     "openInTonkeeper": "在 Tonkeeper 中打开",
     "memoLabel": "转账备注代码：",
     "memoCopy": "复制代码",
     "memoCopied": "代码已复制",
-    "memoHint": "请将此代码填入转账备注，充值即可从任意钱包自动入账。",
+    "memoHint": "如果备注中没有此代码，付款将无法识别：款项会到账，但不会自动入账。",
     "fallbackLinked": "如果无法填写备注，请从已绑定的钱包发送——系统会通过钱包识别。",
-    "fallbackUnlinked": "没有备注将无法识别付款。请在上方绑定 TON 钱包作为备用方式。"
+    "fallbackUnlinked": "没有备注将无法识别付款。请在上方绑定 TON 钱包作为备用方式。",
+    "tonkeeperCheck": "请在打开的窗口中确认备注栏已填入代码。若为空，请手动粘贴代码。"
   },
   "depositHistory": {
     "title": "我的充值",

@@ -76,15 +76,16 @@
     "networkHint": "Send the ROOT token (jetton) only. Regular TON is not credited.",
     "disabled": "ROOT deposits are temporarily unavailable.",
     "error": {
-      "copyFailed": "Could not copy the address — please select it manually."
+      "copyFailed": "Could not copy — please select the text manually."
     },
     "openInTonkeeper": "Open in Tonkeeper",
     "memoLabel": "Comment code for your transfer:",
     "memoCopy": "Copy code",
     "memoCopied": "Code copied",
-    "memoHint": "Put this code in the transfer comment — your deposit is then credited automatically from any wallet.",
+    "memoHint": "Without this code in the comment the payment cannot be matched: it arrives but is not credited automatically.",
     "fallbackLinked": "If you cannot add a comment, send from your linked wallet — the payment is matched by it.",
-    "fallbackUnlinked": "Without the comment the payment cannot be matched. Link your TON wallet above as a backup."
+    "fallbackUnlinked": "Without the comment the payment cannot be matched. Link your TON wallet above as a backup.",
+    "tonkeeperCheck": "In the opened window make sure the comment field contains the code. If it is empty, paste the code manually."
   },
   "depositHistory": {
     "title": "My top-ups",
