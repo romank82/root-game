@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>CHIMERA — архивный контур</title>
-<meta name="description" content="CHIMERA — интерактивная художественная игра об исследовании города и восстановлении повреждённого архивного контура. Telegram Mini App." />
+<title>CHIMERA — затянутый город</title>
+<meta name="description" content="CHIMERA — интерактивная художественная игра об исследовании города и восстановлении повреждённых записей. Telegram Mini App." />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="CHIMERA — архивный контур" />
-<meta property="og:description" content="Наблюдатель восстанавливает повреждённый архивный контур. Часть записей восстановить нельзя." />
+<meta property="og:title" content="CHIMERA — затянутый город" />
+<meta property="og:description" content="Наблюдатель восстанавливает повреждённые записи. Часть записей восстановить нельзя." />
 <meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
 <meta name="theme-color" content="#050706" />
 <link rel="canonical" href="https://himeraprotocol.pro/" />
@@ -111,7 +111,7 @@
   .lead{font-size:clamp(1rem,1.6vw,1.13rem);color:var(--text);max-width:62ch}
 
   .hero{padding:clamp(64px,11vh,120px) 0 96px}
-  .hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center}
+  .hero-grid{display:grid;grid-template-columns:1fr;gap:0;align-items:center}
   .stamp{
     display:inline-flex;align-items:center;gap:9px;
     font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;
@@ -236,46 +236,21 @@
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <span class="stamp"><i class="dot"></i> <span data-i18n="hero.stamp">Контур активен · PROTOCOL 01</span></span>
+      <span class="stamp"><i class="dot"></i> <span data-i18n="hero.stamp">Затянуто · PROTOCOL 01</span></span>
       <h1 data-i18n-html="hero.title">Архив, собранный<br>из <span>несовместимых</span><br>фрагментов</h1>
       <p class="lead" data-i18n="hero.lead">
-        CHIMERA — архивный контур, который собирает себя из обломков записей.
-        Вы — наблюдатель, получивший входящий пакет от отправителя, который
-        не пожелал быть названным. Задача одна: восстановить то, что ещё
-        поддаётся восстановлению.
+        CHIMERA — город из обломков чужих записей. Вы — наблюдатель,
+        получивший входящий пакет от отправителя, который не пожелал быть
+        названным. Задача одна: восстановить то, что ещё поддаётся
+        восстановлению.
       </p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="/game">
-          <span data-i18n="hero.cta">Открыть контур</span>
+          <span data-i18n="hero.cta">Войти в узел</span>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <a class="btn btn-ghost" href="#legend" data-i18n="hero.secondary">Что это такое</a>
       </div>
-    </div>
-
-    <div class="glyph" aria-hidden="true">
-      <div class="ring"></div>
-      <div class="ring ring2"></div>
-      <svg viewBox="0 0 200 200" fill="none">
-        <g stroke="#56ffb0" stroke-width="1.4" opacity=".85">
-          <path d="M100 22 L164 88 L136 168 L64 168 L36 88 Z" stroke-linejoin="round"/>
-          <path d="M100 22 L100 100 L136 168" opacity=".45"/>
-          <path d="M100 22 L64 168" opacity=".3"/>
-          <path d="M36 88 L164 88" opacity=".45"/>
-          <path d="M100 100 L164 88" opacity=".3"/>
-          <path d="M100 100 L36 88" opacity=".3"/>
-          <path d="M100 100 L64 168" opacity=".3"/>
-        </g>
-        <circle cx="100" cy="100" r="11" stroke="#56ffb0" stroke-width="1.8"/>
-        <circle cx="100" cy="100" r="3.5" fill="#56ffb0"/>
-        <g fill="#56ffb0">
-          <circle cx="100" cy="22" r="3"/>
-          <circle cx="164" cy="88" r="3"/>
-          <circle cx="136" cy="168" r="3"/>
-          <circle cx="64" cy="168" r="3"/>
-          <circle cx="36" cy="88" r="3"/>
-        </g>
-      </svg>
     </div>
   </div>
 </section>
@@ -283,7 +258,7 @@
 <section style="padding-top:0">
   <div class="wrap">
     <div class="stats">
-      <div class="stat"><b>6</b><span data-i18n="stats.mechanics">механик в контуре</span></div>
+      <div class="stat"><b>6</b><span data-i18n="stats.mechanics">приёмов в игре</span></div>
       <div class="stat"><b>15</b><span data-i18n="stats.stages">этапов разработки</span></div>
       <div class="stat"><b>3</b><span data-i18n="stats.attempts">попытки на миссию</span></div>
       <div class="stat"><b>1</b><span data-i18n="stats.asset">актив — ROOT</span></div>
@@ -295,21 +270,21 @@
   <div class="wrap legend">
     <div>
       <div class="eyebrow" data-i18n="legend.eyebrow">Легенда</div>
-      <h2 data-i18n="legend.title">Химера — это не существо</h2>
+      <h2 data-i18n="legend.title">Город, затянутый в узел</h2>
       <p data-i18n="legend.p1">
-        Химера в мифологии — то, что собрано из частей, которые не должны были
-        соединиться. В игре это буквально: архивный контур, сшитый из
-        повреждённых пакетов, потерянных записей и чужих сегментов.
+        В городе есть места, где записи стянуты в одно. Чужие имена, номера
+        домов, обрывки фраз — всё перепутано и держится. Это и называют
+        химерой. Развязать нельзя. Читать можно, но по куску за раз.
       </p>
       <div class="quote">
         <span data-i18n-html="legend.quote">Часть записей восстановить нельзя.<br>Часть — не нужно было восстанавливать.</span>
         <small data-i18n="legend.quoteSrc">Из брифинга наблюдателя</small>
       </div>
       <p data-i18n="legend.p2">
-        Поэтому здесь нет врага, которого надо победить. Есть работа:
-        прочитать пакет, найти безопасную точку, снять слепок, собрать
-        последовательность из перемешанных блоков. Контур либо держится,
-        либо рассыпается снова.
+        Здесь ничего не склеено. Части держат друг друга только потому, что
+        тянут в разные стороны. Ослабнет одна — расползётся всё. Поэтому вы
+        не тянете. Подходите, снимаете слепок, отходите. Всё остаётся на
+        месте — затянутым.
       </p>
     </div>
     <div>
@@ -354,13 +329,13 @@
       </div>
       <div class="card">
         <span class="num" data-i18n="mech.4.num">04 / ДОСТУП</span>
-        <h3 data-i18n="mech.4.title">Вскрыть узел</h3>
+        <h3 data-i18n="mech.4.title">Вскрыть замок</h3>
         <p data-i18n="mech.4.text">Cipher: кодовый замок повреждённого узла. Часть символов восстанавливается по логике самого архива.</p>
       </div>
       <div class="card">
         <span class="num" data-i18n="mech.5.num">05 / КОМАНДА</span>
         <h3 data-i18n="mech.5.title">Собрать группу</h3>
-        <p data-i18n="mech.5.text">Командные миссии: все участники отмечаются в зоне. Волны проходят, пока хотя бы один держит контур.</p>
+        <p data-i18n="mech.5.text">Командные миссии: все участники отмечаются в зоне. Волны проходят, пока в зоне есть хотя бы один.</p>
       </div>
       <div class="card">
         <span class="num" data-i18n="mech.6.num">06 / ОБМЕН</span>
