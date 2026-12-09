@@ -1,4 +1,9 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import {
   Bar,
   BarChart,
@@ -129,6 +134,91 @@ function formatOnlineStatus(lastSeenAt: string | null): {
 
 // Значение поля карточки по ключу из PROFILE_FIELDS (nickname, country,
 // gender, age). Неизвестные в будущем ключи отдаём пустой строкой.
+// Сворачиваемый блок логов. У активного игрока в ROOT- и GAS-историях
+// десятки строк, и до баланса газа приходилось листать всю страницу.
+// По умолчанию свёрнуто: карточка открывается обзором, а не простынёй.
+function Collapsible({
+  title,
+  count,
+  children,
+}: {
+  title: string
+  count?: number
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div style={{ marginTop: '18px' }}>
+      <button
+        type="button"
+        className="admin-secondary"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          width: '100%',
+          textAlign: 'left',
+        }}
+      >
+        <span>
+          {title}
+          {typeof count === 'number' ? ` · ${count}` : ''}
+        </span>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div style={{ marginTop: '12px' }}>{children}</div>}
+    </div>
+  )
+}
+
+// Плитка сводки: значение крупно, подпись мелко. Три показателя в ряд —
+// чтобы балансы читались сразу при открытии карточки.
+function SummaryTile({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: string
+  hint?: string
+}) {
+  return (
+    <div
+      style={{
+        flex: '1 1 160px',
+        minWidth: '160px',
+        padding: '14px 16px',
+        border: '1px solid rgba(190, 255, 226, 0.18)',
+        borderRadius: '10px',
+        background: 'rgba(10, 28, 22, 0.6)',
+      }}
+    >
+      <p className="admin-kicker" style={{ margin: '0 0 6px' }}>
+        {label}
+      </p>
+      <p
+        style={{
+          margin: 0,
+          fontSize: '22px',
+          lineHeight: 1.2,
+          color: '#87fac0',
+          fontFamily: '"IBM Plex Mono", monospace',
+        }}
+      >
+        {value}
+      </p>
+      {hint && (
+        <p className="admin-muted" style={{ margin: '4px 0 0', fontSize: '11px' }}>
+          {hint}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function fieldValue(card: AdminPlayerCard, key: string): string {
   const player = card.player
   const value =
@@ -187,15 +277,11 @@ export function PlayersSection({
   // в админке; PATCH-эндпоинт на бэке остаётся для точечного API-вызова).
   // Драфт/сохранение профиля (draftProfile/handleSaveProfile) удалены.
 
-  // Газ (10.4-e-2): драфт формы, статусы и история (последние 50).
-  const [gasDraft, setGasDraft] = useState<{ amount: string; reason: string }>({
-    amount: '',
-    reason: '',
-  })
-  const [savingGas, setSavingGas] = useState(false)
-  const [savingGasError, setSavingGasError] = useState<string | null>(null)
-  const [savingGasNotice, setSavingGasNotice] = useState<string | null>(null)
+  // Газ: история последних 50 проводок для блока GAS TRANSACTIONS.
   const [gasTransactions, setGasTransactions] = useState<GasTransaction[]>([])
+  // Ошибка загрузки истории газа: показываем в блоке GAS TRANSACTIONS,
+  // иначе админ при сбое решит, что проводок просто нет.
+  const [gasHistoryError, setGasHistoryError] = useState<string | null>(null)
 
   // История ROOT — последние 50 транзакций выбранного игрока (13.7-e-2),
   // отдельный state от газа: истории живут в своих блоках карточки.
@@ -204,9 +290,9 @@ export function PlayersSection({
     null,
   )
 
-  // Экономика игрока (13.7-d): модалка ROOT + ГАЗ. Отдельные драфты от
-  // газ-формы в карточке (gasDraft), чтобы действия модалки не смешивались
-  // с формой 10.4-e-2: обе остаются доступными.
+  // Экономика игрока (13.7-d): модалка ROOT + ГАЗ — единственное место,
+  // где меняются балансы. Отдельная форма газа в карточке удалена (09.12.2026):
+  // она дублировала модалку, а её блок занимал место под длинными логами.
   const [economyOpen, setEconomyOpen] = useState(false)
   const [rootDraft, setRootDraft] = useState<{ amount: string; reason: string }>({
     amount: '',
@@ -364,8 +450,7 @@ export function PlayersSection({
   useEffect(() => {
     if (selectedPlayerId === null) {
       setGasTransactions([])
-      setSavingGasError(null)
-      setSavingGasNotice(null)
+      setGasHistoryError(null)
       return
     }
     let cancelled = false
@@ -375,7 +460,7 @@ export function PlayersSection({
       })
       .catch((requestError) => {
         if (!cancelled) {
-          setSavingGasError(
+          setGasHistoryError(
             requestError instanceof Error
               ? requestError.message
               : 'Не удалось загрузить транзакции газа.',
@@ -424,48 +509,6 @@ export function PlayersSection({
   // 13.7-a: PATCH профиля из админки убран — страна/пол/возраст отображаются
   // только для чтения (read-only). Endpoint /admin/players/{id} на бэке
   // не тронут (может пригодиться точечно через API).
-
-  async function handleSaveGas() {
-    if (!selectedPlayer) return
-
-    const rawAmount = gasDraft.amount.trim()
-    const rawReason = gasDraft.reason.trim()
-    const amount = Number(rawAmount)
-
-    // Газ — дробный Numeric(18,4): валидируем число, но в запрос уходит
-    // исходная строка (Decimal на бэке парсит её точно).
-    if (rawAmount === '' || !Number.isFinite(amount) || amount === 0) {
-      setSavingGasError('Сумма газа должна быть числом и не равна 0.')
-      return
-    }
-    if (rawReason === '') {
-      setSavingGasError('Укажите причину изменения (она попадёт в аудит).')
-      return
-    }
-
-    setSavingGas(true)
-    setSavingGasError(null)
-    setSavingGasNotice(null)
-    try {
-      const updated = await updatePlayerGas(selectedPlayer.player.id, {
-        amount: rawAmount,
-        reason: rawReason,
-      })
-      setSelectedPlayer(updated)
-      // Обновляем историю газа (последние 50) и сбрасываем драфт.
-      const history = await getPlayerGasTransactions(
-        selectedPlayer.player.id,
-        { limit: 50 },
-      )
-      setGasTransactions(history.transactions)
-      setGasDraft({ amount: '', reason: '' })
-      setSavingGasNotice('Газ обновлён.')
-    } catch (err) {
-      setSavingGasError((err as Error).message)
-    } finally {
-      setSavingGas(false)
-    }
-  }
 
   // 13.7-d: «Экономика игрока» — модалка ROOT + ГАЗ.
   function openEconomyModal() {
@@ -877,6 +920,34 @@ export function PlayersSection({
           <p className="admin-muted">Выберите игрока слева.</p>
         ) : !loadingCard && !cardError && selectedPlayer ? (
           <>
+            {/* Сводка: ROOT, газ и пройденные миссии — сразу под заголовком.
+                Раньше ROOT был ниже профиля, а газ после длинных логов, и до
+                баланса приходилось листать страницу. */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '12px',
+                marginTop: '16px',
+              }}
+            >
+              <SummaryTile
+                label="ROOT"
+                value={`${formatRootFromNano(
+                  selectedPlayer.wallet.availableBalanceNano ??
+                    (selectedPlayer.wallet.availableBalance ?? 0) * NANO_PER_ROOT,
+                )} ${selectedPlayer.wallet.currency}`}
+                hint={`Закрыто: ${formatRootFromNano(
+                  selectedPlayer.wallet.lockedBalanceNano ??
+                    (selectedPlayer.wallet.lockedBalance ?? 0) * NANO_PER_ROOT,
+                )} ${selectedPlayer.wallet.currency}`}
+              />
+              <SummaryTile label="GAS" value={`${selectedPlayer.gasBalance} GAS`} />
+              <SummaryTile
+                label="Пройдено миссий"
+                value={String(selectedPlayer.stats?.totalMissionsCompleted ?? 0)}
+              />
+            </div>
             <div style={{ marginTop: '4px' }}>
               <p className="admin-kicker">PROFILE</p>
               {profileFields.map((field) => (
@@ -915,30 +986,7 @@ export function PlayersSection({
             </div>
 
             <div style={{ marginTop: '18px' }}>
-              <p className="admin-kicker">BALANCE</p>
-              <p
-                style={{
-                  fontSize: '24px',
-                  color: '#87fac0',
-                  fontFamily: '"IBM Plex Mono", monospace',
-                  margin: '4px 0',
-                }}
-              >
-                {formatRootFromNano(
-                  selectedPlayer.wallet.availableBalanceNano ??
-                    (selectedPlayer.wallet.availableBalance ?? 0) *
-                      NANO_PER_ROOT,
-                )}{' '}
-                {selectedPlayer.wallet.currency}
-              </p>
-              <p className="admin-muted">
-                Закрыто:{' '}
-                {formatRootFromNano(
-                  selectedPlayer.wallet.lockedBalanceNano ??
-                    (selectedPlayer.wallet.lockedBalance ?? 0) * NANO_PER_ROOT,
-                )}{' '}
-                {selectedPlayer.wallet.currency}
-              </p>
+              <p className="admin-kicker">ДЕЙСТВИЯ</p>
               <div
                 style={{
                   marginTop: '12px',
@@ -979,8 +1027,10 @@ export function PlayersSection({
                 если есть данные (пусто — скрываем, ниже «Транзакций ROOT
                 нет» уже закрывает пустой случай). */}
             {rootTransactions.length > 0 && (
-              <div style={{ marginTop: '30px' }}>
-                <p className="admin-kicker">ACTIVITY (ROOT)</p>
+              <Collapsible
+                title="ACTIVITY (ROOT)"
+                count={rootTransactions.length}
+              >
                 <ResponsiveContainer width="100%" height={240}>
                   <BarChart data={buildActivityChartData(rootTransactions)}>
                     <CartesianGrid
@@ -1000,14 +1050,16 @@ export function PlayersSection({
                     <Bar dataKey="debit" fill="#f08a8a" name="Ушло" />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </Collapsible>
             )}
 
             {/* ROOT TRANSACTIONS (13.7-e-2): последние 50 проводок ROOT — над
                 газ-таблицей, т.к. ROOT первичная валюта; обновляется при
                 применении ROOT в модалке «Экономика игрока». */}
-            <div style={{ marginTop: '30px' }}>
-              <p className="admin-kicker">ROOT TRANSACTIONS</p>
+            <Collapsible
+              title="ROOT TRANSACTIONS"
+              count={rootTransactions.length}
+            >
               {rootTransactionsError && (
                 <p className="admin-alert admin-error">{rootTransactionsError}</p>
               )}
@@ -1055,88 +1107,15 @@ export function PlayersSection({
                   </tbody>
                 </table>
               )}
-            </div>
+            </Collapsible>
 
-            <div style={{ marginTop: '30px' }}>
-              <p className="admin-kicker">GAS</p>
-              <p
-                style={{
-                  fontSize: '24px',
-                  color: '#87fac0',
-                  fontFamily: '"IBM Plex Mono", monospace',
-                  margin: '4px 0',
-                }}
-              >
-                {selectedPlayer.gasBalance} GAS
-              </p>
-            </div>
-
-            <div style={{ marginTop: '18px' }}>
-              <div className="admin-grid">
-                <label>
-                  Сумма
-                  <input
-                    type="number"
-                    step="0.0001"
-                    value={gasDraft.amount}
-                    disabled={!canWrite || savingGas}
-                    placeholder="например 5.5 или -3"
-                    onChange={(e) =>
-                      setGasDraft((prev) => ({
-                        ...prev,
-                        amount: e.target.value,
-                      }))
-                    }
-                  />
-                </label>
-                <label>
-                  Причина (аудит)
-                  <input
-                    type="text"
-                    value={gasDraft.reason}
-                    disabled={!canWrite || savingGas}
-                    placeholder="например bonus или refill"
-                    onChange={(e) =>
-                      setGasDraft((prev) => ({
-                        ...prev,
-                        reason: e.target.value,
-                      }))
-                    }
-                  />
-                </label>
-              </div>
-
-              <div className="admin-actions">
-                <button
-                  className="admin-primary"
-                  onClick={handleSaveGas}
-                  disabled={!canWrite || savingGas}
-                >
-                  {savingGas ? 'Сохранение…' : 'Сохранить газ'}
-                </button>
-                <button
-                  className="admin-secondary"
-                  onClick={() => {
-                    setGasDraft({ amount: '', reason: '' })
-                    setSavingGasError(null)
-                    setSavingGasNotice(null)
-                  }}
-                  disabled={savingGas}
-                >
-                  Очистить
-                </button>
-              </div>
-
-              {savingGasError && (
-                <p className="admin-alert admin-error">{savingGasError}</p>
+            <Collapsible
+              title="GAS TRANSACTIONS"
+              count={gasTransactions.length}
+            >
+              {gasHistoryError && (
+                <p className="admin-alert admin-error">{gasHistoryError}</p>
               )}
-              {savingGasNotice && (
-                <p className="admin-alert admin-notice">{savingGasNotice}</p>
-              )}
-            </div>
-
-            <div style={{ marginTop: '18px' }}>
-              <p className="admin-kicker">GAS TRANSACTIONS</p>
               {gasTransactions.length === 0 ? (
                 <p className="admin-muted">Транзакций газа нет.</p>
               ) : (
@@ -1176,7 +1155,7 @@ export function PlayersSection({
                   </tbody>
                 </table>
               )}
-            </div>
+            </Collapsible>
           </>
         ) : null}
         {/* 13.7-d: «Экономика игрока» — модалка ROOT + ГАЗ (начислить/списать). */}
