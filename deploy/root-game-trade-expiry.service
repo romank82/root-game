@@ -9,7 +9,10 @@ Type=oneshot
 # Юнит без User= запустится от root — как и остальные сервисы на этой машине
 # (см. комментарий в root-game-backup.service).
 WorkingDirectory=/opt/root-game/backend
-EnvironmentFile=-/opt/root-game/.env
+# Тот же файл, что у root-game.service и deposit-poller: deploy.sh и
+# app/config.py читают именно backend/.env. Без `-` в начале: если файла
+# нет, юнит должен упасть, а не молча уйти в SQLite.
+EnvironmentFile=/opt/root-game/backend/.env
 ExecStart=/opt/root-game/backend/venv/bin/python -m app.trade_expiry
 Nice=10
 StandardOutput=journal

@@ -601,7 +601,23 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
 
         seller_address = offer.payout_address
         expected_nano = offer.price_nano
-        not_before = _as_utc(deal.created_at) or _utcnow()
+        # Окно поиска платежа — от САМОЙ РАННЕЙ попытки этого покупателя по
+        # этой заявке, а не от текущей. Иначе покупатель, чей резерв истёк,
+        # платил, а после повторного резерва его платёж оказывался «до окна»
+        # и не находился: деньги у продавца, ROOT в эскроу, разбор только
+        # руками. Безопасно: платёж привязан к заявке кодом в комментарии,
+        # хеш уникален, а зачисление идёт только при действующем резерве.
+        earliest_deal_created = session.scalar(
+            select(func.min(TradeDeal.created_at)).where(
+                TradeDeal.offer_id == offer.id,
+                TradeDeal.buyer_id == buyer_id,
+            )
+        )
+        not_before = (
+            _as_utc(earliest_deal_created)
+            or _as_utc(deal.created_at)
+            or _utcnow()
+        )
         deal_id = deal.id
         offer_id = offer.id
         seller_id = offer.seller_id

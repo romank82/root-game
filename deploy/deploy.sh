@@ -331,6 +331,26 @@ if [ -f "/etc/systemd/system/$SERVICE_TRADE.timer" ]; then
         || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_TRADE.timer"
     $SUDO systemctl restart "$SERVICE_TRADE.timer" \
         || echo "ВНИМАНИЕ: таймер очистки торговли не перезапустился"
+
+    # Таймер должен быть active. enabled мало: юнит может быть включён,
+    # но не запущен.
+    if $SUDO systemctl is-active "$SERVICE_TRADE.timer" >/dev/null 2>&1; then
+        echo "таймер $SERVICE_TRADE.timer: active"
+    else
+        echo "ВНИМАНИЕ: таймер $SERVICE_TRADE.timer не active —"
+        echo "  просроченные резервы не будут сниматься, ROOT останется в эскроу."
+    fi
+
+    # Последний запуск не должен быть failed. oneshot-юнит завершается
+    # сразу, поэтому is-active по нему ничего не значит — смотрим результат.
+    TRADE_RESULT="$($SUDO systemctl show -p Result --value "$SERVICE_TRADE.service" 2>/dev/null || echo unknown)"
+    if [ "$TRADE_RESULT" = "success" ] || [ "$TRADE_RESULT" = "" ]; then
+        echo "очистка торговли: последний запуск $TRADE_RESULT"
+    else
+        echo "ВНИМАНИЕ: очистка торговли завершилась с '$TRADE_RESULT' —"
+        echo "  проверьте: journalctl -u $SERVICE_TRADE.service -n 30"
+        echo "  частая причина: юнит читает не тот .env (нужен backend/.env)"
+    fi
 fi
 
 step "7/7 Проверка"
