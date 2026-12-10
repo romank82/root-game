@@ -540,6 +540,34 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
             if offer.status == TRADE_OFFER_COMPLETED:
                 return {"status": "completed", "reason": None}
 
+            # Начислять ROOT можно только по действующей резервации этого
+            # покупателя. Иначе отменённая или чужая заявка дала бы зачисление
+            # без списания у продавца (locked ушёл бы в минус) — то есть
+            # эмиссию из воздуха. Проверка стоит ДО любых движений средств.
+            if offer.status != TRADE_OFFER_RESERVED:
+                deal.status = TRADE_DEAL_REJECTED
+                deal.reject_reason = "offer_not_reserved"
+                deal.verification_json = {
+                    "reason": "offer_not_reserved",
+                    "offerStatus": offer.status,
+                    "checkedAt": _utcnow().isoformat(),
+                }
+                return {
+                    "status": "rejected",
+                    "reason": "offer_not_reserved",
+                }
+            if offer.reserved_by != buyer_id:
+                deal.status = TRADE_DEAL_REJECTED
+                deal.reject_reason = "reserved_by_other"
+                deal.verification_json = {
+                    "reason": "reserved_by_other",
+                    "checkedAt": _utcnow().isoformat(),
+                }
+                return {
+                    "status": "rejected",
+                    "reason": "reserved_by_other",
+                }
+
             # Уникальный индекс по tx_hash — последняя линия защиты от
             # повторного предъявления одного и того же перевода.
             duplicate = session.scalar(
@@ -654,6 +682,16 @@ def cancel_offer(code: str, seller_id: str) -> dict:
             raise MissionEngineError(403, "Это не ваша заявка.")
         if offer.status in (TRADE_OFFER_COMPLETED, TRADE_OFFER_CANCELLED):
             raise MissionEngineError(409, "Заявка уже закрыта.")
+        # Пока покупатель оплачивает, отменять нельзя: он мог уже отправить
+        # TON на адрес продавца. Отмена вернула бы ROOT продавцу, а деньги
+        # покупателя остались бы у него же — двойная выгода за чужой счёт.
+        # Ждём истечения резерва: тогда заявка снова станет open.
+        if offer.status == TRADE_OFFER_RESERVED:
+            raise MissionEngineError(
+                409,
+                "Покупатель оплачивает заявку. Отмена станет доступна, "
+                "если резерв истечёт.",
+            )
 
         _refund_offer(session, offer, TRADE_OFFER_CANCELLED)
         stats = _add_stats(session, seller_id)
