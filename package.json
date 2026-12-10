@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:site && npm run check:trade && tsc -b && vite build",
+    "build": "npm run check:site && npm run check:trade && node deploy/copy-tonconnect-ui.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "postbuild": "node deploy/postbuild.mjs",

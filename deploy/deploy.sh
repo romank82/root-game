@@ -110,8 +110,11 @@ cp -a site/trade.html site/trade.js "$FRONTEND_ROOT"/
 # TON Connect: бандл и отдельный манифест для торговли. Бандл берётся
 # из node_modules при деплое — в репозитории он не хранится (518 КБ).
 cp -a site/tonconnect-trade.json "$FRONTEND_ROOT"/
-cp -a node_modules/@tonconnect/ui/dist/tonconnect-ui.min.js \
-    "$FRONTEND_ROOT/tonconnect-ui.js"
+# Бандл TON Connect: на сервере pnpm не кладёт транзитивные пакеты в корень
+# node_modules, поэтому путь не угадываем, а ищем скриптом (он знает про
+# .pnpm и вложенную установку).
+node deploy/copy-tonconnect-ui.mjs
+cp -a site/tonconnect-ui.js "$FRONTEND_ROOT/tonconnect-ui.js"
 cp -a site/robots.txt site/sitemap.xml "$FRONTEND_ROOT"/
 mkdir -p "$FRONTEND_ROOT/fonts"
 cp -a public/fonts/*.woff2 "$FRONTEND_ROOT/fonts"/
