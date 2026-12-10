@@ -32,7 +32,9 @@
       'action.payWallet': 'Оплатить кошельком',
       'pay.walletHint': 'Откроется кошелёк с уже заполненными адресом, суммой и кодом. Ничего вводить не нужно.',
       'pay.waiting': 'Ждём подтверждения в сети…',
-      'pay.manualTitle': 'Оплатить вручную',
+      'pay.or': 'или',
+      'pay.manualTitle': 'Перевести вручную',
+      'pay.manualNote': 'Подходит, если платите со счёта биржи или из кошелька без TON Connect. Скопируйте адрес и код и укажите код в комментарии к переводу.',
       'pay.sent': 'Перевод отправлен. Подтверждение обычно занимает до минуты.',
       'error.walletUnavailable': 'Кошелёк недоступен: не загрузился TON Connect. Обновите страницу или оплатите вручную.',
       'error.walletRejected': 'Подпись отменена. Можно попробовать снова или оплатить вручную.',
@@ -89,7 +91,9 @@
       'action.payWallet': 'Pay with wallet',
       'pay.walletHint': 'Your wallet opens with the address, amount and code already filled in. Nothing to type.',
       'pay.waiting': 'Waiting for on-chain confirmation…',
-      'pay.manualTitle': 'Pay manually',
+      'pay.or': 'or',
+      'pay.manualTitle': 'Send manually',
+      'pay.manualNote': 'Use this if you pay from an exchange account or a wallet without TON Connect. Copy the address and code, and put the code in the transfer comment.',
       'pay.sent': 'Transfer sent. Confirmation usually takes under a minute.',
       'error.walletUnavailable': 'Wallet unavailable: TON Connect did not load. Reload the page or pay manually.',
       'error.walletRejected': 'Signature cancelled. You can try again or pay manually.',
@@ -146,7 +150,9 @@
       'action.payWallet': '用钱包支付',
       'pay.walletHint': '钱包会自动填入地址、金额和代码，无需手动输入。',
       'pay.waiting': '正在等待链上确认…',
-      'pay.manualTitle': '手动支付',
+      'pay.or': '或',
+      'pay.manualTitle': '手动转账',
+      'pay.manualNote': '适用于从交易所账户或不支持 TON Connect 的钱包付款。复制地址和代码，并在转账备注中填写代码。',
       'pay.sent': '转账已发送。确认通常需要一分钟以内。',
       'error.walletUnavailable': '钱包不可用：TON Connect 未加载。请刷新页面或手动支付。',
       'error.walletRejected': '已取消签名。可以重试或手动支付。',
@@ -412,11 +418,10 @@
     // Если бандл TON Connect не загрузился, кнопка бессмысленна: оставляем
     // только ручной путь и говорим об этом прямо.
     if (!window.TON_CONNECT_UI) {
+      // Ручной способ всё равно на экране: адрес и код видны ниже.
       button.disabled = true;
       document.getElementById('wallet-hint').textContent =
         t('error.walletUnavailable');
-      var manual = document.querySelector('.manual');
-      if (manual) manual.setAttribute('open', 'open');
     }
   }
 

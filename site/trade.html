@@ -69,15 +69,13 @@
   .steps li{counter-increment:s;position:relative;padding-left:30px;margin-bottom:12px;font-size:14px;color:var(--text)}
   .steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;color:var(--neon);border:1px solid var(--line-strong);border-radius:50%}
 
-  /* Блок «оплатить вручную» — свёрнут по умолчанию: большинство платит
-     через кошелёк кнопкой, ручной путь нужен тем, кто платит с биржи. */
-  .manual{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
-  .manual summary{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
-  .manual summary::-webkit-details-marker{display:none}
-  .manual summary::before{content:'+';font-size:14px;line-height:1;color:var(--neon-dim)}
-  .manual[open] summary::before{content:'−'}
-  .manual summary:hover{color:var(--neon)}
-  .manual-body{padding-top:16px}
+  /* Ручной способ виден ВСЕГДА: покупатель может платить со счёта биржи
+     или из кошелька без TON Connect, и тогда ему нужны адрес и код прямо
+     на экране. Прятать их в свёрнутый блок нельзя. */
+  .or{display:flex;align-items:center;gap:14px;margin:24px 0 20px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .or::before,.or::after{content:'';flex:1;height:1px;background:var(--line)}
+  .manual-head{font-family:var(--display);font-weight:600;font-size:15px;margin-bottom:4px;color:var(--text)}
+  .manual-note{font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.6}
 
   .pay-wait{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;font-family:var(--mono);font-size:12px;color:var(--neon-dim)}
   .pay-wait .spinner{width:14px;height:14px;border:1px solid var(--line-strong);border-top-color:var(--neon);border-radius:50%;animation:spin 900ms linear infinite}
@@ -191,9 +189,15 @@
 
       <p class="login-hint" id="pay-error" style="color:var(--warn);margin-top:14px"></p>
 
-      <details class="manual">
-        <summary data-i18n="pay.manualTitle">Оплатить вручную</summary>
-        <div class="manual-body">
+      <div class="or" data-i18n="pay.or">или</div>
+
+      <div class="manual-head" data-i18n="pay.manualTitle">Перевести вручную</div>
+      <p class="manual-note" data-i18n="pay.manualNote">
+        Подходит, если платите со счёта биржи или из кошелька без TON Connect.
+        Скопируйте адрес и код и укажите код в комментарии к переводу.
+      </p>
+
+      <div class="manual-body">
           <ol class="steps">
             <li data-i18n="pay.step1">Переведите указанную сумму в TON на адрес продавца.</li>
             <li data-i18n="pay.step2">В комментарии укажите код — без него платёж не найдётся.</li>
@@ -223,8 +227,7 @@
           </div>
 
           <button class="btn" id="btn-paid" type="button" data-i18n="action.paid">Я оплатил</button>
-        </div>
-      </details>
+      </div>
 
       <button class="btn btn-ghost" id="btn-release" type="button" style="margin-top:16px" data-i18n="action.release">Отказаться от покупки</button>
     </section>
