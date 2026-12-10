@@ -35,5 +35,41 @@
   },
   "notices": {
     "transferSuccess": "已转账。余额：{{fromBalance}} ROOT。"
+  },
+  "tabs": {
+    "transfer": "转账",
+    "trade": "出售"
+  },
+  "trade": {
+    "hint": "ROOT 会立即进入托管：买家能看到代币已锁定并可以付款。在无人付款期间，你可以随时取消。",
+    "disabled": "ROOT 出售暂未开放。规则审核完成后我们会开放。",
+    "amountLabel": "出售多少 ROOT",
+    "priceLabel": "整笔价格（TON）",
+    "rootUnit": "ROOT",
+    "listTitle": "你的挂单",
+    "buttons": {
+      "create": "创建挂单",
+      "creating": "创建中…",
+      "copyLink": "复制链接",
+      "copied": "链接已复制",
+      "cancel": "取消",
+      "cancelling": "取消中…"
+    },
+    "status": {
+      "open": "等待买家",
+      "reserved": "买家付款中",
+      "completed": "已售出",
+      "cancelled": "已取消",
+      "expired": "已过期"
+    },
+    "errors": {
+      "amountPositive": "请输入大于 0 的数量。",
+      "pricePositive": "请输入大于 0 的价格。",
+      "insufficient": "可用 ROOT 不足。"
+    },
+    "notices": {
+      "created": "挂单已创建，链接已复制——请发给买家。",
+      "cancelled": "挂单已取消，ROOT 已退回余额。"
+    }
   }
 }

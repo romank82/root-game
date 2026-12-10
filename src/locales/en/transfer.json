@@ -35,5 +35,41 @@
   },
   "notices": {
     "transferSuccess": "Transferred. Balance: {{fromBalance}} ROOT."
+  },
+  "tabs": {
+    "transfer": "Transfer",
+    "trade": "Sell"
+  },
+  "trade": {
+    "hint": "ROOT goes into escrow immediately: the buyer sees the tokens are locked and can pay. You can cancel any time while nobody is paying.",
+    "disabled": "Selling ROOT is not available yet. We will open it once the rules review is done.",
+    "amountLabel": "How much ROOT to sell",
+    "priceLabel": "Lot price in TON",
+    "rootUnit": "ROOT",
+    "listTitle": "Your offers",
+    "buttons": {
+      "create": "Create offer",
+      "creating": "Creating…",
+      "copyLink": "Copy link",
+      "copied": "Link copied",
+      "cancel": "Cancel",
+      "cancelling": "Cancelling…"
+    },
+    "status": {
+      "open": "Waiting for a buyer",
+      "reserved": "Buyer is paying",
+      "completed": "Sold",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "errors": {
+      "amountPositive": "Enter an amount greater than 0.",
+      "pricePositive": "Enter a price greater than 0.",
+      "insufficient": "Not enough available ROOT."
+    },
+    "notices": {
+      "created": "Offer created. The link is copied — send it to the buyer.",
+      "cancelled": "Offer cancelled, ROOT is back on your balance."
+    }
   }
 }

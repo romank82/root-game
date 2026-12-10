@@ -8,6 +8,7 @@ import {
   type SearchPlayerHit,
 } from '../../api/engineApi'
 import { ErrorWithCode } from '../ErrorWithCode'
+import { TradeSellerPanel } from './TradeSellerPanel'
 import { formatRootFromNano, rootToNano } from '../../utils/formatRoot'
 
 interface TransferScreenProps {
@@ -56,6 +57,8 @@ export function TransferScreen({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [requestId, setRequestId] = useState<string>(() => makeRequestId())
+  // Режим экрана: обычный перевод игроку или продажа за TON.
+  const [mode, setMode] = useState<'transfer' | 'trade'>('transfer')
   const { t } = useTranslation(['transfer', 'common'])
   // 10.4-j-1: газ на момент открытия экрана (бootstrap). Пропс из App может
   // отсутствовать — тогда тянем сами, чтобы блок «Газ: N» был виден всегда.
@@ -163,6 +166,35 @@ export function TransferScreen({
       <p className="eyebrow">{t('transfer:header.eyebrow')}</p>
       <h2>{t('transfer:header.title')}</h2>
 
+      <div className="trade-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'transfer'}
+          className={mode === 'transfer' ? 'active' : ''}
+          onClick={() => {
+            setMode('transfer')
+            setError(null)
+            setNotice(null)
+          }}
+        >
+          {t('transfer:tabs.transfer')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'trade'}
+          className={mode === 'trade' ? 'active' : ''}
+          onClick={() => {
+            setMode('trade')
+            setError(null)
+            setNotice(null)
+          }}
+        >
+          {t('transfer:tabs.trade')}
+        </button>
+      </div>
+
       {typeof rootBalance === 'number' && (
         <p>
           {t('transfer:header.availableLabel')}{' '}
@@ -181,7 +213,14 @@ export function TransferScreen({
       <ErrorWithCode message={error} className="repair-error" />
       {notice && <p className="mission-success-card">{notice}</p>}
 
-      {selected === null ? (
+      {mode === 'trade' && (
+        <TradeSellerPanel
+          rootBalanceNano={rootBalanceNano}
+          onBalanceChange={onBalanceChange}
+        />
+      )}
+
+      {mode === 'transfer' && (selected === null ? (
         <>
           <label>
             {t('transfer:search.label')}
@@ -260,7 +299,7 @@ export function TransferScreen({
             {t('common:cancel')}
           </button>
         </>
-      )}
+      ))}
 
       <button
         className="back-button"

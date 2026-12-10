@@ -3863,3 +3863,107 @@ h2 {
     box-shadow: 0 0 0 3px rgba(46, 230, 160, 0.16);
   }
 }
+
+/* --- Торговля ROOT: вкладки на экране перевода ------------------------- */
+/* Экран «Перевод» теперь несёт два режима: перевод игроку и продажу за TON.
+   Вкладки отделяют их визуально, но оставляют в одном месте: игрок ищет
+   «движение ROOT» именно здесь. */
+.trade-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 22px;
+}
+
+.trade-tabs button {
+  flex: 1;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+
+.trade-tabs button:hover {
+  color: var(--accent-soft);
+  border-color: rgba(46, 230, 160, 0.34);
+}
+
+.trade-tabs button.active {
+  color: #03100a;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.trade-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trade-hint,
+.trade-disabled {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: rgba(46, 230, 160, 0.05);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.trade-disabled {
+  border-color: rgba(255, 196, 107, 0.28);
+  background: rgba(255, 196, 107, 0.06);
+  color: var(--warn);
+}
+
+.trade-list-title {
+  margin: 12px 0 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.trade-offer-status {
+  margin: 0 0 12px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--accent-soft);
+}
+
+/* Заявка в списке: кнопки не должны растягиваться на всю карточку. */
+.trade-offer button {
+  width: auto;
+  margin-right: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s;
+}
+
+.trade-offer button:hover:not(:disabled) {
+  color: var(--accent-soft);
+  border-color: rgba(46, 230, 160, 0.34);
+}
+
+.trade-offer button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
