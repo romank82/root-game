@@ -29,6 +29,14 @@
       'state.doneText': 'Платёж найден в блокчейне, токены переведены на ваш игровой кошелёк. Откройте игру, чтобы их увидеть.',
       'state.rejectTitle': 'Платёж не подтверждён',
       'action.buy': 'Купить',
+      'action.payWallet': 'Оплатить кошельком',
+      'pay.walletHint': 'Откроется кошелёк с уже заполненными адресом, суммой и кодом. Ничего вводить не нужно.',
+      'pay.waiting': 'Ждём подтверждения в сети…',
+      'pay.manualTitle': 'Оплатить вручную',
+      'pay.sent': 'Перевод отправлен. Подтверждение обычно занимает до минуты.',
+      'error.walletUnavailable': 'Кошелёк недоступен: не загрузился TON Connect. Обновите страницу или оплатите вручную.',
+      'error.walletRejected': 'Подпись отменена. Можно попробовать снова или оплатить вручную.',
+      'error.walletTimeout': 'Перевод пока не виден в сети. Подождите минуту и нажмите «Проверить снова».',
       'action.copy': 'Копировать',
       'action.copied': 'Скопировано',
       'action.paid': 'Я оплатил',
@@ -78,6 +86,14 @@
       'state.doneText': 'The payment was found on-chain and the tokens are in your game wallet. Open the game to see them.',
       'state.rejectTitle': 'Payment not confirmed',
       'action.buy': 'Buy',
+      'action.payWallet': 'Pay with wallet',
+      'pay.walletHint': 'Your wallet opens with the address, amount and code already filled in. Nothing to type.',
+      'pay.waiting': 'Waiting for on-chain confirmation…',
+      'pay.manualTitle': 'Pay manually',
+      'pay.sent': 'Transfer sent. Confirmation usually takes under a minute.',
+      'error.walletUnavailable': 'Wallet unavailable: TON Connect did not load. Reload the page or pay manually.',
+      'error.walletRejected': 'Signature cancelled. You can try again or pay manually.',
+      'error.walletTimeout': 'The transfer is not visible on-chain yet. Wait a minute and press “Check again”.',
       'action.copy': 'Copy',
       'action.copied': 'Copied',
       'action.paid': 'I paid',
@@ -127,6 +143,14 @@
       'state.doneText': '已在链上找到付款，代币已转入你的游戏钱包。打开游戏即可查看。',
       'state.rejectTitle': '付款未确认',
       'action.buy': '购买',
+      'action.payWallet': '用钱包支付',
+      'pay.walletHint': '钱包会自动填入地址、金额和代码，无需手动输入。',
+      'pay.waiting': '正在等待链上确认…',
+      'pay.manualTitle': '手动支付',
+      'pay.sent': '转账已发送。确认通常需要一分钟以内。',
+      'error.walletUnavailable': '钱包不可用：TON Connect 未加载。请刷新页面或手动支付。',
+      'error.walletRejected': '已取消签名。可以重试或手动支付。',
+      'error.walletTimeout': '链上还看不到这笔转账。请稍等一分钟再点击「重新检查」。',
       'action.copy': '复制',
       'action.copied': '已复制',
       'action.paid': '我已付款',
@@ -174,7 +198,10 @@
     config: null,
     reserved: null,
     timerId: null,
-    loggedIn: false
+    pollId: null,
+    loggedIn: false,
+    tonConnect: null,
+    paying: false
   };
 
   /* --- Утилиты ---------------------------------------------------------- */
@@ -297,6 +324,8 @@
       tonAmount(reserved.priceNano) + ' TON';
     document.getElementById('pay-address').textContent = reserved.payoutAddress;
     document.getElementById('pay-comment').textContent = reserved.comment;
+    document.getElementById('pay-error').textContent = '';
+    setWaiting(false);
     startTimer(reserved.reservedUntil);
   }
 
@@ -361,6 +390,140 @@
     reserve();
   }
 
+  /* --- TON Connect ------------------------------------------------------ */
+
+  function initTonConnect() {
+    if (state.tonConnect || !window.TON_CONNECT_UI) return state.tonConnect;
+    try {
+      state.tonConnect = new window.TON_CONNECT_UI.TonConnectUI({
+        // Манифест показывает в кошельке, кому подписываем. Для торговли
+        // отдельный: «ROOT Game Admin» сбивал бы покупателя с толку.
+        manifestUrl: window.location.origin + '/tonconnect-trade.json'
+      });
+    } catch (error) {
+      state.tonConnect = null;
+    }
+    return state.tonConnect;
+  }
+
+  function walletButtonReady() {
+    var button = document.getElementById('btn-wallet');
+    if (!button) return;
+    // Если бандл TON Connect не загрузился, кнопка бессмысленна: оставляем
+    // только ручной путь и говорим об этом прямо.
+    if (!window.TON_CONNECT_UI) {
+      button.disabled = true;
+      document.getElementById('wallet-hint').textContent =
+        t('error.walletUnavailable');
+      var manual = document.querySelector('.manual');
+      if (manual) manual.setAttribute('open', 'open');
+    }
+  }
+
+  function payWithWallet() {
+    var reserved = state.reserved;
+    var errorNode = document.getElementById('pay-error');
+    var button = document.getElementById('btn-wallet');
+
+    if (state.paying) return;
+    if (!reserved || !reserved.payload) {
+      errorNode.textContent = t('error.generic');
+      return;
+    }
+
+    var tc = initTonConnect();
+    if (!tc) {
+      errorNode.textContent = t('error.walletUnavailable');
+      return;
+    }
+
+    state.paying = true;
+    button.disabled = true;
+    errorNode.textContent = '';
+
+    var connect = tc.connected ? Promise.resolve() : tc.connectWallet();
+    connect.then(function () {
+      return tc.sendTransaction({
+        // 5 минут на подпись: столько же, сколько у выплат в админке.
+        validUntil: Math.floor(Date.now() / 1000) + 300,
+        messages: [
+          {
+            address: reserved.payoutAddress,
+            amount: String(reserved.priceNano),
+            payload: reserved.payload
+          }
+        ]
+      });
+    }).then(function () {
+      // Подпись получена, сообщение ушло в сеть. Дальше ждём подтверждения.
+      state.paying = false;
+      button.disabled = false;
+      errorNode.textContent = t('pay.sent');
+      startPolling();
+    }).catch(function (error) {
+      state.paying = false;
+      button.disabled = false;
+      var message = error && error.message ? error.message : '';
+      // Пользователь закрыл окно кошелька — это не сбой, но сказать надо.
+      if (/reject|cancel|close|abort/i.test(message)) {
+        errorNode.textContent = t('error.walletRejected');
+      } else {
+        errorNode.textContent = message || t('error.walletRejected');
+      }
+    });
+  }
+
+  function setWaiting(active) {
+    var node = document.getElementById('pay-wait');
+    if (node) node.classList.toggle('hidden', !active);
+  }
+
+  function startPolling() {
+    if (state.pollId) clearInterval(state.pollId);
+    setWaiting(true);
+
+    var attempts = 0;
+    // 24 попытки по 5 секунд — две минуты. Дольше держать человека на
+    // странице бессмысленно: если перевод завис, он вернётся по ссылке.
+    var maxAttempts = 24;
+
+    state.pollId = setInterval(function () {
+      attempts += 1;
+      api('/offer/' + encodeURIComponent(state.code) + '/pay', {
+        method: 'POST',
+        body: JSON.stringify({ txHash: null })
+      }).then(function (result) {
+        if (result.status === 'completed') {
+          stopPolling();
+          show('view-done');
+          return;
+        }
+        if (result.status === 'rejected') {
+          stopPolling();
+          document.getElementById('reject-reason').textContent =
+            t('reason.' + (result.reason || '')) || t('error.generic');
+          show('view-rejected');
+          return;
+        }
+        if (attempts >= maxAttempts) {
+          stopPolling();
+          document.getElementById('pay-error').textContent =
+            t('error.walletTimeout');
+        }
+      }).catch(function () {
+        // Сетевая ошибка при опросе не повод сдаваться: следующий тик
+        // повторит запрос.
+        if (attempts >= maxAttempts) stopPolling();
+      });
+    }, 5000);
+  }
+
+  function stopPolling() {
+    if (state.pollId) clearInterval(state.pollId);
+    state.pollId = null;
+    setWaiting(false);
+  }
+
   /* --- Действия --------------------------------------------------------- */
 
   function reserve() {
@@ -417,6 +580,7 @@
     // не его.
     if (state.timerId) clearInterval(state.timerId);
     state.timerId = null;
+    stopPolling();
     state.reserved = null;
     loadOffer();
   }
@@ -492,6 +656,7 @@
           priceNano: offer.priceNano,
           payoutAddress: offer.payoutAddress,
           comment: offer.comment || offer.code,
+          payload: offer.payload,
           reservedUntil: offer.reservedUntil
         });
         show('view-pay');
@@ -509,6 +674,8 @@
       reserve();
     });
 
+    document.getElementById('btn-wallet').addEventListener('click', payWithWallet);
+    walletButtonReady();
     document.getElementById('btn-paid').addEventListener('click', submitPayment);
     document.getElementById('btn-retry').addEventListener('click', function () {
       show('view-pay');

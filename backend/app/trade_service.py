@@ -192,6 +192,21 @@ def _get_seller_address(session: Session, player_id: str) -> str | None:
 # --- Сериализация -----------------------------------------------------------
 
 
+def build_comment_payload(code: str) -> str:
+    """BOC тела сообщения с текстовым комментарием (base64).
+
+    Это то, что кошелёк подставит в поле «Комментарий». Формат совпадает с
+    тем, что читает app.trade_payment._comment_from_body, иначе платёж не
+    найдётся по коду.
+    """
+    from base64 import b64encode
+
+    from pytoniq_core import begin_cell
+
+    cell = begin_cell().store_uint(0, 32).store_string(code).end_cell()
+    return b64encode(cell.to_boc()).decode("ascii")
+
+
 def _iso_utc(value: datetime | None) -> str | None:
     """Время в ISO-8601 с явным UTC-смещением.
 
@@ -391,6 +406,7 @@ def get_offer_by_code(code: str, viewer_id: str | None = None) -> dict | None:
             payload["payoutAddress"] = offer.payout_address
             payload["comment"] = offer.code
             payload["priceNano"] = offer.price_nano
+            payload["payload"] = build_comment_payload(offer.code)
         return payload
 
 
@@ -468,6 +484,7 @@ def reserve_offer(code: str, buyer_id: str) -> dict:
                     "priceNano": offer.price_nano,
                     "payoutAddress": offer.payout_address,
                     "comment": offer.code,
+                    "payload": build_comment_payload(offer.code),
                     "reservedUntil": _iso_utc(offer.reserved_until),
                     "expiresAt": _iso_utc(offer.expires_at),
                 }
@@ -508,6 +525,9 @@ def reserve_offer(code: str, buyer_id: str) -> dict:
             "priceNano": offer.price_nano,
             "payoutAddress": offer.payout_address,
             "comment": offer.code,
+            # Готовое тело сообщения для TON Connect: кошелёк подставит
+            # адрес, сумму и комментарий сам, без копирования вручную.
+            "payload": build_comment_payload(offer.code),
             "reservedUntil": _iso_utc(offer.reserved_until),
             "expiresAt": _iso_utc(offer.expires_at),
         }

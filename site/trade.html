@@ -40,6 +40,7 @@
   .btn:disabled{opacity:.45;cursor:not-allowed}
   .btn-ghost{background:none;color:var(--muted);border-color:var(--line)}
   .btn-ghost:hover:not(:disabled){color:var(--neon);background:rgba(86,255,176,.06)}
+  .btn-lg{padding:17px 22px;font-size:14px}
 
   .field{margin-bottom:18px}
   .field-label{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
@@ -67,6 +68,20 @@
   .steps{list-style:none;counter-reset:s;margin:0 0 20px;padding:0}
   .steps li{counter-increment:s;position:relative;padding-left:30px;margin-bottom:12px;font-size:14px;color:var(--text)}
   .steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;color:var(--neon);border:1px solid var(--line-strong);border-radius:50%}
+
+  /* Блок «оплатить вручную» — свёрнут по умолчанию: большинство платит
+     через кошелёк кнопкой, ручной путь нужен тем, кто платит с биржи. */
+  .manual{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+  .manual summary{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+  .manual summary::-webkit-details-marker{display:none}
+  .manual summary::before{content:'+';font-size:14px;line-height:1;color:var(--neon-dim)}
+  .manual[open] summary::before{content:'−'}
+  .manual summary:hover{color:var(--neon)}
+  .manual-body{padding-top:16px}
+
+  .pay-wait{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;font-family:var(--mono);font-size:12px;color:var(--neon-dim)}
+  .pay-wait .spinner{width:14px;height:14px;border:1px solid var(--line-strong);border-top-color:var(--neon);border-radius:50%;animation:spin 900ms linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
 
   @media(max-width:600px){
     .trade-main{padding:36px 0 56px}
@@ -162,38 +177,56 @@
       <div class="offer-price" id="pay-price">—</div>
       <div class="timer" id="pay-timer"></div>
 
-      <ol class="steps">
-        <li data-i18n="pay.step1">Переведите указанную сумму в TON на адрес продавца.</li>
-        <li data-i18n="pay.step2">В комментарии укажите код — без него платёж не найдётся.</li>
-        <li data-i18n="pay.step3">Нажмите «Я оплатил»: сервер проверит перевод в сети.</li>
-      </ol>
+      <button class="btn btn-lg" id="btn-wallet" type="button" data-i18n="action.payWallet">
+        Оплатить кошельком
+      </button>
+      <p class="login-hint" id="wallet-hint" style="margin-top:10px" data-i18n="pay.walletHint">
+        Откроется кошелёк с уже заполненными адресом, суммой и кодом. Ничего вводить не нужно.
+      </p>
 
-      <div class="field">
-        <div class="field-label" data-i18n="pay.address">Адрес продавца</div>
-        <div class="copy-row">
-          <div class="copy-value" id="pay-address">—</div>
-          <button class="copy-btn" type="button" data-copy="pay-address" data-i18n="action.copy">Копировать</button>
-        </div>
+      <div class="pay-wait hidden" id="pay-wait">
+        <span class="spinner"></span>
+        <span data-i18n="pay.waiting">Ждём подтверждения в сети…</span>
       </div>
-
-      <div class="field">
-        <div class="field-label" data-i18n="pay.comment">Код в комментарии</div>
-        <div class="copy-row">
-          <div class="copy-value" id="pay-comment">—</div>
-          <button class="copy-btn" type="button" data-copy="pay-comment" data-i18n="action.copy">Копировать</button>
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="field-label" data-i18n="pay.hash">Хеш перевода (необязательно)</div>
-        <input class="copy-value" id="pay-hash" type="text" autocomplete="off" spellcheck="false"
-               placeholder="9fde636c…" style="width:100%" />
-      </div>
-
-      <button class="btn" id="btn-paid" type="button" data-i18n="action.paid">Я оплатил</button>
-      <button class="btn btn-ghost" id="btn-release" type="button" style="margin-top:10px" data-i18n="action.release">Отказаться от покупки</button>
 
       <p class="login-hint" id="pay-error" style="color:var(--warn);margin-top:14px"></p>
+
+      <details class="manual">
+        <summary data-i18n="pay.manualTitle">Оплатить вручную</summary>
+        <div class="manual-body">
+          <ol class="steps">
+            <li data-i18n="pay.step1">Переведите указанную сумму в TON на адрес продавца.</li>
+            <li data-i18n="pay.step2">В комментарии укажите код — без него платёж не найдётся.</li>
+            <li data-i18n="pay.step3">Нажмите «Я оплатил»: сервер проверит перевод в сети.</li>
+          </ol>
+
+          <div class="field">
+            <div class="field-label" data-i18n="pay.address">Адрес продавца</div>
+            <div class="copy-row">
+              <div class="copy-value" id="pay-address">—</div>
+              <button class="copy-btn" type="button" data-copy="pay-address" data-i18n="action.copy">Копировать</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label" data-i18n="pay.comment">Код в комментарии</div>
+            <div class="copy-row">
+              <div class="copy-value" id="pay-comment">—</div>
+              <button class="copy-btn" type="button" data-copy="pay-comment" data-i18n="action.copy">Копировать</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label" data-i18n="pay.hash">Хеш перевода (необязательно)</div>
+            <input class="copy-value" id="pay-hash" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="9fde636c…" style="width:100%" />
+          </div>
+
+          <button class="btn" id="btn-paid" type="button" data-i18n="action.paid">Я оплатил</button>
+        </div>
+      </details>
+
+      <button class="btn btn-ghost" id="btn-release" type="button" style="margin-top:16px" data-i18n="action.release">Отказаться от покупки</button>
     </section>
 
     <!-- Успех -->
@@ -219,6 +252,7 @@
   </div>
 </main>
 
+<script src="/tonconnect-ui.js"></script>
 <script src="/trade.js"></script>
 </body>
 </html>

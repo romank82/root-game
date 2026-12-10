@@ -116,3 +116,8 @@ docs/audit-2026-10-04.md
 docs/deposit-architecture.md
 .vscode/
 .bak.
+
+# Бандл TON Connect UI: 518 КБ, берётся из node_modules при деплое
+# (deploy/deploy.sh). В репозитории не хранится — обновляется вместе
+# с пакетом @tonconnect/ui, а не правкой файла.
+site/tonconnect-ui.js
