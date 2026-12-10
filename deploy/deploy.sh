@@ -290,6 +290,37 @@ else
     echo "ВНИМАНИЕ: $POLLER_UNIT_SRC не найден — депозит ROOT не заработает"
 fi
 
+# Таймер очистки торговли ROOT: освобождает просроченные резервы и
+# возвращает ROOT по истёкшим заявкам. Не критичен для работы сервиса
+# (без него заявки просто висят дольше), поэтому отсутствие файла — не
+# ошибка деплоя, а предупреждение.
+SERVICE_TRADE="root-game-trade-expiry"
+for UNIT_TYPE in service timer; do
+    UNIT_SRC="$APP_ROOT/deploy/$SERVICE_TRADE.$UNIT_TYPE"
+    UNIT_DST="/etc/systemd/system/$SERVICE_TRADE.$UNIT_TYPE"
+    if [ ! -f "$UNIT_SRC" ]; then
+        echo "ВНИМАНИЕ: $UNIT_SRC не найден — очистка торговли не встанет"
+        continue
+    fi
+    RENDERED_UNIT="$(mktemp)"
+    sed "s|/opt/root-game|$APP_ROOT|g" "$UNIT_SRC" > "$RENDERED_UNIT"
+    if [ ! -f "$UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$UNIT_DST"; then
+        $SUDO cp "$RENDERED_UNIT" "$UNIT_DST"
+        $SUDO systemctl daemon-reload
+        echo "юнит $SERVICE_TRADE.$UNIT_TYPE установлен/обновлён"
+    else
+        echo "юнит $SERVICE_TRADE.$UNIT_TYPE без изменений"
+    fi
+    rm -f "$RENDERED_UNIT"
+done
+
+if [ -f "/etc/systemd/system/$SERVICE_TRADE.timer" ]; then
+    $SUDO systemctl enable "$SERVICE_TRADE.timer" >/dev/null 2>&1 \
+        || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_TRADE.timer"
+    $SUDO systemctl restart "$SERVICE_TRADE.timer" \
+        || echo "ВНИМАНИЕ: таймер очистки торговли не перезапустился"
+fi
+
 step "7/7 Проверка"
 sleep 2
 $SUDO systemctl is-active "$SERVICE_ROOT" >/dev/null \

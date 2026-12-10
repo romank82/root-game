@@ -616,6 +616,69 @@ SYSTEM_SETTING_CATALOG: dict[str, SystemSettingDefinition] = {
         description="Accuracy не выше порога считается подозрительно идеальной.",
         is_sensitive=False,
     ),
+    # --- P2P-торговля ROOT (docs/roadmap.md) ------------------------------
+    # По умолчанию выключена: публичная торговля до юридической проверки
+    # нежелательна (см. «Открытые вопросы» в roadmap).
+    "trade.enabled": SystemSettingDefinition(
+        key="trade.enabled",
+        value_type="boolean",
+        default_value=False,
+        category="trade",
+        title="Торговля ROOT включена",
+        description="Разрешает создавать заявки на продажу ROOT игрокам.",
+        is_sensitive=False,
+    ),
+    "trade.min_amount_root": SystemSettingDefinition(
+        key="trade.min_amount_root",
+        value_type="integer",
+        default_value=1,
+        category="trade",
+        title="Минимум ROOT в заявке",
+        description="Меньшие суммы не принимаются: комиссия сети съест смысл.",
+        is_sensitive=False,
+    ),
+    "trade.max_amount_root": SystemSettingDefinition(
+        key="trade.max_amount_root",
+        value_type="integer",
+        default_value=100000,
+        category="trade",
+        title="Максимум ROOT в одной заявке",
+        description="Ограничивает размер одной сделки при ручном разборе споров.",
+        is_sensitive=False,
+    ),
+    "trade.max_open_offers": SystemSettingDefinition(
+        key="trade.max_open_offers",
+        value_type="integer",
+        default_value=10,
+        category="trade",
+        title="Открытых заявок на игрока",
+        description="Чтобы один продавец не занимал всю доску заявок.",
+        is_sensitive=False,
+    ),
+    "trade.reserve_minutes": SystemSettingDefinition(
+        key="trade.reserve_minutes",
+        value_type="integer",
+        default_value=30,
+        category="trade",
+        title="Резерв заявки под покупателя (мин)",
+        description=(
+            "Сколько заявка держится за одним покупателем на время оплаты. "
+            "Истёк резерв — заявка снова доступна."
+        ),
+        is_sensitive=False,
+    ),
+    "trade.offer_ttl_hours": SystemSettingDefinition(
+        key="trade.offer_ttl_hours",
+        value_type="integer",
+        default_value=24,
+        category="trade",
+        title="Срок жизни заявки (ч)",
+        description=(
+            "По истечении ROOT возвращается продавцу. 0 — без ограничения "
+            "(не рекомендуется: замороженный ROOT висит вечно)."
+        ),
+        is_sensitive=False,
+    ),
 }
 
 
@@ -749,4 +812,19 @@ def validate_catalog_values(values_by_key: dict[str, Any]) -> None:
         raise ValueError(
             "risk.wager_house_edge_bps должен быть меньше 10000 "
             "(100% — игрок не может вернуть ничего)."
+        )
+
+    # Торговля ROOT (docs/roadmap.md). Перевёрнутые границы сделали бы
+    # создание заявки невозможным ни при какой сумме, а нулевой резерв —
+    # мгновенное истечение: заявку нельзя было бы оплатить.
+    if values_by_key["trade.min_amount_root"] > values_by_key[
+        "trade.max_amount_root"
+    ]:
+        raise ValueError(
+            "trade.min_amount_root не может превышать trade.max_amount_root."
+        )
+    if values_by_key["trade.reserve_minutes"] <= 0:
+        raise ValueError(
+            "trade.reserve_minutes должен быть больше нуля: иначе резерв "
+            "истекает мгновенно и заявку невозможно оплатить."
         )

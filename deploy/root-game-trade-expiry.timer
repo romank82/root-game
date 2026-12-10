@@ -1,0 +1,13 @@
+[Unit]
+Description=Timer for ROOT Game trade expiry sweep
+
+[Timer]
+# Каждые 5 минут: резерв живёт 30 минут, поэтому просроченный освобождается
+# не позже чем через 5 минут после истечения. Чаще не нужно — обход дешёвый,
+# но и смысла дёргать базу каждую минуту нет.
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

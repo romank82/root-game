@@ -199,7 +199,9 @@ if settings.sentry_dsn:
     )
 
 # Initialize rate limiter
-limiter = Limiter(key_func=get_remote_address, default_limits=["200/minute"])
+# Лимитер вынесен в app/rate_limit.py, чтобы роутеры могли брать его без
+# импорта main (иначе циклический импорт ломает схему OpenAPI).
+from app.rate_limit import limiter  # noqa: E402
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -2680,3 +2682,11 @@ def telegram_webhook(request: Request, update: dict):
         # доставка безопасна, бесконечный ретрай-цикл не нужен. 500/4xx дали бы
         # именно ретрай-цикл из push-очереди Telegram.
     return {"ok": True}
+
+
+# P2P-торговля ROOT (docs/roadmap.md). Подключается последним: роутер
+# импортирует get_current_player_id и limiter из этого модуля, поэтому
+# импорт должен идти после их определения.
+from app.trade_routes import router as trade_router  # noqa: E402
+
+app.include_router(trade_router)

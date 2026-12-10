@@ -2367,3 +2367,218 @@ class RiskWagerStep(TimestampMixin, Base):
             name="ck_risk_wager_steps_index_nonnegative",
         ),
     )
+
+
+# --- P2P-торговля ROOT (этап 1: заявка по прямой ссылке) --------------------
+#
+# Зачем отдельные таблицы, а не поля в Wallet:
+#   * заявка живёт своей жизнью (open → reserved → completed), у неё есть
+#     срок, покупатель и цена — это не свойство баланса;
+#   * у одной заявки может быть несколько неудачных попыток покупки, и
+#     историю попыток надо сохранять: она же основа репутации;
+#   * хеш платежа должен быть уникален глобально — иначе один перевод можно
+#     предъявить дважды в разных заявках.
+#
+# Деньги не проходят через сервер: покупатель платит в TON напрямую продавцу,
+# сервер держит только ROOT в эскроу и проверяет платёж в блокчейне.
+
+TRADE_OFFER_OPEN = "open"
+TRADE_OFFER_RESERVED = "reserved"
+TRADE_OFFER_COMPLETED = "completed"
+TRADE_OFFER_CANCELLED = "cancelled"
+TRADE_OFFER_EXPIRED = "expired"
+
+TRADE_DEAL_PENDING = "pending"
+TRADE_DEAL_VERIFIED = "verified"
+TRADE_DEAL_REJECTED = "rejected"
+TRADE_DEAL_EXPIRED = "expired"
+
+# Типы проводок эскроу. Отдельные reference_type, чтобы в истории игрока
+# было видно: это не вывод и не покупка в магазине, а торговля.
+TRADE_ESCROW_REFERENCE_TYPE = "trade_escrow_hold"
+TRADE_RELEASE_REFERENCE_TYPE = "trade_escrow_release"
+TRADE_REFUND_REFERENCE_TYPE = "trade_escrow_refund"
+TRADE_PURCHASE_REFERENCE_TYPE = "trade_purchase"
+
+
+class TradeOffer(TimestampMixin, Base):
+    """Заявка продавца: amount ROOT за price TON.
+
+    ROOT замораживается в момент создания (locked_balance += amount), поэтому
+    одну и ту же сумму нельзя выставить дважды. При отмене, истечении или
+    завершении заморозка снимается одним движением.
+
+    payout_address — снимок адреса продавца на момент создания. Если игрок
+    потом сменит привязанный кошелёк, уже созданная заявка остаётся на прежнем
+    адресе: иначе покупатель заплатит не туда, а сервер будет проверять
+    платёж по новому адресу.
+    """
+
+    __tablename__ = "trade_offers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # Публичный код для ссылки: 12 символов, алфавит как у memo-кодов
+    # (без 0/O/1/I/L — их путают при вводе вручную).
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+
+    seller_id: Mapped[str] = mapped_column(
+        ForeignKey("game_players.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    # Сумма ROOT в наноROOT (1 ROOT = 10^8).
+    amount_nano: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Цена лота в наноTON (1 TON = 10^9).
+    price_nano: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    payout_address: Mapped[str] = mapped_column(String(128), nullable=False)
+
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=TRADE_OFFER_OPEN
+    )
+
+    # Только при status='reserved': кто держит и до какого времени.
+    reserved_by: Mapped[str | None] = mapped_column(
+        ForeignKey("game_players.id", ondelete="SET NULL"), nullable=True
+    )
+    reserved_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Срок жизни заявки: без него замороженный ROOT висит вечно.
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    buyer_id: Mapped[str | None] = mapped_column(
+        ForeignKey("game_players.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_trade_offers_code"),
+        CheckConstraint(
+            "amount_nano > 0", name="ck_trade_offers_amount_positive"
+        ),
+        CheckConstraint(
+            "price_nano > 0", name="ck_trade_offers_price_positive"
+        ),
+        CheckConstraint(
+            "status IN ('open', 'reserved', 'completed', 'cancelled', 'expired')",
+            name="ck_trade_offers_status",
+        ),
+        Index("ix_trade_offers_seller", "seller_id"),
+        Index("ix_trade_offers_status_created", "status", "created_at"),
+        Index("ix_trade_offers_reserved_until", "reserved_until"),
+        Index("ix_trade_offers_expires_at", "expires_at"),
+    )
+
+
+class TradeDeal(TimestampMixin, Base):
+    """Попытка покупки: покупатель, хеш платежа, результат проверки в сети.
+
+    tx_hash уникален глобально: один и тот же перевод нельзя предъявить
+    дважды — ни в этой заявке, ни в любой другой. Это главная защита от
+    повторного использования чужого (или своего старого) платежа.
+    """
+
+    __tablename__ = "trade_deals"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    offer_id: Mapped[str] = mapped_column(
+        ForeignKey("trade_offers.id", ondelete="RESTRICT"), nullable=False
+    )
+    buyer_id: Mapped[str] = mapped_column(
+        ForeignKey("game_players.id", ondelete="RESTRICT"), nullable=False
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=TRADE_DEAL_PENDING
+    )
+
+    # Пустой до ввода хеша покупателем.
+    tx_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Что нашла проверка: сумма, отправитель, время перевода.
+    verified_amount_nano: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    verified_from: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+
+    # Причина отказа, показывается покупателю: amount_mismatch,
+    # wrong_destination, not_found, too_old, already_used, invalid_hash.
+    reject_reason: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    # Ответ проверки для разбора (без секретов).
+    verification_json: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("tx_hash", name="uq_trade_deals_tx_hash"),
+        CheckConstraint(
+            "status IN ('pending', 'verified', 'rejected', 'expired')",
+            name="ck_trade_deals_status",
+        ),
+        Index("ix_trade_deals_offer_status", "offer_id", "status"),
+        Index("ix_trade_deals_buyer", "buyer_id"),
+        Index("ix_trade_deals_expires_at", "expires_at"),
+    )
+
+
+class TradeStats(TimestampMixin, Base):
+    """Счётчики репутации по игроку.
+
+    Считаются с первого дня, даже пока не показываются: при включении доски
+    история не должна начинаться с нуля у тех, кто торговал раньше.
+
+    Отдельная таблица, а не агрегат по сделкам при каждом запросе: на доске
+    это N игроков × подзапрос, и список станет тяжёлым.
+    """
+
+    __tablename__ = "trade_stats"
+
+    player_id: Mapped[str] = mapped_column(
+        ForeignKey("game_players.id", ondelete="RESTRICT"), primary_key=True
+    )
+    sold_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bought_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    cancelled_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    dispute_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    # Оборот в наноROOT — для будущего отображения объёма.
+    volume_sold_nano: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0
+    )
+    # Среднее время ответа: сумма секунд и число замеров.
+    response_seconds_total: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0
+    )
+    response_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "sold_count >= 0 AND bought_count >= 0 AND cancelled_count >= 0 "
+            "AND dispute_count >= 0 AND volume_sold_nano >= 0 "
+            "AND response_seconds_total >= 0 AND response_count >= 0",
+            name="ck_trade_stats_nonnegative",
+        ),
+    )

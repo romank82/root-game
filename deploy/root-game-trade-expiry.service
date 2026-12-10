@@ -1,0 +1,16 @@
+[Unit]
+Description=ROOT Game trade expiry sweep (release stale reserves and offers)
+Documentation=file:/opt/root-game/docs/roadmap.md
+After=postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=oneshot
+# Юнит без User= запустится от root — как и остальные сервисы на этой машине
+# (см. комментарий в root-game-backup.service).
+WorkingDirectory=/opt/root-game/backend
+EnvironmentFile=-/opt/root-game/.env
+ExecStart=/opt/root-game/backend/venv/bin/python -m app.trade_expiry
+Nice=10
+StandardOutput=journal
+StandardError=journal
