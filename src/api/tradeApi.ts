@@ -39,6 +39,10 @@ export type TradeOffer = {
   sellerName?: string
   /** Покупатель держит резерв: показываем экран оплаты, а не «занято». */
   reservedByYou?: boolean
+  /** Процент газа за продажу на момент создания (из настроек). */
+  gasFeePercent?: number
+  /** Сколько газа списано за заявку, строкой (дробный газ). */
+  gasFee?: string
   comment?: string
   payload?: string
 }
@@ -46,6 +50,8 @@ export type TradeOffer = {
 export type TradeConfig = {
   enabled: boolean
   botUsername: string | null
+  /** Процент газа, который спишется с продавца за заявку. */
+  gasFeePercent?: number
 }
 
 /** Условия оплаты, которые отдаёт резерв. */

@@ -46,6 +46,22 @@ export function TradeSellerPanel({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
+  const [gasPercent, setGasPercent] = useState<number>(0)
+
+  /**
+   * Сколько газа уйдёт за эту заявку — считаем на клиенте, чтобы продавец
+   * видел цифру до нажатия кнопки. Сервер пришлёт точное значение в ответе,
+   * но узнавать о нехватке газа из ошибки 402 — плохой опыт.
+   *
+   * Формула повторяет compute_gas_fee на бэкенде: процент от числа ROOT.
+   */
+  const gasPreview = (() => {
+    if (gasPercent <= 0) return null
+    const parsed = parseFloat(amount.replace(',', '.'))
+    if (!Number.isFinite(parsed) || parsed <= 0) return null
+    const fee = (parsed * gasPercent) / 100
+    return fee.toFixed(4).replace(/\.?0+$/, '')
+  })()
 
   const refresh = useCallback(async () => {
     try {
@@ -60,7 +76,10 @@ export function TradeSellerPanel({
     let cancelled = false
     getTradeConfig()
       .then((config) => {
-        if (!cancelled) setEnabled(config.enabled)
+        if (!cancelled) {
+          setEnabled(config.enabled)
+          setGasPercent(config.gasFeePercent ?? 0)
+        }
       })
       .catch(() => {
         if (!cancelled) setEnabled(false)
@@ -155,6 +174,15 @@ export function TradeSellerPanel({
   return (
     <div className="trade-panel">
       <p className="trade-hint">{t('transfer:trade.hint')}</p>
+
+      {gasPreview && (
+        <p className="trade-gas" id="trade-gas-preview">
+          {t('transfer:trade.gas.preview', {
+            amount: gasPreview,
+            percent: gasPercent,
+          })}
+        </p>
+      )}
 
       <label>
         {t('transfer:trade.amountLabel')}

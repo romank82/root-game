@@ -3967,3 +3967,16 @@ h2 {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Издержки за заявку: заметно, но не кричит — цифра, а не предупреждение. */
+.trade-gas {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(46, 230, 160, 0.22);
+  border-radius: 14px;
+  background: rgba(46, 230, 160, 0.04);
+  color: var(--accent-soft);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}

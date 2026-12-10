@@ -70,6 +70,10 @@
     "notices": {
       "created": "Offer created. The link is copied — send it to the buyer.",
       "cancelled": "Offer cancelled, ROOT is back on your balance."
+    },
+    "gas": {
+      "preview": "Offer fee: {{amount}} gas ({{percent}}% of ROOT).",
+      "insufficient": "Not enough gas. Buy gas to create the offer."
     }
   }
 }

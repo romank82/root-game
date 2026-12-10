@@ -61,6 +61,12 @@ from app.models import (
 )
 from app.system_settings_catalog import get_definition
 from app.trade_codes import generate_trade_code, normalize_trade_code, trade_link
+from app.trade_gas import (
+    TRADE_GAS_FEE_PERCENT_KEY,
+    charge_gas_for_offer,
+    compute_gas_fee,
+    refund_gas_for_offer,
+)
 from app.trade_payment import verify_payment_sync
 
 logger = logging.getLogger(__name__)
@@ -80,6 +86,9 @@ DEFAULT_MAX_AMOUNT = 100_000
 DEFAULT_MAX_OPEN_OFFERS = 10
 DEFAULT_RESERVE_MINUTES = 30
 DEFAULT_OFFER_TTL_HOURS = 24
+# Газ за продажу, если настройки нет ни в БД, ни в каталоге. 0 — без газа:
+# по умолчанию не берём ничего, пока владелец не выставит процент.
+DEFAULT_GAS_FEE_PERCENT = 0
 
 # Сколько секунд даём на проверку платежа после ввода хеша.
 PAYMENT_CHECK_WINDOW_SECONDS = 3600
@@ -219,7 +228,12 @@ def _iso_utc(value: datetime | None) -> str | None:
     return aware.isoformat() if aware is not None else None
 
 
-def _serialize_offer(offer: TradeOffer, *, stats: TradeStats | None = None) -> dict:
+def _serialize_offer(
+    offer: TradeOffer,
+    *,
+    stats: TradeStats | None = None,
+    gas_percent: int = 0,
+) -> dict:
     """Публичное представление заявки (без внутренних id продавца)."""
     payload = {
         "code": offer.code,
@@ -229,6 +243,9 @@ def _serialize_offer(offer: TradeOffer, *, stats: TradeStats | None = None) -> d
         "priceNano": offer.price_nano,
         "priceTon": offer.price_nano / 1_000_000_000,
         "payoutAddress": offer.payout_address,
+        # Сколько газа спишется за заявку — показываем до нажатия кнопки.
+        "gasFeePercent": gas_percent,
+        "gasFee": str(compute_gas_fee(offer.amount_nano, gas_percent)),
         "status": offer.status,
         "expiresAt": _iso_utc(offer.expires_at),
         "reservedUntil": _iso_utc(offer.reserved_until),
@@ -357,10 +374,25 @@ def create_offer(
                 metadata_json={"code": code, "priceNano": price_nano},
             )
         )
+
+        # Газ за продажу платит продавец, списываем сразу: он должен видеть
+        # издержки при создании, а не узнать о них в момент оплаты. Если
+        # газа не хватит, charge_gas_for_offer бросит 402 и вся транзакция
+        # откатится — эскроу не останется висеть без заявки.
+        gas_percent = _read_int_setting(
+            session, TRADE_GAS_FEE_PERCENT_KEY, DEFAULT_GAS_FEE_PERCENT
+        )
+        charge_gas_for_offer(
+            session=session,
+            seller_id=seller_id,
+            offer_id=offer.id,
+            amount_nano=amount_nano,
+            percent=gas_percent,
+        )
         _add_stats(session, seller_id)
         session.flush()
 
-        return _serialize_offer(offer)
+        return _serialize_offer(offer, gas_percent=gas_percent)
 
 
 # --- Просмотр ---------------------------------------------------------------
@@ -805,6 +837,10 @@ def _refund_offer(session: Session, offer: TradeOffer, status: str) -> None:
             metadata_json={"code": offer.code, "status": status},
         )
     )
+    # Газ возвращаем вместе с ROOT: продавец не должен платить за заявку,
+    # которая не дошла до покупателя.
+    refund_gas_for_offer(session, offer)
+
     offer.status = status
     offer.reserved_by = None
     offer.reserved_until = None

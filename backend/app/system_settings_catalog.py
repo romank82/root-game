@@ -667,6 +667,22 @@ SYSTEM_SETTING_CATALOG: dict[str, SystemSettingDefinition] = {
         ),
         is_sensitive=False,
     ),
+    "trade.gas_fee_percent": SystemSettingDefinition(
+        key="trade.gas_fee_percent",
+        value_type="integer",
+        # 0, а не 1: GasWallet создаётся только при покупке газа, и у
+        # обычного игрока его нет. С ненулевым дефолтом первая заявка
+        # падала бы с «Купите газ» — торговля не запустилась бы.
+        default_value=0,
+        category="trade",
+        title="Процент газа за продажу ROOT",
+        description=(
+            "Сколько газа списывается с продавца при создании заявки "
+            "(% от количества ROOT). 0 — без газа. При отмене заявки газ "
+            "возвращается."
+        ),
+        is_sensitive=True,
+    ),
     "trade.offer_ttl_hours": SystemSettingDefinition(
         key="trade.offer_ttl_hours",
         value_type="integer",

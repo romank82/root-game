@@ -196,8 +196,27 @@ def get_trade_config(request: Request):
             if candidate:
                 bot_username = candidate
 
+        # Процент газа за продажу: панель продавца показывает издержки до
+        # нажатия кнопки, а не после ошибки 402.
+        gas_percent = 0
+        gas_setting = session.scalar(
+            select(SystemSetting).where(
+                SystemSetting.key == "trade.gas_fee_percent",
+                SystemSetting.status == "active",
+            )
+        )
+        if gas_setting is not None and isinstance(gas_setting.value_json, int):
+            gas_percent = max(0, gas_setting.value_json)
+        else:
+            definition = get_definition("trade.gas_fee_percent")
+            if definition is not None and isinstance(
+                definition.default_value, int
+            ):
+                gas_percent = max(0, definition.default_value)
+
     return {
         "enabled": enabled,
+        "gasFeePercent": gas_percent,
         "botUsername": bot_username or None,
     }
 

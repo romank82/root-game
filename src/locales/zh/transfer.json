@@ -70,6 +70,10 @@
     "notices": {
       "created": "挂单已创建，链接已复制——请发给买家。",
       "cancelled": "挂单已取消，ROOT 已退回余额。"
+    },
+    "gas": {
+      "preview": "挂单手续费：{{amount}} gas（ROOT 的 {{percent}}%）。",
+      "insufficient": "gas 不足。请先购买 gas 再创建挂单。"
     }
   }
 }
