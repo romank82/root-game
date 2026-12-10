@@ -103,6 +103,10 @@ node deploy/check-site-i18n.mjs || {
 # игра получает свою копию внутри game/fonts при сборке Vite.
 cp -a site/index.html site/token.html site/i18n.js "$FRONTEND_ROOT"/
 cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/
+# Страница заявки на ROOT: одна на все коды (/trade/<код>), поэтому
+# trade.html отдаётся из nginx по префиксу. Скрипт — отдельным файлом:
+# CSP сайта запрещает inline JS.
+cp -a site/trade.html site/trade.js "$FRONTEND_ROOT"/
 cp -a site/robots.txt site/sitemap.xml "$FRONTEND_ROOT"/
 mkdir -p "$FRONTEND_ROOT/fonts"
 cp -a public/fonts/*.woff2 "$FRONTEND_ROOT/fonts"/

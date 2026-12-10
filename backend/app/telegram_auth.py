@@ -168,6 +168,80 @@ def verify_init_data(
     )
 
 
+def verify_login_widget(
+    payload: dict[str, Any],
+    bot_token: str,
+    max_age_seconds: int,
+) -> VerifiedTelegramUser:
+    """Проверить данные Telegram Login Widget (вход на сайте).
+
+    Виджет присылает поля id, first_name, last_name, username, photo_url,
+    auth_date и hash. Алгоритм подписи отличается от Mini App: секретный
+    ключ — просто SHA256(bot_token), без обёртки HMAC с "WebAppData".
+
+    Никогда не доверяем id, присланному отдельно от подписи: только поля,
+    покрытые hash.
+    """
+    if not bot_token:
+        raise TelegramAuthError(
+            "Авторизация Telegram временно недоступна. Попробуйте позже.",
+            status_code=503,
+        )
+    if not payload:
+        raise TelegramAuthError("Требуется авторизация Telegram.")
+
+    received_hash = payload.get("hash")
+    if not isinstance(received_hash, str) or not received_hash:
+        raise TelegramAuthError("Ошибка авторизации Telegram.")
+
+    # В подпись входят ВСЕ поля, кроме hash. Значения приводим к строке так
+    # же, как их отправляет виджет: числа — без пробелов и хвостов.
+    values: dict[str, str] = {}
+    for key, value in payload.items():
+        if key == "hash":
+            continue
+        if value is None:
+            continue
+        values[key] = str(value)
+
+    data_check_string = "\n".join(
+        f"{key}={values[key]}" for key in sorted(values)
+    )
+    secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
+    expected_hash = hmac.new(
+        secret_key,
+        data_check_string.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_hash, received_hash):
+        raise TelegramAuthError("Ошибка авторизации Telegram.")
+
+    # Срок жизни: виджет можно переслать, поэтому старые данные не принимаем.
+    try:
+        auth_date = int(values["auth_date"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise TelegramAuthError("Ошибка авторизации Telegram.") from error
+    if max_age_seconds > 0 and time.time() - auth_date > max_age_seconds:
+        raise TelegramAuthError(
+            "Сессия Telegram устарела. Войдите заново.", status_code=401
+        )
+
+    try:
+        telegram_id = str(int(values["id"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise TelegramAuthError("Ошибка авторизации Telegram.") from error
+
+    return VerifiedTelegramUser(
+        telegram_id=telegram_id,
+        first_name=(values.get("first_name") or "").strip() or "Игрок",
+        last_name=(values.get("last_name") or "").strip() or None,
+        username=normalize_telegram_username(values.get("username")),
+        photo_url=(values.get("photo_url") or "").strip() or None,
+        start_param=None,
+    )
+
+
 def create_session_token(
     player_id: str,
     session_secret: str,

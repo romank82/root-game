@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Заявка на ROOT · CHIMERA</title>
+<meta name="description" content="Купить ROOT напрямую у игрока. ROOT в эскроу, платёж проверяется в блокчейне TON." />
+<meta name="theme-color" content="#050706" />
+<meta name="robots" content="noindex, nofollow" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="CHIMERA" />
+<meta property="og:title" content="Заявка на ROOT · CHIMERA" />
+<meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preload" href="/fonts/Unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/Manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/legal.css" />
+<style>
+  /* Стили страницы торговли. Общие токены и шапка — в legal.css, здесь
+     только то, чего там нет: карточка заявки, состояния, счётчик. */
+  .trade-main{padding:56px 0 72px}
+  .card{background:rgba(10,15,13,.72);border:1px solid var(--line);border-radius:3px;padding:28px}
+  .card + .card{margin-top:18px}
+
+  .offer-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  .offer-amount{font-family:var(--display);font-weight:700;font-size:clamp(28px,6vw,40px);letter-spacing:-.02em;color:var(--neon)}
+  .offer-unit{font-family:var(--mono);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .offer-price{font-family:var(--mono);font-size:15px;color:var(--text);margin-bottom:2px}
+  .offer-rate{font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:20px}
+
+  .badge{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-strong);border-radius:2px;color:var(--neon-dim)}
+  .badge-warn{border-color:rgba(255,180,84,.42);color:var(--warn)}
+
+  .seller{display:flex;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:20px}
+  .seller-name{font-family:var(--mono);font-size:13px;color:var(--text)}
+  .seller-stats{font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 20px;font-family:var(--mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line-strong);border-radius:2px;background:rgba(86,255,176,.1);color:var(--neon);cursor:pointer;transition:background .18s,opacity .18s}
+  .btn:hover:not(:disabled){background:rgba(86,255,176,.18)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-ghost{background:none;color:var(--muted);border-color:var(--line)}
+  .btn-ghost:hover:not(:disabled){color:var(--neon);background:rgba(86,255,176,.06)}
+
+  .field{margin-bottom:18px}
+  .field-label{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  .copy-row{display:flex;gap:8px;align-items:stretch}
+  .copy-value{flex:1;min-width:0;font-family:var(--mono);font-size:12px;padding:11px 12px;background:rgba(5,7,6,.72);border:1px solid var(--line);border-radius:2px;color:var(--text);overflow-wrap:anywhere;word-break:break-all}
+  .copy-btn{flex:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:0 14px;background:none;border:1px solid var(--line);border-radius:2px;color:var(--muted);cursor:pointer;transition:color .18s,border-color .18s}
+  .copy-btn:hover{color:var(--neon);border-color:var(--line-strong)}
+  .copy-btn.done{color:var(--neon);border-color:var(--line-strong)}
+
+  .timer{font-family:var(--mono);font-size:12px;color:var(--warn);margin-bottom:18px}
+  .timer b{font-weight:700}
+
+  .state{text-align:center;padding:36px 12px}
+  .state-icon{font-size:32px;line-height:1;margin-bottom:14px;color:var(--neon-dim)}
+  .state-title{font-family:var(--display);font-weight:600;font-size:19px;margin-bottom:8px}
+  .state-text{font-size:14px;color:var(--muted);max-width:420px;margin:0 auto 18px}
+
+  .note{font-family:var(--mono);font-size:11px;line-height:1.7;color:var(--muted);margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+  .note a{color:var(--neon-dim);text-decoration:underline;text-underline-offset:2px}
+
+  .hidden{display:none !important}
+  .login-box{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 0 2px}
+  .login-hint{font-size:13px;color:var(--muted);text-align:center;max-width:400px}
+
+  .steps{list-style:none;counter-reset:s;margin:0 0 20px;padding:0}
+  .steps li{counter-increment:s;position:relative;padding-left:30px;margin-bottom:12px;font-size:14px;color:var(--text)}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;color:var(--neon);border:1px solid var(--line-strong);border-radius:50%}
+
+  @media(max-width:600px){
+    .trade-main{padding:36px 0 56px}
+    .card{padding:20px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/">CHIMERA</a>
+    <div class="lang" id="lang-switch" role="group" aria-label="Язык">
+      <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+    </div>
+    <a class="nav-cta" href="/" data-i18n="nav.home">На главную</a>
+  </div>
+</header>
+
+<main class="trade-main">
+  <div class="wrap">
+
+    <!-- Загрузка -->
+    <section class="card" id="view-loading">
+      <div class="state">
+        <div class="state-icon">◇</div>
+        <div class="state-text" data-i18n="state.loading">Загружаем заявку…</div>
+      </div>
+    </section>
+
+    <!-- Заявка не найдена / закрыта -->
+    <section class="card hidden" id="view-missing">
+      <div class="state">
+        <div class="state-icon">✕</div>
+        <div class="state-title" data-i18n="state.missingTitle">Заявка не найдена</div>
+        <div class="state-text" data-i18n="state.missingText">Возможно, срок истёк или продавец её отменил. Попросите у продавца новую ссылку.</div>
+        <a class="btn btn-ghost" href="/" data-i18n="nav.home">На главную</a>
+      </div>
+    </section>
+
+    <!-- Торговля выключена -->
+    <section class="card hidden" id="view-disabled">
+      <div class="state">
+        <div class="state-icon">⊘</div>
+        <div class="state-title" data-i18n="state.disabledTitle">Торговля пока закрыта</div>
+        <div class="state-text" data-i18n="state.disabledText">Продажа ROOT между игроками временно недоступна. Заявка сохранится — попробуйте позже.</div>
+        <a class="btn btn-ghost" href="/" data-i18n="nav.home">На главную</a>
+      </div>
+    </section>
+
+    <!-- Карточка заявки -->
+    <section class="card hidden" id="view-offer">
+      <div class="offer-head">
+        <span class="offer-amount" id="offer-amount">—</span>
+        <span class="offer-unit">ROOT</span>
+        <span class="badge" id="offer-status">—</span>
+      </div>
+      <div class="offer-price" id="offer-price">—</div>
+      <div class="offer-rate" id="offer-rate">—</div>
+
+      <div class="seller">
+        <div>
+          <div class="seller-name" id="seller-name">—</div>
+          <div class="seller-stats" id="seller-stats">—</div>
+        </div>
+      </div>
+
+      <button class="btn" id="btn-buy" type="button" data-i18n="action.buy">Купить</button>
+
+      <div class="note" data-i18n-html="note.escrow">
+        ROOT уже заморожен у продавца. Платёж идёт напрямую ему в TON — сервер деньги не держит и проверяет перевод в блокчейне. <a href="/terms">Условия</a>
+      </div>
+    </section>
+
+    <!-- Вход через Telegram -->
+    <section class="card hidden" id="view-login">
+      <div class="state-title" style="margin-bottom:6px" data-i18n="login.title">Войдите, чтобы получить ROOT</div>
+      <div class="login-box">
+        <p class="login-hint" data-i18n="login.hint">Вход нужен, чтобы было куда зачислить ROOT. Аккаунт создаётся автоматически.</p>
+        <div id="telegram-widget-slot"></div>
+        <p class="login-hint" id="login-error" style="color:var(--warn)"></p>
+      </div>
+    </section>
+
+    <!-- Оплата -->
+    <section class="card hidden" id="view-pay">
+      <div class="offer-head">
+        <span class="offer-amount" id="pay-amount">—</span>
+        <span class="offer-unit">ROOT</span>
+      </div>
+      <div class="offer-price" id="pay-price">—</div>
+      <div class="timer" id="pay-timer"></div>
+
+      <ol class="steps">
+        <li data-i18n="pay.step1">Переведите указанную сумму в TON на адрес продавца.</li>
+        <li data-i18n="pay.step2">В комментарии укажите код — без него платёж не найдётся.</li>
+        <li data-i18n="pay.step3">Нажмите «Я оплатил»: сервер проверит перевод в сети.</li>
+      </ol>
+
+      <div class="field">
+        <div class="field-label" data-i18n="pay.address">Адрес продавца</div>
+        <div class="copy-row">
+          <div class="copy-value" id="pay-address">—</div>
+          <button class="copy-btn" type="button" data-copy="pay-address" data-i18n="action.copy">Копировать</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label" data-i18n="pay.comment">Код в комментарии</div>
+        <div class="copy-row">
+          <div class="copy-value" id="pay-comment">—</div>
+          <button class="copy-btn" type="button" data-copy="pay-comment" data-i18n="action.copy">Копировать</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label" data-i18n="pay.hash">Хеш перевода (необязательно)</div>
+        <input class="copy-value" id="pay-hash" type="text" autocomplete="off" spellcheck="false"
+               placeholder="9fde636c…" style="width:100%" />
+      </div>
+
+      <button class="btn" id="btn-paid" type="button" data-i18n="action.paid">Я оплатил</button>
+      <button class="btn btn-ghost" id="btn-release" type="button" style="margin-top:10px" data-i18n="action.release">Отказаться от покупки</button>
+
+      <p class="login-hint" id="pay-error" style="color:var(--warn);margin-top:14px"></p>
+    </section>
+
+    <!-- Успех -->
+    <section class="card hidden" id="view-done">
+      <div class="state">
+        <div class="state-icon">✓</div>
+        <div class="state-title" data-i18n="state.doneTitle">ROOT зачислены</div>
+        <div class="state-text" data-i18n="state.doneText">Платёж найден в блокчейне, токены переведены на ваш игровой кошелёк. Откройте игру, чтобы их увидеть.</div>
+        <a class="btn" href="/game/" data-i18n="action.openGame">Открыть игру</a>
+      </div>
+    </section>
+
+    <!-- Отказ -->
+    <section class="card hidden" id="view-rejected">
+      <div class="state">
+        <div class="state-icon">!</div>
+        <div class="state-title" data-i18n="state.rejectTitle">Платёж не подтверждён</div>
+        <div class="state-text" id="reject-reason">—</div>
+        <button class="btn btn-ghost" id="btn-retry" type="button" data-i18n="action.retry">Проверить снова</button>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script src="/trade.js"></script>
+</body>
+</html>

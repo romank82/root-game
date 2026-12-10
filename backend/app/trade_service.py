@@ -39,6 +39,7 @@ from app.mission_engine import (
     _wallet_balance_nano,
 )
 from app.models import (
+    GamePlayer,
     TonWallet,
     TradeDeal,
     TradeOffer,
@@ -191,6 +192,18 @@ def _get_seller_address(session: Session, player_id: str) -> str | None:
 # --- Сериализация -----------------------------------------------------------
 
 
+def _iso_utc(value: datetime | None) -> str | None:
+    """Время в ISO-8601 с явным UTC-смещением.
+
+    Без смещения браузер трактует строку как локальное время (см. шапку
+    модуля) — таймер резерва уезжал на разницу поясов.
+    """
+    if value is None:
+        return None
+    aware = _as_utc(value)
+    return aware.isoformat() if aware is not None else None
+
+
 def _serialize_offer(offer: TradeOffer, *, stats: TradeStats | None = None) -> dict:
     """Публичное представление заявки (без внутренних id продавца)."""
     payload = {
@@ -202,11 +215,9 @@ def _serialize_offer(offer: TradeOffer, *, stats: TradeStats | None = None) -> d
         "priceTon": offer.price_nano / 1_000_000_000,
         "payoutAddress": offer.payout_address,
         "status": offer.status,
-        "expiresAt": offer.expires_at.isoformat() if offer.expires_at else None,
-        "reservedUntil": (
-            offer.reserved_until.isoformat() if offer.reserved_until else None
-        ),
-        "createdAt": offer.created_at.isoformat() if offer.created_at else None,
+        "expiresAt": _iso_utc(offer.expires_at),
+        "reservedUntil": _iso_utc(offer.reserved_until),
+        "createdAt": _iso_utc(offer.created_at),
     }
     if stats is not None:
         payload["seller"] = {
@@ -340,8 +351,14 @@ def create_offer(
 # --- Просмотр ---------------------------------------------------------------
 
 
-def get_offer_by_code(code: str) -> dict | None:
-    """Заявка по коду ссылки (публичное представление)."""
+def get_offer_by_code(code: str, viewer_id: str | None = None) -> dict | None:
+    """Заявка по коду ссылки (публичное представление).
+
+    viewer_id — кто смотрит, если удалось определить по сессии. Нужен, чтобы
+    покупатель после перезагрузки страницы увидел СВОЮ резервацию с адресом
+    и таймером, а не «занято кем-то». Для незалогиненного остаётся публичная
+    карточка без лишних полей.
+    """
     normalized = normalize_trade_code(code)
     if not normalized:
         return None
@@ -353,9 +370,27 @@ def get_offer_by_code(code: str) -> dict | None:
             return None
         stats = session.get(TradeStats, offer.seller_id)
         payload = _serialize_offer(offer, stats=stats)
-        # Подсказка покупателю: сколько ещё ждать, если заявка занята.
-        if offer.status == TRADE_OFFER_RESERVED and offer.reserved_until:
-            payload["reservedByYou"] = False
+        # Публичное имя продавца: покупатель должен понимать, у кого берёт.
+        # Внутренний player_id наружу не отдаём.
+        seller = session.get(GamePlayer, offer.seller_id)
+        if seller is not None:
+            payload["sellerName"] = (
+                seller.display_name
+                or (seller.telegram_username and "@" + seller.telegram_username)
+                or "Продавец"
+            )
+        # Держит ли резерв именно смотрящий: без этого после перезагрузки
+        # страницы покупатель терял экран оплаты и не понимал, что делать.
+        payload["reservedByYou"] = bool(
+            viewer_id
+            and offer.status == TRADE_OFFER_RESERVED
+            and offer.reserved_by == viewer_id
+        )
+        if payload["reservedByYou"]:
+            # Всё, что нужно для оплаты, без отдельного запроса reserve.
+            payload["payoutAddress"] = offer.payout_address
+            payload["comment"] = offer.code
+            payload["priceNano"] = offer.price_nano
         return payload
 
 
@@ -399,17 +434,50 @@ def reserve_offer(code: str, buyer_id: str) -> dict:
         reserved_until = _as_utc(offer.reserved_until)
         expires_at = _as_utc(offer.expires_at)
         if offer.status == TRADE_OFFER_RESERVED:
-            # Своя же резервация — продлеваем, чужая и живая — отказ.
             if offer.reserved_by == buyer_id:
-                pass
-            elif reserved_until and reserved_until > now:
+                # Своя резервация: покупатель нажал «Купить» повторно или
+                # перезагрузил страницу. Возвращаем те же условия и продлеваем
+                # срок — иначе он получал 409 и терял возможность оплатить.
+                minutes = _read_int_setting(
+                    session, TRADE_RESERVE_MINUTES_KEY, DEFAULT_RESERVE_MINUTES
+                )
+                offer.reserved_until = now + timedelta(minutes=minutes)
+                deal = session.scalar(
+                    select(TradeDeal)
+                    .where(
+                        TradeDeal.offer_id == offer.id,
+                        TradeDeal.buyer_id == buyer_id,
+                        TradeDeal.status == TRADE_DEAL_PENDING,
+                    )
+                    .order_by(TradeDeal.created_at.desc())
+                )
+                if deal is None:
+                    deal = TradeDeal(
+                        id=_new_id("trade-deal"),
+                        offer_id=offer.id,
+                        buyer_id=buyer_id,
+                        status=TRADE_DEAL_PENDING,
+                    )
+                    session.add(deal)
+                deal.expires_at = offer.reserved_until
+                session.flush()
+                return {
+                    "dealId": deal.id,
+                    "code": offer.code,
+                    "amountNano": offer.amount_nano,
+                    "priceNano": offer.price_nano,
+                    "payoutAddress": offer.payout_address,
+                    "comment": offer.code,
+                    "reservedUntil": _iso_utc(offer.reserved_until),
+                    "expiresAt": _iso_utc(offer.expires_at),
+                }
+            if reserved_until and reserved_until > now:
                 raise MissionEngineError(
                     409, "Заявку уже занимает другой покупатель."
                 )
-            else:
-                offer.status = TRADE_OFFER_OPEN
-                offer.reserved_by = None
-                offer.reserved_until = None
+            offer.status = TRADE_OFFER_OPEN
+            offer.reserved_by = None
+            offer.reserved_until = None
         if offer.status != TRADE_OFFER_OPEN:
             raise MissionEngineError(409, "Заявка недоступна для покупки.")
         if expires_at and expires_at <= now:
@@ -440,10 +508,8 @@ def reserve_offer(code: str, buyer_id: str) -> dict:
             "priceNano": offer.price_nano,
             "payoutAddress": offer.payout_address,
             "comment": offer.code,
-            "reservedUntil": offer.reserved_until.isoformat(),
-            "expiresAt": (
-                offer.expires_at.isoformat() if offer.expires_at else None
-            ),
+            "reservedUntil": _iso_utc(offer.reserved_until),
+            "expiresAt": _iso_utc(offer.expires_at),
         }
 
 
