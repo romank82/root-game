@@ -59,6 +59,7 @@ from app.models import (
     TRADE_REFUND_REFERENCE_TYPE,
     TRADE_RELEASE_REFERENCE_TYPE,
 )
+from app.player_restrictions_engine import get_active_restrictions
 from app.system_settings_catalog import get_definition
 from app.trade_codes import generate_trade_code, normalize_trade_code, trade_link
 from app.trade_gas import (
@@ -264,6 +265,30 @@ def _serialize_offer(
 # --- Создание заявки --------------------------------------------------------
 
 
+def _ensure_trade_allowed(session: Session, player_id: str, *, role: str) -> None:
+    """Ограничения игрока (античит) обязаны блокировать и торговлю.
+
+    Раньше P2P-торговля была единственным путём вывести ROOT в TON и
+    полностью игнорировала `PlayerRestriction`: игрок с
+    `transfer_restricted` / `withdrawal_restricted` выставлял ROOT на
+    публичную доску и получал TON, а покупатель с `payment_restricted`
+    спокойно оплачивал сделку.
+
+      - продавец (выводит ROOT за TON) — blocked/suspended,
+        transfer_restricted, withdrawal_restricted;
+      - покупатель (платит TON) — blocked/suspended, payment_restricted.
+    """
+    active = {r.restriction_type for r in get_active_restrictions(session, player_id)}
+    if active & {"blocked", "suspended"}:
+        raise MissionEngineError(403, "Аккаунт ограничен администратором.")
+    if role == "seller":
+        if active & {"transfer_restricted", "withdrawal_restricted"}:
+            raise MissionEngineError(403, "Операции с ROOT ограничены.")
+    else:
+        if "payment_restricted" in active:
+            raise MissionEngineError(403, "Платежи ограничены.")
+
+
 def create_offer(
     seller_id: str,
     amount_nano: int,
@@ -282,6 +307,8 @@ def create_offer(
     with SessionLocal.begin() as session:
         if not _read_bool_setting(session, TRADE_ENABLED_KEY, False):
             raise MissionEngineError(403, "Торговля ROOT сейчас выключена.")
+
+        _ensure_trade_allowed(session, seller_id, role="seller")
 
         min_amount = _read_int_setting(
             session, TRADE_MIN_AMOUNT_KEY, DEFAULT_MIN_AMOUNT
@@ -478,6 +505,8 @@ def reserve_offer(code: str, buyer_id: str) -> dict:
         if offer.seller_id == buyer_id:
             raise MissionEngineError(409, "Нельзя купить собственную заявку.")
 
+        _ensure_trade_allowed(session, buyer_id, role="buyer")
+
         now = _utcnow()
         reserved_until = _as_utc(offer.reserved_until)
         expires_at = _as_utc(offer.expires_at)
@@ -598,6 +627,8 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
             raise MissionEngineError(
                 409, "Нет активной попытки покупки. Начните заново."
             )
+
+        _ensure_trade_allowed(session, buyer_id, role="buyer")
 
         seller_address = offer.payout_address
         expected_nano = offer.price_nano
@@ -723,16 +754,22 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
             _set_locked_nano(
                 seller_wallet, _locked_nano(seller_wallet) - amount_nano
             )
+            # Продавец: ROOT уже списан из доступного баланса при escrow hold
+            # (create_offer), поэтому в момент продажи доступный баланс НЕ
+            # меняется — ROOT уходит покупателю из замороженного.
+            # Проводка релиза — след о movement'е, сумму ledger она не меняет
+            # (amount = 0), иначе ROOT списывался бы дважды и сверка
+            # ledger vs баланса в админке расходилась бы на всю сумму сделки.
             session.add(
                 WalletTransaction(
                     id=_new_id("wallet-transaction"),
                     wallet_id=seller_wallet.id,
-                    amount=amount_nano // NANO_PER_ROOT,
-                    amount_nano=amount_nano,
+                    amount=0,
+                    amount_nano=0,
                     balance_after=seller_wallet.available_balance,
                     balance_after_nano=seller_wallet.available_balance_nano,
                     transaction_type="debit",
-                    reason=f"Trade sold {offer.id}",
+                    reason=f"Trade sold {offer.id} (ROOT передан покупателю)",
                     reference_type=TRADE_RELEASE_REFERENCE_TYPE,
                     reference_id=offer.id,
                     metadata_json={
