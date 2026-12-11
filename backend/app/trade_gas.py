@@ -19,9 +19,14 @@ rates отдаёт 0, считать в фиате нельзя).
   * 0 означает «без газа при продаже» — обратная совместимость.
 
 Идемпотентность: GasTransaction уникален по (wallet, reference_type,
-reference_id). При списании reference_id = id заявки со стороны продавца,
-при возврате — префикс refund: тот же id. Без префикса возврат упал бы на
-уникальном индексе.
+reference_id). Списание и возврат идут под РАЗНЫМИ типами с одним
+reference_id — иначе возврат упал бы на уникальном индексе.
+
+Длины id: колонка id — String(64), а offer_id сам 44 символа
+(«trade-offer-» + 32 hex). Поэтому префиксы короткие: «gas-fee-» и
+«gas-refund-». Прежние длинные префиксы давали 70 и 73 символа и роняли
+создание заявки на PostgreSQL (SQLite длину не проверяет, поэтому тесты
+на нём этого не видели).
 """
 from __future__ import annotations
 
@@ -93,7 +98,10 @@ def charge_gas_for_offer(
     gas_wallet.balance -= fee
     session.add(
         GasTransaction(
-            id=f"gas-transaction-trade-fee-{offer_id}",
+            # Короткий id: колонка String(64), а offer_id сам 44 символа.
+            # Прежний вариант «gas-transaction-trade-fee-...» давал 70 и
+            # падал на PostgreSQL с StringDataRightTruncation.
+            id=f"gas-fee-{offer_id}",
             gas_wallet_id=gas_wallet.id,
             amount=fee,
             balance_after=gas_wallet.balance,
@@ -152,7 +160,8 @@ def refund_gas_for_offer(session: Session, offer: TradeOffer) -> Decimal:
     gas_wallet.balance += charge.amount
     session.add(
         GasTransaction(
-            id=f"gas-transaction-trade-refund-{offer.id}",
+            # Симметрично списанию: тоже короче 64.
+            id=f"gas-refund-{offer.id}",
             gas_wallet_id=gas_wallet.id,
             amount=charge.amount,
             balance_after=gas_wallet.balance,

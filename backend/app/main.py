@@ -399,7 +399,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     elif detail == "Method Not Allowed":
         detail = "Действие недоступно."
     elif detail == "Internal Server Error":
-        detail = "Сервер занят. Попробуйте ещё раз."
+        # Не «попробуйте ещё раз»: повтор при внутренней ошибке не поможет,
+        # а код корреляции даёт поддержке точку входа в журнал.
+        detail = _internal_error_text(correlation_id)
     # Сохраняем заголовки исходного исключения (например, Retry-After), если они есть.
     headers = dict(exc.headers) if exc.headers else {}
     if correlation_id:
@@ -409,6 +411,18 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         content={"detail": detail, "correlation_id": correlation_id},
         headers=headers or None,
     )
+
+
+def _internal_error_text(correlation_id: str | None) -> str:
+    """Текст для 500: честно про ошибку, с кодом для поддержки.
+
+    Раньше здесь было «Сервер занят. Попробуйте ещё раз.» — это сбивало с
+    толку: повтор не помогает, если причина в баге. Код корреляции позволяет
+    найти запись в журнале, не воспроизводя сценарий.
+    """
+    if correlation_id:
+        return f"Внутренняя ошибка. Код для поддержки: {correlation_id}"
+    return "Внутренняя ошибка. Попробуйте позже."
 
 
 @app.exception_handler(Exception)
@@ -423,7 +437,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={
-            "detail": "Сервер занят. Попробуйте ещё раз.",
+            "detail": _internal_error_text(correlation_id),
             "correlation_id": correlation_id,
         },
         headers={"X-Correlation-ID": correlation_id} if correlation_id else None,
