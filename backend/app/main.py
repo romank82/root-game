@@ -128,6 +128,7 @@ from app.player_restrictions_engine import recompute_player_status
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 from app.telegram_auth import (
     TelegramAuthError,
     create_session_token,
@@ -235,6 +236,10 @@ app.add_middleware(
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# SlowAPIMiddleware применяет `default_limits` к маршрутам БЕЗ собственного
+# `@limiter.limit(...)`; для маршрутов с декоратором проверку делает сам
+# декоратор (slowapi не считает лимит дважды).
+app.add_middleware(SlowAPIMiddleware)
 
 
 @app.middleware("http")
@@ -853,8 +858,8 @@ def health_check(request: Request):
         "storage": "sqlalchemy",
     }
 
-@limiter.limit("5/minute")
 @app.post("/api/v1/auth/telegram")
+@limiter.limit("5/minute")
 def authenticate_telegram(
     request: Request,
     payload: TelegramAuthPayload,
@@ -941,8 +946,8 @@ def authenticate_telegram(
         },
     }
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/auth/logout")
+@limiter.limit("10/minute")
 def logout(request: Request, response: Response):
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
@@ -953,8 +958,8 @@ def logout(request: Request, response: Response):
     )
     return {"authenticated": False}
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/bootstrap")
+@limiter.limit("10/minute")
 def get_engine_bootstrap_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1121,8 +1126,8 @@ def update_my_profile_route(
         }
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/missions/{mission_id}/submit")
+@limiter.limit("10/minute")
 def submit_engine_mission(
     request: Request,
     mission_id: str,
@@ -1143,8 +1148,8 @@ def submit_engine_mission(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/missions/{mission_id}/accept")
+@limiter.limit("10/minute")
 def accept_engine_mission(
     request: Request,
     mission_id: str,
@@ -1168,8 +1173,8 @@ def accept_engine_mission(
 
 # Sprint 8.5-2: solo location proof. Гейта нет (8.5-2b); создаёт LocationProof
 # и возвращает {missionId, zoneId, verified, expiresAt}.
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/missions/{mission_id}/location-proof")
+@limiter.limit("10/minute")
 def submit_solo_location_proof_route(
     request: Request,
     mission_id: str,
@@ -1192,8 +1197,8 @@ def submit_solo_location_proof_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/players/transfer")
+@limiter.limit("10/minute")
 def transfer_root_route(
     request: Request,
     payload: TransferPayload,
@@ -1281,8 +1286,8 @@ def _root_jetton_master_user_friendly() -> str | None:
         return master
 
 
-@limiter.limit("30/minute")
 @app.get("/api/v1/me/deposit")
+@limiter.limit("30/minute")
 def get_my_deposit_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1344,8 +1349,8 @@ def get_my_deposit_route(
     }
 
 
-@limiter.limit("30/minute")
 @app.get("/api/v1/me/deposits")
+@limiter.limit("30/minute")
 def list_my_deposits_route(
     request: Request,
     limit: int = 50,
@@ -1390,8 +1395,8 @@ def list_my_deposits_route(
     }
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/me/ton-wallet")
+@limiter.limit("10/minute")
 def get_my_ton_wallet_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1409,8 +1414,8 @@ def get_my_ton_wallet_route(
     return {"address": wallet.address, "status": wallet.status}
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/me/ton-wallet")
+@limiter.limit("10/minute")
 def save_my_ton_wallet_route(
     request: Request,
     payload: TonWalletPayload,
@@ -1452,8 +1457,8 @@ def save_my_ton_wallet_route(
         return {"address": normalized, "status": "active"}
 
 
-@limiter.limit("10/minute")
 @app.delete("/api/v1/me/ton-wallet")
+@limiter.limit("10/minute")
 def delete_my_ton_wallet_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1473,8 +1478,8 @@ def delete_my_ton_wallet_route(
         return {"deleted": True}
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/me/withdrawals")
+@limiter.limit("10/minute")
 def create_my_withdrawal_route(
     request: Request,
     payload: WithdrawalPayload,
@@ -1501,8 +1506,8 @@ def create_my_withdrawal_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/me/withdrawals")
+@limiter.limit("10/minute")
 def list_my_withdrawals_route(
     request: Request,
     limit: int = 50,
@@ -1524,8 +1529,8 @@ def list_my_withdrawals_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/gas/invoice")
+@limiter.limit("10/minute")
 def create_gas_invoice_route(
     request: Request,
     payload: GasInvoicePayload,
@@ -1541,8 +1546,8 @@ def create_gas_invoice_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/gas/invoice/send")
+@limiter.limit("10/minute")
 def send_gas_invoice_route(
     request: Request,
     payload: GasInvoicePayload,
@@ -1558,8 +1563,8 @@ def send_gas_invoice_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/missions/{mission_id}/expire")
+@limiter.limit("10/minute")
 def expire_engine_mission(
     request: Request,
     mission_id: str,
@@ -1577,8 +1582,8 @@ def expire_engine_mission(
 # 8.6.c: подписанный QR-payload для миссии в in_progress. Read-only,
 # секреты и validation_config не отдаются; чужой QR не пройдёт проверку,
 # потому что player_id входит в подписанный body (скан — шаг 8.8).
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/missions/{mission_id}/qr-payload")
+@limiter.limit("10/minute")
 def get_engine_mission_qr_payload(
     request: Request,
     mission_id: str,
@@ -1600,8 +1605,8 @@ def get_engine_mission_qr_payload(
 # 8.6.f: приём отсканированного "payload.hmac". Подпись проверяется в
 # qr_service.verify_qr_payload (player_id и mission_id входят в подписанный
 # body), факт сканирования сохраняется в PlayerMission.progress, ответ — mini-game.
-@limiter.limit("30/minute")
 @app.post("/api/v1/engine/missions/{mission_id}/scan-qr")
+@limiter.limit("30/minute")
 def scan_qr_route(
     request: Request,
     mission_id: str,
@@ -1622,8 +1627,8 @@ def scan_qr_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/fallback-offers")
+@limiter.limit("10/minute")
 def get_engine_fallback_offers_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1637,8 +1642,8 @@ def get_engine_fallback_offers_route(
         ) from error
 
 
-@limiter.limit("20/minute")
 @app.get("/api/v1/risk/state")
+@limiter.limit("20/minute")
 def get_risk_state_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1653,8 +1658,8 @@ def get_risk_state_route(
         return resolve_risk_state(session, player_id)
 
 
-@limiter.limit("5/minute")
 @app.post("/api/v1/risk/unlock")
+@limiter.limit("5/minute")
 def post_risk_unlock_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1675,8 +1680,8 @@ def post_risk_unlock_route(
         ) from error
 
 
-@limiter.limit("30/minute")
 @app.get("/api/v1/risk/wager/config")
+@limiter.limit("30/minute")
 def get_risk_wager_config_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1691,8 +1696,8 @@ def get_risk_wager_config_route(
         return get_risk_wager_config(session, player_id)
 
 
-@limiter.limit("60/minute")
 @app.get("/api/v1/risk/wager/rounds/active")
+@limiter.limit("60/minute")
 def get_active_risk_wager_round_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1713,8 +1718,8 @@ def get_active_risk_wager_round_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/risk/wager/rounds")
+@limiter.limit("10/minute")
 def post_risk_wager_round_route(
     request: Request,
     payload: RiskWagerStartPayload,
@@ -1742,8 +1747,8 @@ def post_risk_wager_round_route(
         ) from error
 
 
-@limiter.limit("120/minute")
 @app.post("/api/v1/risk/wager/rounds/{round_id}/steps")
+@limiter.limit("120/minute")
 def post_risk_wager_step_route(
     request: Request,
     round_id: str,
@@ -1767,8 +1772,8 @@ def post_risk_wager_step_route(
         ) from error
 
 
-@limiter.limit("30/minute")
 @app.post("/api/v1/risk/wager/rounds/{round_id}/cashout")
+@limiter.limit("30/minute")
 def post_risk_wager_cashout_route(
     request: Request,
     round_id: str,
@@ -1804,8 +1809,8 @@ def _serialize_player_for_search(player: GamePlayer) -> dict[str, str | None]:
 # 10.0.1: игровой поиск игроков по нику (для переводов 10.1+).
 # Минимум полей в выдаче, q >= 3 символа, только status='active',
 # сам игрок в выдачу не попадает. rate limit — как у соседних ручек.
-@limiter.limit("10/minute")
 @app.get("/api/v1/players/search")
+@limiter.limit("10/minute")
 def search_players_route(
     request: Request,
     q: str = Query(..., min_length=1),
@@ -1852,8 +1857,8 @@ def search_players_route(
 # offer_id из-за исторического URL, но адресует именно player_fallback_entitlements.id
 # (см. та же оговорка в GET): у одного игрока несколько entitlement'ов могут иметь
 # одинаковый offer_id, поэтому уникальный адрес — entitlement.id.
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/fallback-offers/{offer_id}/purchases")
+@limiter.limit("10/minute")
 def purchase_fallback_offer_route(
     request: Request,
     offer_id: str,
@@ -1872,8 +1877,8 @@ def purchase_fallback_offer_route(
 # Shop (Sprint 8.16) — общий каталог ключей (shop.catalog).
 # ============================================================================
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/shop/items")
+@limiter.limit("10/minute")
 def get_shop_items_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1890,8 +1895,8 @@ def get_shop_items_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/shop/items/{item_id}/purchases")
+@limiter.limit("10/minute")
 def purchase_shop_item_route(
     request: Request,
     item_id: str,
@@ -1914,8 +1919,8 @@ def purchase_shop_item_route(
 # сопоставит «me» с {team_id}.
 # ============================================================================
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams", status_code=201)
+@limiter.limit("10/minute")
 def create_team_route(
     request: Request,
     payload: TeamCreatePayload,
@@ -1937,8 +1942,8 @@ def create_team_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/teams/me")
+@limiter.limit("10/minute")
 def get_my_team_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -1955,8 +1960,8 @@ def get_my_team_route(
     return team
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/teams/{team_id}")
+@limiter.limit("10/minute")
 def get_team_route(
     request: Request,
     team_id: str,
@@ -1971,8 +1976,8 @@ def get_team_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.patch("/api/v1/engine/teams/{team_id}")
+@limiter.limit("10/minute")
 def update_team_route(
     request: Request,
     team_id: str,
@@ -1999,8 +2004,8 @@ def update_team_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/join")
+@limiter.limit("10/minute")
 def join_team_route(
     request: Request,
     team_id: str,
@@ -2015,8 +2020,8 @@ def join_team_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/leave", status_code=204)
+@limiter.limit("10/minute")
 def leave_team_route(
     request: Request,
     team_id: str,
@@ -2032,11 +2037,11 @@ def leave_team_route(
     return Response(status_code=204)
 
 
-@limiter.limit("10/minute")
 @app.post(
     "/api/v1/engine/teams/{team_id}/members/{target_player_id}/kick",
     status_code=204,
 )
+@limiter.limit("10/minute")
 def kick_member_route(
     request: Request,
     team_id: str,
@@ -2053,8 +2058,8 @@ def kick_member_route(
     return Response(status_code=204)
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/transfer-leadership")
+@limiter.limit("10/minute")
 def transfer_leadership_route(
     request: Request,
     team_id: str,
@@ -2071,8 +2076,8 @@ def transfer_leadership_route(
     return get_team(team_id, requester_id=player_id)
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/disband", status_code=204)
+@limiter.limit("10/minute")
 def disband_team_route(
     request: Request,
     team_id: str,
@@ -2095,8 +2100,8 @@ def disband_team_route(
 # сопоставил «me» с {team_id} (та же ловушка, что была с /teams/me в 6.4).
 # ============================================================================
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/teams/invitations/me")
+@limiter.limit("10/minute")
 def get_my_invitations_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -2110,8 +2115,8 @@ def get_my_invitations_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/teams/join-requests/me")
+@limiter.limit("10/minute")
 def get_my_join_requests_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -2125,8 +2130,8 @@ def get_my_join_requests_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/invitations", status_code=201)
+@limiter.limit("10/minute")
 def invite_player_route(
     request: Request,
     team_id: str,
@@ -2148,8 +2153,8 @@ def invite_player_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/invitations/{invitation_id}/accept")
+@limiter.limit("10/minute")
 def accept_invitation_route(
     request: Request,
     invitation_id: str,
@@ -2164,8 +2169,8 @@ def accept_invitation_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/invitations/{invitation_id}/reject", status_code=204)
+@limiter.limit("10/minute")
 def reject_invitation_route(
     request: Request,
     invitation_id: str,
@@ -2181,11 +2186,11 @@ def reject_invitation_route(
     return Response(status_code=204)
 
 
-@limiter.limit("10/minute")
 @app.delete(
     "/api/v1/engine/teams/{team_id}/invitations/{invitation_id}",
     status_code=204,
 )
+@limiter.limit("10/minute")
 def cancel_invitation_route(
     request: Request,
     team_id: str,
@@ -2202,8 +2207,8 @@ def cancel_invitation_route(
     return Response(status_code=204)
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/teams/{team_id}/join-requests", status_code=201)
+@limiter.limit("10/minute")
 def create_join_request_route(
     request: Request,
     team_id: str,
@@ -2223,11 +2228,11 @@ def create_join_request_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.delete(
     "/api/v1/engine/teams/join-requests/{request_id}",
     status_code=204,
 )
+@limiter.limit("10/minute")
 def cancel_join_request_route(
     request: Request,
     request_id: str,
@@ -2243,8 +2248,8 @@ def cancel_join_request_route(
     return Response(status_code=204)
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/teams/{team_id}/join-requests")
+@limiter.limit("10/minute")
 def get_team_join_requests_route(
     request: Request,
     team_id: str,
@@ -2259,10 +2264,10 @@ def get_team_join_requests_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post(
     "/api/v1/engine/teams/{team_id}/join-requests/{request_id}/approve",
 )
+@limiter.limit("10/minute")
 def approve_join_request_route(
     request: Request,
     team_id: str,
@@ -2278,11 +2283,11 @@ def approve_join_request_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post(
     "/api/v1/engine/teams/{team_id}/join-requests/{request_id}/reject",
     status_code=204,
 )
+@limiter.limit("10/minute")
 def reject_join_request_route(
     request: Request,
     team_id: str,
@@ -2305,8 +2310,8 @@ def reject_join_request_route(
 # FastAPI: иначе «me» сопоставится с {id}).
 # ============================================================================
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/team-missions/sessions/me")
+@limiter.limit("10/minute")
 def list_my_team_sessions_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -2314,8 +2319,8 @@ def list_my_team_sessions_route(
     return list_my_team_sessions_entrypoint(player_id)
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/team-missions/sessions/last")
+@limiter.limit("10/minute")
 def last_team_session_route(
     request: Request,
     player_id: str = Depends(get_current_player_id),
@@ -2335,8 +2340,8 @@ def last_team_session_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/team-missions/sessions/active")
+@limiter.limit("10/minute")
 def list_active_team_sessions_route(
     request: Request,
     latitude: float = Query(ge=-90, le=90),
@@ -2359,8 +2364,8 @@ def list_active_team_sessions_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions", status_code=201)
+@limiter.limit("10/minute")
 def create_team_session_route(
     request: Request,
     payload: TeamSessionCreatePayload,
@@ -2381,8 +2386,8 @@ def create_team_session_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/join")
+@limiter.limit("10/minute")
 def join_team_session_route(
     request: Request,
     session_id: str,
@@ -2404,8 +2409,8 @@ def join_team_session_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/ready")
+@limiter.limit("10/minute")
 def mark_ready_route(
     request: Request,
     session_id: str,
@@ -2420,8 +2425,8 @@ def mark_ready_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/leave")
+@limiter.limit("10/minute")
 def leave_team_session_route(
     request: Request,
     session_id: str,
@@ -2437,8 +2442,8 @@ def leave_team_session_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/location")
+@limiter.limit("10/minute")
 def submit_location_route(
     request: Request,
     session_id: str,
@@ -2460,8 +2465,8 @@ def submit_location_route(
         ) from error
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/activate")
+@limiter.limit("10/minute")
 def activate_session_route(
     request: Request,
     session_id: str,
@@ -2474,8 +2479,8 @@ def activate_session_route(
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/submit-wave")
+@limiter.limit("10/minute")
 def submit_wave_route(
     request: Request,
     session_id: str,
@@ -2490,8 +2495,8 @@ def submit_wave_route(
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
 
-@limiter.limit("10/minute")
 @app.get("/api/v1/engine/team-missions/sessions/{session_id}/messages")
+@limiter.limit("10/minute")
 def list_session_messages_route(
     request: Request,
     session_id: str,
@@ -2506,8 +2511,8 @@ def list_session_messages_route(
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/engine/team-missions/sessions/{session_id}/messages")
+@limiter.limit("10/minute")
 def send_session_message_route(
     request: Request,
     session_id: str,
@@ -2525,8 +2530,8 @@ def send_session_message_route(
 # Admin Panel Routes
 # ============================================================================
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/admin/auth/login")
+@limiter.limit("10/minute")
 def admin_login(
     request: Request,
     response: Response,
@@ -2557,8 +2562,8 @@ def admin_login(
 
     return {"authenticated": True}
 
-@limiter.limit("30/minute")
 @app.get("/api/v1/admin/auth/me")
+@limiter.limit("30/minute")
 def admin_me(request: Request):
     """Return the authenticated admin without exposing credentials or sessions."""
     try:
@@ -2583,8 +2588,8 @@ def admin_me(request: Request):
     }
 
 
-@limiter.limit("10/minute")
 @app.post("/api/v1/admin/auth/logout")
+@limiter.limit("10/minute")
 def admin_logout(request: Request, response: Response):
     """Revoke admin session."""
     raw_token = request.cookies.get(ADMIN_SESSION_COOKIE_NAME, "")

@@ -77,8 +77,8 @@ class LoginWidgetPayload(BaseModel):
     model_config = {"extra": "allow"}
 
 
-@limiter.limit("10/minute")
 @router.post("/auth/telegram-widget")
+@limiter.limit("10/minute")
 def login_with_telegram_widget(
     request: Request,
     response: Response,
@@ -150,8 +150,8 @@ def login_with_telegram_widget(
     }
 
 
-@limiter.limit("60/minute")
 @router.get("/config")
+@limiter.limit("60/minute")
 def get_trade_config(request: Request):
     """Публичные параметры торговли для страницы на сайте.
 
@@ -236,8 +236,8 @@ def _optional_player_id(request: Request) -> str | None:
         return None
 
 
-@limiter.limit("60/minute")
 @router.get("/offer/{code}")
+@limiter.limit("60/minute")
 def get_offer(request: Request, code: str):
     """Публичная карточка заявки — открывается по ссылке без входа в игру.
 
@@ -255,8 +255,8 @@ def get_offer(request: Request, code: str):
     return offer
 
 
-@limiter.limit("60/minute")
 @router.get("/board")
+@limiter.limit("60/minute")
 def get_trade_board(
     request: Request,
     limit: int = 20,
@@ -280,8 +280,8 @@ def get_trade_board(
     return list_board(limit=limit, offset=offset, sort=sort, query=q)
 
 
-@limiter.limit("20/minute")
 @router.post("/offers")
+@limiter.limit("20/minute")
 def create_offer(
     request: Request,
     payload: CreateOfferPayload,
@@ -298,16 +298,16 @@ def create_offer(
         raise _http_error(error) from error
 
 
-@limiter.limit("60/minute")
 @router.get("/offers/mine")
+@limiter.limit("60/minute")
 def list_my_offers(
     request: Request,player_id: str = Depends(get_current_player_id)):
     """Свои заявки со статусами (включая завершённые и отменённые)."""
     return {"offers": trade_service.list_my_offers(player_id)}
 
 
-@limiter.limit("30/minute")
 @router.post("/offer/{code}/reserve")
+@limiter.limit("30/minute")
 def reserve_offer(
     request: Request,
     code: str,
@@ -320,8 +320,8 @@ def reserve_offer(
         raise _http_error(error) from error
 
 
-@limiter.limit("10/minute")
 @router.post("/offer/{code}/pay")
+@limiter.limit("10/minute")
 async def submit_payment(
     request: Request,
     code: str,
@@ -344,8 +344,8 @@ async def submit_payment(
         raise _http_error(error) from error
 
 
-@limiter.limit("30/minute")
 @router.post("/offer/{code}/cancel")
+@limiter.limit("30/minute")
 def cancel_offer(
     request: Request,
     code: str,
