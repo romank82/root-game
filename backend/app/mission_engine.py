@@ -1627,7 +1627,9 @@ def _apply_entry_debit(
         metadata["missionRunId"] = mission_run_id
 
     # 1. ROOT: вход запрещён, пока не хватает баланса.
-    if root_debit > 0 and wallet.available_balance < root_debit:
+    # Сверяем в nanoROOT (источник истины): legacy `available_balance` —
+    # округлённый вниз целый ROOT и может разойтись с nano.
+    if root_debit > 0 and _wallet_balance_nano(wallet) < root_debit * NANO_PER_ROOT:
         raise MissionEngineError(409, "Недостаточно ROOT для взятия миссии.")
 
     # 2. Ключи: наличие PlayerItem и достаточное количество (AND-семантика).

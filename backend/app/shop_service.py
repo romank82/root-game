@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS
 from app.geo_team_runtime_models import InventoryEvent
 from app.key_price import resolve_key_price
 from app.models import (
@@ -61,7 +62,7 @@ ROOT_CURRENCY = "ROOT"
 def _read_setting(session: Session, key: str, default=None):
     """Значение настройки из system_settings либо default (до/без seeding)."""
     row = session.get(SystemSetting, key)
-    if row is not None:
+    if row is not None and row.status == ACTIVE_SETTING_STATUS:
         return row.value_json
     return default
 
@@ -277,7 +278,11 @@ def purchase_catalog_item(
             player_item.quantity,
         )
 
-    if wallet.available_balance < price:
+    # Сверяем в nanoROOT (источник истины), а не в округлённом вниз
+    # legacy-поле `available_balance`.
+    from app.mission_engine import _wallet_balance_nano
+
+    if _wallet_balance_nano(wallet) < price * NANO_PER_ROOT:
         raise MissionEngineError(409, "Недостаточно ROOT.")
 
     # Списание ROOT. amount всегда положительный (инвариант 4.1):

@@ -39,6 +39,7 @@ from app.mission_engine import (
     _get_root_wallet_for_update,
     _new_id,
     _utcnow,
+    _wallet_balance_nano,
 )
 from app.models import (
     PayoutAttempt,
@@ -255,8 +256,9 @@ def _create_withdrawal_request_impl(
                 f"Превышен дневной лимит вывода ({daily_limit} ROOT).",
             )
 
-        # 6. Баланс.
-        if wallet.available_balance < amount_root:
+        # 6. Баланс. Сверяем в nanoROOT (источник истины), а не в
+        # округлённом вниз legacy-поле `available_balance`.
+        if _wallet_balance_nano(wallet) < amount_root * NANO_PER_ROOT:
             raise MissionEngineError(409, "Недостаточно ROOT.")
 
         # 7. Холд: списание + immutable-проводка + заявка pending.

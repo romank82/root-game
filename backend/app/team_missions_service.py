@@ -956,6 +956,8 @@ def _refund_team_entry(
         ENTRY_ITEM_REFERENCE_TYPE,
         ENTRY_ITEM_REFUND_EVENT_TYPE,
         ENTRY_REFUND_REFERENCE_TYPE,
+        NANO_PER_ROOT,
+        _add_wallet_nano,
         _get_root_wallet_for_update,
     )
 
@@ -981,13 +983,19 @@ def _refund_team_entry(
             )
         )
         if paid is not None and existing_refund is None:
-            wallet.available_balance += root_debit
+            # NanoROOT: кредитуем nano-баланс (источник истины), legacy-поле
+            # обновляется из него. Раньше здесь кредитовался только целый
+            # `available_balance`, из-за чего legacy-поле расходилось с nano и
+            # guards, читавшие целое поле, разрешали списания сверх баланса.
+            _add_wallet_nano(wallet, root_debit * NANO_PER_ROOT)
             session.add(
                 WalletTransaction(
                     id=_new_id("wallet-transaction"),
                     wallet_id=wallet.id,
                     amount=root_debit,
+                    amount_nano=root_debit * NANO_PER_ROOT,
                     balance_after=wallet.available_balance,
+                    balance_after_nano=wallet.available_balance_nano,
                     transaction_type="credit",
                     reason="Team session leave refund (cancel window)",
                     reference_type=ENTRY_REFUND_REFERENCE_TYPE,

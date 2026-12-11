@@ -20,7 +20,7 @@ from app.models import (
     Wallet,
     WalletTransaction,
 )
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ ROOT_CURRENCY = "ROOT"
 def _read_setting(session: Session, key: str):
     """Значение активной настройки либо default из каталога (до seeding)."""
     row = session.get(SystemSetting, key)
-    if row is not None:
+    if row is not None and row.status == ACTIVE_SETTING_STATUS:
         return row.value_json
 
     definition = get_definition(key)
@@ -529,7 +529,11 @@ def purchase_fallback_offer(
         session.add(wallet)
         session.flush()
 
-    if wallet.available_balance < price:
+    # Сверяем в nanoROOT (источник истины), а не в округлённом вниз
+    # legacy-поле `available_balance`.
+    from app.mission_engine import _wallet_balance_nano
+
+    if _wallet_balance_nano(wallet) < price * NANO_PER_ROOT:
         raise MissionEngineError(409, "Недостаточно ROOT.")
 
     mission = session.get(Mission, entitlement.mission_id)
