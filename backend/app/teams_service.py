@@ -35,7 +35,7 @@ from app.models import (
     TeamMembershipHistory,
 )
 from app.player_restrictions_engine import recompute_player_status
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 TEAM_STATUS_ACTIVE = "active"
 TEAM_STATUS_DISBANDED = "disbanded"
@@ -100,7 +100,7 @@ def _read_setting(session: Session, key: str):
     в system_settings, а не в коде.
     """
     row = session.get(SystemSetting, key)
-    if row is not None:
+    if row is not None and row.status == ACTIVE_SETTING_STATUS:
         return row.value_json
 
     definition = get_definition(key)

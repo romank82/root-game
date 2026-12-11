@@ -56,7 +56,7 @@ from app.models import (
     Wallet,
     WalletTransaction,
 )
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 router = APIRouter(prefix="/api/v1/admin/players", tags=["admin-player-wallet"])
 
@@ -70,7 +70,8 @@ MANUAL_ADJUSTMENT_THRESHOLD_KEY = "economy.manual_adjustment_approval_threshold"
 DEFAULT_MANUAL_ADJUSTMENT_THRESHOLD = 1000
 MAX_REASON_LEDGER = 255
 ROOT_CURRENCY = "ROOT"
-ACTIVE_SETTING_STATUS = "active"
+# ACTIVE_SETTING_STATUS is imported from app.system_settings_catalog -
+# the single source of truth for a setting's status.
 
 # Sprint 11.8 NanoROOT: 1 ROOT = 10^8 наноROOT.
 NANO_PER_ROOT = 100_000_000

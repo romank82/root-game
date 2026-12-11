@@ -34,7 +34,7 @@ from sqlalchemy import func, select
 from app.admin_access import require_permission
 from app.db import SessionLocal
 from app.models import AdminUser, AppError, PlayerEvent, SystemSetting
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 router = APIRouter(
     prefix="/api/v1/admin/monitoring",
@@ -210,6 +210,7 @@ def list_admin_monitoring_error_groups(
         global_threshold = (
             setting_row.value_json
             if setting_row is not None
+            and setting_row.status == ACTIVE_SETTING_STATUS
             else (definition.default_value if definition is not None else 100)
         )
 

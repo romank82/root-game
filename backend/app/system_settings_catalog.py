@@ -698,8 +698,79 @@ SYSTEM_SETTING_CATALOG: dict[str, SystemSettingDefinition] = {
 }
 
 
+# Status of a system setting. Only ACTIVE records are applied:
+# ARCHIVED - withdrawn by an admin (must not take effect),
+# PENDING_APPROVAL - proposed but not yet approved.
+ACTIVE_SETTING_STATUS = "active"
+
+
 def get_definition(key: str) -> SystemSettingDefinition | None:
     return SYSTEM_SETTING_CATALOG.get(key)
+
+
+# Верхние границы для целочисленных настроек.
+#
+# Раньше у всех целочисленных ключей был только запрет отрицательных
+# значений, поэтому админ мог сохранить заведомо сломанную конфигурацию:
+#   * economy.gas_fee_percent = 1000000  -> любой перевод становится
+#     невозможен (газ в сотни раз больше суммы);
+#   * risk.wager_house_edge_bps = 9999   -> множитель выплаты схлопывается
+#     в 0.001x, любая ставка отдаёт ~99.9% (игровая механика мертва);
+#   * trade.max_open_offers = 10**9      -> доску можно забить мусором;
+#   * ton.daily_withdrawal_limit = 10**12-> дневной лимит вывода фактически
+#     снят (это safety-limit, а не «разрешить больше»).
+#
+# Границы намеренно щедрые (на порядки выше разумных значений), чтобы
+# существующая конфигурация в проде не перестала проходить валидацию:
+# validate_catalog_values() проверяет ВЕСЬ каталог при каждом PUT, поэтому
+# жёсткий нижний порог мог бы заблокировать любые правки настроек.
+_INTEGER_MAX_BY_KEY: dict[str, int] = {
+    # ROOT-суммы
+    "economy.transfer_min_amount": 1_000_000_000,
+    "economy.transfer_max_amount": 1_000_000_000,
+    "economy.transfer_minimum_earned_root": 1_000_000_000,
+    "economy.daily_transfer_limit": 1_000_000_000_000,
+    "economy.manual_adjustment_approval_threshold": 1_000_000_000,
+    "economy.mission_force_complete_approval_threshold": 1_000_000_000,
+    "economy.gas_pack_10": 1_000_000_000,
+    "economy.gas_pack_100": 1_000_000_000,
+    "economy.gas_pack_1000": 1_000_000_000,
+    "gameplay.manual_item_adjustment_approval_threshold": 1_000_000_000,
+    "referral.reward_root": 1_000_000_000,
+    # проценты
+    "economy.gas_fee_percent": 100,
+    "trade.gas_fee_percent": 100,
+    # ставки
+    "risk.wager_house_edge_bps": 3_000,
+    "risk.wager_min_stake_root": 1_000_000_000,
+    "risk.wager_max_stake_root": 1_000_000_000,
+    "risk.wager_multiplier_cap_milli": 10_000_000,
+    "risk.wager_max_hilo_multiplier_milli": 10_000_000,
+    "risk.wager_max_steps": 1_000,
+    "risk.wager_round_ttl_seconds": 86_400,
+    # TON
+    "ton.min_amount_root": 1_000_000_000,
+    "ton.min_deposit_root": 1_000_000_000,
+    "ton.daily_withdrawal_limit": 1_000_000_000_000,
+    "ton.payout_processing_timeout_hours": 8_760,
+    # торговля
+    "trade.min_amount_root": 1_000_000_000,
+    "trade.max_amount_root": 1_000_000_000,
+    "trade.max_open_offers": 1_000,
+    "trade.offer_ttl_hours": 8_760,
+    "trade.reserve_minutes": 525_600,
+    # магазин
+    "shop.catalog.default_price_root": 1_000_000_000,
+    "shop.fallback.default_price_root": 1_000_000_000,
+    "shop.fallback.default_available_seconds": 1_000_000_000,
+    "shop.fallback.default_quota_limit": 1_000_000,
+    # прочее
+    "monitoring.global_threshold": 1_000_000_000,
+    "missions.max_active_solo": 1_000,
+    "missions.max_active_team": 1_000,
+    "missions.max_active_global": 1_000,
+    "approvals.default_expiry_seconds": 2_592_000,
+}
 
 
 def validate_value(definition: SystemSettingDefinition, value: Any) -> None:
@@ -709,6 +780,9 @@ def validate_value(definition: SystemSettingDefinition, value: Any) -> None:
             raise ValueError("Значение должно быть целым числом.")
         if value < 0:
             raise ValueError("Значение не может быть отрицательным.")
+        maximum = _INTEGER_MAX_BY_KEY.get(definition.key)
+        if maximum is not None and value > maximum:
+            raise ValueError(f"{definition.key} должен быть не больше {maximum}.")
         if definition.key == "missions.default_max_attempts" and not 1 <= value <= 10:
             raise ValueError("missions.default_max_attempts должен быть от 1 до 10.")
         if definition.key == "geo.anticheat_max_speed_kmh" and not 1 <= value <= 1000:
@@ -828,6 +902,17 @@ def validate_catalog_values(values_by_key: dict[str, Any]) -> None:
         raise ValueError(
             "risk.wager_house_edge_bps должен быть меньше 10000 "
             "(100% — игрок не может вернуть ничего)."
+        )
+
+    # Переводы между игроками. Без этой проверки можно было выставить
+    # min > max, и перевод стал бы невозможен при любой сумме (та же
+    # асимметрия, что была исправлена для trade.* ниже).
+    if values_by_key["economy.transfer_min_amount"] > values_by_key[
+        "economy.transfer_max_amount"
+    ]:
+        raise ValueError(
+            "economy.transfer_min_amount не может превышать "
+            "economy.transfer_max_amount."
         )
 
     # Торговля ROOT (docs/roadmap.md). Перевёрнутые границы сделали бы

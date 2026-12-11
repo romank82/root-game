@@ -30,7 +30,7 @@ from app.models import (
     SystemSetting,
 )
 from app.slug_utils import _normalize_slug, _slugify_title, unique_slug
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 
 router = APIRouter(prefix="/api/v1/admin/missions", tags=["admin-missions"])
@@ -415,7 +415,11 @@ def _read_supported_languages(session: Session) -> list[str]:
     ручных правок в БД).
     """
     row = session.get(SystemSetting, SUPPORTED_LANGUAGES_SETTING_KEY)
-    if row is not None and isinstance(row.value_json, list):
+    if (
+        row is not None
+        and row.status == ACTIVE_SETTING_STATUS
+        and isinstance(row.value_json, list)
+    ):
         languages = [
             item.strip()
             for item in row.value_json

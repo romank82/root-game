@@ -17,13 +17,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import KeyRules, SystemSetting
-from app.system_settings_catalog import get_definition
+from app.system_settings_catalog import ACTIVE_SETTING_STATUS, get_definition
 
 
 def _read_global_setting(session: Session, key: str):
     """Значение активной настройки либо default из каталога (до seeding)."""
     row = session.get(SystemSetting, key)
-    if row is not None:
+    if row is not None and row.status == ACTIVE_SETTING_STATUS:
         return row.value_json
 
     definition = get_definition(key)
