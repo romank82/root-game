@@ -35,19 +35,27 @@
     background-size:5px 5px;background-repeat:no-repeat}
   .count{font-family:var(--mono);font-size:11px;color:var(--muted);padding:10px 0}
 
-  /* Заявка. Сетка, а не flex: колонки выравниваются между карточками,
-     иначе цены «пляшут» по вертикали. */
-  .lot{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;
-    padding:18px 20px;border:1px solid var(--line);border-radius:3px;background:rgba(10,15,13,.5);margin-bottom:10px;transition:border-color .18s,background .18s}
+  /* Заявка — три колонки: сумма / продавец / цена с кнопкой.
+     Сетка, а не flex: колонки выравниваются между строками, иначе цены
+     «пляшут» по вертикали и список читается хуже таблицы.
+     Первая колонка фиксированной ширины: суммы разной длины не должны
+     сдвигать середину. */
+  .lot{display:grid;grid-template-columns:150px 1fr 190px;gap:20px;align-items:center;
+    padding:16px 20px;border:1px solid var(--line);border-radius:3px;background:rgba(10,15,13,.5);margin-bottom:8px;transition:border-color .18s,background .18s}
   .lot:hover{border-color:var(--line-strong);background:rgba(10,15,13,.78)}
-  .lot-amount{font-family:var(--display);font-weight:700;font-size:20px;color:var(--neon);letter-spacing:-.01em}
-  .lot-unit{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-left:6px}
-  .lot-price{font-family:var(--mono);font-size:13px;color:var(--text);margin-top:6px}
-  .lot-rate{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
-  .lot-seller{font-family:var(--mono);font-size:11px;color:var(--neon-dim);margin-top:8px}
-  .lot-rep{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+
+  .lot-amount{font-family:var(--display);font-weight:700;font-size:22px;color:var(--neon);letter-spacing:-.01em;line-height:1.15}
+  .lot-unit{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+
+  /* Середина: продавец крупно, репутация и срок мелким. */
+  .lot-meta{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.75}
+  .lot-seller{color:var(--text);font-family:var(--body);font-size:14px}
+  .lot-rep{color:var(--muted)}
+  .lot-left{color:var(--neon-dim)}
 
   .lot-action{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .lot-price{font-family:var(--mono);font-size:15px;color:var(--text)}
+  .lot-rate{font-family:var(--mono);font-size:10px;color:var(--neon-dim)}
   .btn-compact{display:inline-flex;align-items:center;justify-content:center;padding:11px 20px;
     font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
     border:1px solid var(--line-strong);border-radius:2px;background:rgba(86,255,176,.1);
@@ -72,12 +80,16 @@
   .pager button:hover:not(:disabled){color:var(--neon);border-color:var(--line-strong)}
   .pager button:disabled{opacity:.4;cursor:not-allowed}
 
+  @media(max-width:900px){
+    /* Планшет: сумма и цена в одну строку, данные продавца под ними. */
+    .lot{grid-template-columns:1fr auto;gap:12px}
+    .lot-meta{grid-column:1/-1;order:3}
+  }
   @media(max-width:620px){
     .board-main{padding:32px 0 56px}
-    .lot{grid-template-columns:1fr;gap:14px;padding:16px}
-    .lot-action{align-items:stretch}
-    .btn-compact{justify-content:center}
-    .lot-left{text-align:center}
+    .lot{padding:14px 16px}
+    .lot-action{align-items:flex-end}
+    .btn-compact{padding:10px 16px}
   }
 </style>
 </head>

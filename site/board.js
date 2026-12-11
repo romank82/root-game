@@ -324,35 +324,28 @@
     var lot = document.createElement('article');
     lot.className = 'lot';
 
-    var info = document.createElement('div');
-
-    var amount = document.createElement('div');
-    var amountValue = document.createElement('span');
+    // Колонка 1: сумма. Крупно, единица под ней — так сумма читается
+    // первой, а не теряется в строке.
+    var amountBox = document.createElement('div');
+    var amountValue = document.createElement('div');
     amountValue.className = 'lot-amount';
     amountValue.textContent = formatRoot(offer.amountRoot);
-    amount.appendChild(amountValue);
+    amountBox.appendChild(amountValue);
     var unit = document.createElement('span');
     unit.className = 'lot-unit';
     unit.textContent = t('lot.unit');
-    amount.appendChild(unit);
-    info.appendChild(amount);
+    amountBox.appendChild(unit);
+    lot.appendChild(amountBox);
 
-    var price = document.createElement('div');
-    price.className = 'lot-price';
-    price.textContent = formatTon(offer.priceTon) + ' TON';
-    info.appendChild(price);
-
-    if (typeof offer.pricePerRoot === 'number') {
-      var rate = document.createElement('div');
-      rate.className = 'lot-rate';
-      rate.textContent = t('lot.rate', { price: formatRate(offer.pricePerRoot) });
-      info.appendChild(rate);
-    }
+    // Колонка 2: продавец, репутация, срок. Три строки, а не одна длинная:
+    // в одну строку они сливаются и читаются как сплошной текст.
+    var meta = document.createElement('div');
+    meta.className = 'lot-meta';
 
     var seller = document.createElement('div');
     seller.className = 'lot-seller';
-    seller.textContent = t('lot.seller', { name: offer.sellerName || '—' });
-    info.appendChild(seller);
+    seller.textContent = offer.sellerName || '—';
+    meta.appendChild(seller);
 
     var rep = document.createElement('div');
     rep.className = 'lot-rep';
@@ -364,26 +357,39 @@
     rep.textContent = sold === 0
       ? t('lot.repNew')
       : t('lot.rep', { sold: sold, cancelled: cancelled });
-    info.appendChild(rep);
-
-    lot.appendChild(info);
-
-    var action = document.createElement('div');
-    action.className = 'lot-action';
-
-    var link = document.createElement('a');
-    link.className = 'btn-compact';
-    link.href = '/trade/' + encodeURIComponent(offer.code);
-    link.textContent = t('action.buy');
-    action.appendChild(link);
+    meta.appendChild(rep);
 
     var left = formatLeft(offer.expiresAt);
     if (left) {
       var leftNode = document.createElement('div');
       leftNode.className = 'lot-left';
       leftNode.textContent = t('lot.left', { when: left });
-      action.appendChild(leftNode);
+      meta.appendChild(leftNode);
     }
+    lot.appendChild(meta);
+
+    // Колонка 3: цена за лот, цена за ROOT, кнопка. Прижато вправо —
+    // колонка цен выравнивается между строками.
+    var action = document.createElement('div');
+    action.className = 'lot-action';
+
+    var price = document.createElement('div');
+    price.className = 'lot-price';
+    price.textContent = formatTon(offer.priceTon) + ' TON';
+    action.appendChild(price);
+
+    if (typeof offer.pricePerRoot === 'number') {
+      var rate = document.createElement('div');
+      rate.className = 'lot-rate';
+      rate.textContent = t('lot.rate', { price: formatRate(offer.pricePerRoot) });
+      action.appendChild(rate);
+    }
+
+    var link = document.createElement('a');
+    link.className = 'btn-compact';
+    link.href = '/trade/' + encodeURIComponent(offer.code);
+    link.textContent = t('action.buy');
+    action.appendChild(link);
 
     lot.appendChild(action);
     return lot;

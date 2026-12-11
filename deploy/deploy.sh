@@ -102,6 +102,8 @@ node deploy/check-site-i18n.mjs || {
 # Шрифты берём из public/fonts (исходник): сайт использует их по /fonts/,
 # игра получает свою копию внутри game/fonts при сборке Vite.
 cp -a site/index.html site/token.html site/i18n.js "$FRONTEND_ROOT"/
+# Превью заявок на главной: подгружает 4 заявки в секцию торговли.
+cp -a site/index-trade-preview.js "$FRONTEND_ROOT"/
 cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/
 # Страница заявки на ROOT: одна на все коды (/trade/<код>), поэтому
 # trade.html отдаётся из nginx по префиксу. Скрипт — отдельным файлом:

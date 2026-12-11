@@ -175,15 +175,35 @@
   .token-band h3{font-size:1.25rem;margin-bottom:6px}
   .token-band p{font-size:.92rem;max-width:52ch}
 
-  /* Секция торговли: тот же ритм, что у token-band, но проще — без
-     иконки. Ссылка ведёт на живую доску заявок. */
+  /* Секция торговли: текст слева, живое превью справа. Превью показывает
+     реальные заявки — видно, что рынок живой, ещё до перехода. */
   .trade-band{
     border:1px solid var(--line-strong);border-radius:2px;
     background:linear-gradient(135deg,rgba(86,255,176,.055),rgba(86,255,176,.012));
     padding:clamp(28px,4vw,44px);
+    display:grid;grid-template-columns:1fr 280px;gap:clamp(24px,4vw,48px);align-items:center;
   }
   .trade-band h2{margin-bottom:10px}
-  .trade-band .lead{margin-bottom:26px;max-width:62ch}
+  .trade-band .lead{margin-bottom:26px;max-width:52ch}
+
+  .trade-preview{
+    border:1px solid var(--line);border-radius:3px;
+    background:rgba(5,7,6,.55);padding:8px 16px;
+  }
+  .trade-preview[hidden]{display:none}
+  .trade-preview a{
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    padding:11px 0;border-bottom:1px solid rgba(255,255,255,.05);
+    text-decoration:none;transition:opacity .18s;
+  }
+  .trade-preview a:last-child{border-bottom:none}
+  .trade-preview a:hover{opacity:.75}
+  .trade-preview .pv-amount{
+    font-family:var(--display);font-weight:700;font-size:13px;color:var(--neon);
+  }
+  .trade-preview .pv-price{
+    font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;
+  }
 
   .disclaimer{
     border:1px solid rgba(255,180,84,.3);border-radius:2px;
@@ -199,6 +219,12 @@
   .foot-links a:hover{color:var(--neon)}
   .foot small{font-family:var(--mono);font-size:10px;color:#4f6157;letter-spacing:.06em}
 
+  @media(max-width:860px){
+    /* На узком экране превью убираем: секция должна остаться короткой,
+       иначе кнопка уезжает за экран. */
+    .trade-band{grid-template-columns:1fr}
+    .trade-preview{display:none !important}
+  }
   @media(max-width:900px){
     .hero-grid,.legend{grid-template-columns:1fr;gap:40px}
     .glyph{max-width:340px;margin:0 auto;order:-1}
@@ -397,16 +423,18 @@
 <section style="padding-top:0">
   <div class="wrap">
     <div class="trade-band">
-      <div>
+      <div class="trade-band-text">
         <div class="eyebrow" data-i18n="trade.eyebrow">Игроки</div>
         <h2 data-i18n="trade.title">Купить ROOT у других игроков</h2>
         <p class="lead" data-i18n="trade.lead">
-          Продавцы выставляют заявки, покупатели платят в TON напрямую.
-          ROOT на время сделки заморожен у продавца, платёж проверяется
-          в блокчейне — сервер денег не касается.
+          ROOT заморожен у продавца, платёж проверяется в блокчейне.
         </p>
         <a class="btn btn-primary" href="/trade/" data-i18n="trade.cta">Открыть доску</a>
       </div>
+      <!-- Превью реальных заявок. Пустое по умолчанию: если торговля
+           выключена или заявок нет, блок не показывается вовсе — секция
+           остаётся с текстом и кнопкой. Заполняет index-trade-preview.js -->
+      <div class="trade-preview" id="trade-preview" hidden></div>
     </div>
   </div>
 </section>
@@ -443,6 +471,7 @@
 
 
 <script src="/i18n.js" defer></script>
+<script src="/index-trade-preview.js" defer></script>
 
 </body>
 </html>

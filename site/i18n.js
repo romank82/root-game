@@ -198,7 +198,7 @@
       "meta.terms.desc": "Условия использования CHIMERA: что такое ROOT, чем он не является, какие есть риски и как прекратить участие.",
     "trade.eyebrow": "Игроки",
     "trade.title": "Купить ROOT у других игроков",
-    "trade.lead": "Продавцы выставляют заявки, покупатели платят в TON напрямую. ROOT на время сделки заморожен у продавца, платёж проверяется в блокчейне — сервер денег не касается.",
+    "trade.lead": "ROOT заморожен у продавца, платёж проверяется в блокчейне.",
     "trade.cta": "Открыть доску"
     },
 
@@ -387,7 +387,7 @@
       "meta.terms.desc": "CHIMERA terms of use: what ROOT is, what it is not, which risks exist and how to stop participating.",
     "trade.eyebrow": "Players",
     "trade.title": "Buy ROOT from other players",
-    "trade.lead": "Sellers list offers, buyers pay in TON directly. ROOT is locked by the seller for the duration of the deal, and the payment is verified on-chain — the server never touches the money.",
+    "trade.lead": "ROOT is locked by the seller, and the payment is verified on-chain.",
     "trade.cta": "Open the board"
     },
 
@@ -576,7 +576,7 @@
       "meta.terms.desc": "CHIMERA 使用条款：ROOT 是什么、不是什么、存在哪些风险以及如何停止参与。",
     "trade.eyebrow": "玩家",
     "trade.title": "从其他玩家购买 ROOT",
-    "trade.lead": "卖家挂单，买家直接用 TON 付款。交易期间 ROOT 由卖家锁定，付款在链上核对——服务器不接触资金。",
+    "trade.lead": "ROOT 由卖家锁定，付款在链上核对。",
     "trade.cta": "打开挂单板"
     }
   };
