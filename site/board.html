@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Торговля ROOT · CHIMERA</title>
+<meta name="description" content="Игроки продают ROOT за TON напрямую. ROOT в эскроу, платёж проверяется в блокчейне." />
+<meta name="theme-color" content="#050706" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="CHIMERA" />
+<meta property="og:title" content="Торговля ROOT · CHIMERA" />
+<meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preload" href="/fonts/Unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/Manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/legal.css" />
+<style>
+  /* Доска заявок: заголовок, управление, список, пустые состояния.
+     Общие токены и шапка — в legal.css. */
+  .board-main{padding:48px 0 72px}
+  .board-head{margin-bottom:28px}
+  .board-title{font-family:var(--display);font-weight:700;font-size:clamp(26px,5vw,38px);letter-spacing:-.02em;margin:0 0 10px}
+  .board-lead{font-size:14px;line-height:1.65;color:var(--muted);max-width:560px;margin:0}
+
+  /* Управление: поиск, сортировка, счётчик. На мобильном складывается. */
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .control{display:flex;flex-direction:column;gap:6px}
+  .control-search{flex:1;min-width:200px}
+  .control-label{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .control input,.control select{font-family:var(--mono);font-size:12px;padding:10px 12px;background:rgba(5,7,6,.72);border:1px solid var(--line);border-radius:2px;color:var(--text);width:100%}
+  .control input:focus,.control select:focus{outline:none;border-color:var(--line-strong)}
+  .control select{cursor:pointer;appearance:none;padding-right:30px;
+    background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+    background-position:calc(100% - 15px) 17px,calc(100% - 10px) 17px;
+    background-size:5px 5px;background-repeat:no-repeat}
+  .count{font-family:var(--mono);font-size:11px;color:var(--muted);padding:10px 0}
+
+  /* Заявка. Сетка, а не flex: колонки выравниваются между карточками,
+     иначе цены «пляшут» по вертикали. */
+  .lot{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;
+    padding:18px 20px;border:1px solid var(--line);border-radius:3px;background:rgba(10,15,13,.5);margin-bottom:10px;transition:border-color .18s,background .18s}
+  .lot:hover{border-color:var(--line-strong);background:rgba(10,15,13,.78)}
+  .lot-amount{font-family:var(--display);font-weight:700;font-size:20px;color:var(--neon);letter-spacing:-.01em}
+  .lot-unit{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+  .lot-price{font-family:var(--mono);font-size:13px;color:var(--text);margin-top:6px}
+  .lot-rate{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+  .lot-seller{font-family:var(--mono);font-size:11px;color:var(--neon-dim);margin-top:8px}
+  .lot-rep{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+
+  .lot-action{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .btn-compact{display:inline-flex;align-items:center;justify-content:center;padding:11px 20px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    border:1px solid var(--line-strong);border-radius:2px;background:rgba(86,255,176,.1);
+    color:var(--neon);text-decoration:none;white-space:nowrap;transition:background .18s}
+  .btn-compact:hover{background:rgba(86,255,176,.2)}
+  .lot-left{font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+  .state{text-align:center;padding:56px 16px}
+  .state-icon{font-size:30px;color:var(--neon-dim);margin-bottom:14px}
+  .state-title{font-family:var(--display);font-weight:600;font-size:18px;margin-bottom:8px}
+  .state-text{font-size:14px;color:var(--muted);max-width:440px;margin:0 auto 20px;line-height:1.6}
+  .state .btn-compact{margin:0 auto}
+
+  .note{margin-top:28px;padding-top:18px;border-top:1px solid var(--line);
+    font-family:var(--mono);font-size:11px;line-height:1.75;color:var(--muted)}
+  .note a{color:var(--neon-dim);text-decoration:underline;text-underline-offset:2px}
+
+  .hidden{display:none !important}
+  .pager{display:flex;gap:10px;justify-content:center;margin-top:22px}
+  .pager button{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    padding:10px 18px;background:none;border:1px solid var(--line);border-radius:2px;color:var(--muted);cursor:pointer;transition:color .18s,border-color .18s}
+  .pager button:hover:not(:disabled){color:var(--neon);border-color:var(--line-strong)}
+  .pager button:disabled{opacity:.4;cursor:not-allowed}
+
+  @media(max-width:620px){
+    .board-main{padding:32px 0 56px}
+    .lot{grid-template-columns:1fr;gap:14px;padding:16px}
+    .lot-action{align-items:stretch}
+    .btn-compact{justify-content:center}
+    .lot-left{text-align:center}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/">CHIMERA</a>
+    <div class="lang" id="lang-switch" role="group" aria-label="Язык">
+      <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+    </div>
+    <a class="nav-cta" href="/game" data-i18n="nav.play">Открыть игру</a>
+  </div>
+</header>
+
+<main class="board-main">
+  <div class="wrap">
+
+    <div class="board-head">
+      <h1 class="board-title" data-i18n="board.title">Торговля ROOT</h1>
+      <p class="board-lead" data-i18n="board.lead">
+        Игроки продают ROOT за TON напрямую друг другу. ROOT уже заморожен у
+        продавца, платёж проверяется в блокчейне — сервер деньги не держит.
+      </p>
+    </div>
+
+    <!-- Загрузка -->
+    <div id="view-loading">
+      <div class="state">
+        <div class="state-icon">◇</div>
+        <div class="state-text" data-i18n="state.loading">Загружаем заявки…</div>
+      </div>
+    </div>
+
+    <!-- Торговля выключена -->
+    <div id="view-disabled" class="hidden">
+      <div class="state">
+        <div class="state-icon">⊘</div>
+        <div class="state-title" data-i18n="state.disabledTitle">Торговля пока закрыта</div>
+        <div class="state-text" data-i18n="state.disabledText">
+          Продажа ROOT между игроками временно недоступна. Мы откроем её, когда
+          закончим проверку правил.
+        </div>
+        <a class="btn-compact" href="/game" data-i18n="nav.play">Открыть игру</a>
+      </div>
+    </div>
+
+    <!-- Список -->
+    <div id="view-board" class="hidden">
+      <div class="controls">
+        <label class="control control-search">
+          <span class="control-label" data-i18n="control.search">Поиск по продавцу</span>
+          <input type="search" id="search" autocomplete="off" spellcheck="false"
+                 placeholder="Алиса" data-i18n-placeholder="control.searchPlaceholder" />
+        </label>
+        <label class="control">
+          <span class="control-label" data-i18n="control.sort">Сортировка</span>
+          <select id="sort">
+            <option value="newest" data-i18n="sort.newest">Свежие</option>
+            <option value="price_asc" data-i18n="sort.priceAsc">Дешевле за ROOT</option>
+            <option value="price_desc" data-i18n="sort.priceDesc">Дороже за ROOT</option>
+            <option value="amount_desc" data-i18n="sort.amountDesc">Крупные лоты</option>
+          </select>
+        </label>
+        <div class="count" id="count"></div>
+      </div>
+
+      <div id="lots"></div>
+
+      <div class="pager hidden" id="pager">
+        <button type="button" id="prev" data-i18n="pager.prev">Назад</button>
+        <button type="button" id="next" data-i18n="pager.next">Дальше</button>
+      </div>
+
+      <div class="note" data-i18n-html="board.note">
+        Покупатель платит напрямую на адрес продавца. ROOT зачисляются после
+        подтверждения перевода в сети TON. <a href="/terms">Условия</a>
+      </div>
+    </div>
+
+    <!-- Пусто -->
+    <div id="view-empty" class="hidden">
+      <div class="state">
+        <div class="state-icon">◇</div>
+        <div class="state-title" data-i18n="state.emptyTitle">Заявок пока нет</div>
+        <div class="state-text" data-i18n="state.emptyText">
+          Никто ещё не выставил ROOT на продажу. Зайдите в игру и создайте
+          заявку первым — или загляните позже.
+        </div>
+        <a class="btn-compact" href="/game" data-i18n="nav.play">Открыть игру</a>
+      </div>
+    </div>
+
+    <!-- Ничего не найдено -->
+    <div id="view-notfound" class="hidden">
+      <div class="state">
+        <div class="state-icon">✕</div>
+        <div class="state-title" data-i18n="state.notFoundTitle">Ничего не найдено</div>
+        <div class="state-text" data-i18n="state.notFoundText">
+          По этому запросу заявок нет. Попробуйте другое имя продавца или
+          сбросьте поиск.
+        </div>
+        <button class="btn-compact" type="button" id="reset" data-i18n="action.reset">Сбросить поиск</button>
+      </div>
+    </div>
+
+    <!-- Ошибка сети -->
+    <div id="view-error" class="hidden">
+      <div class="state">
+        <div class="state-icon">!</div>
+        <div class="state-title" data-i18n="state.errorTitle">Не удалось загрузить</div>
+        <div class="state-text" data-i18n="state.errorText">
+          Сервер не ответил. Проверьте соединение и попробуйте снова.
+        </div>
+        <button class="btn-compact" type="button" id="retry" data-i18n="action.retry">Повторить</button>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script src="/board.js"></script>
+</body>
+</html>

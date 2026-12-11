@@ -255,6 +255,31 @@ def get_offer(request: Request, code: str):
     return offer
 
 
+@limiter.limit("60/minute")
+@router.get("/board")
+def get_trade_board(
+    request: Request,
+    limit: int = 20,
+    offset: int = 0,
+    sort: str = "newest",
+    q: str | None = None,
+):
+    """Публичная доска заявок: что продаётся прямо сейчас.
+
+    Без входа: покупатель должен увидеть рынок до регистрации, иначе непонятно,
+    зачем вообще заходить. Внутренние id продавцов и адреса кошельков не
+    отдаём — только код заявки, цену, имя и счётчики репутации.
+
+    Только `open`: зарезервированную заявку показывать нельзя, второй
+    покупатель получит 409 и решит, что сайт сломан.
+    """
+    # Импорт внутри функции: trade_board тянет модели и настройки, а
+    # модульный импорт в trade_routes создал бы цикл с trade_service.
+    from app.trade_board import list_board
+
+    return list_board(limit=limit, offset=offset, sort=sort, query=q)
+
+
 @limiter.limit("20/minute")
 @router.post("/offers")
 def create_offer(

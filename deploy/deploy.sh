@@ -107,6 +107,8 @@ cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/
 # trade.html отдаётся из nginx по префиксу. Скрипт — отдельным файлом:
 # CSP сайта запрещает inline JS.
 cp -a site/trade.html site/trade.js "$FRONTEND_ROOT"/
+# Доска заявок: /trade/ отдаёт board.html, /trade/<код> — trade.html.
+cp -a site/board.html site/board.js "$FRONTEND_ROOT"/
 # TON Connect: бандл и отдельный манифест для торговли. Бандл берётся
 # из node_modules при деплое — в репозитории он не хранится (518 КБ).
 cp -a site/tonconnect-trade.json "$FRONTEND_ROOT"/

@@ -175,6 +175,16 @@
   .token-band h3{font-size:1.25rem;margin-bottom:6px}
   .token-band p{font-size:.92rem;max-width:52ch}
 
+  /* Секция торговли: тот же ритм, что у token-band, но проще — без
+     иконки. Ссылка ведёт на живую доску заявок. */
+  .trade-band{
+    border:1px solid var(--line-strong);border-radius:2px;
+    background:linear-gradient(135deg,rgba(86,255,176,.055),rgba(86,255,176,.012));
+    padding:clamp(28px,4vw,44px);
+  }
+  .trade-band h2{margin-bottom:10px}
+  .trade-band .lead{margin-bottom:26px;max-width:62ch}
+
   .disclaimer{
     border:1px solid rgba(255,180,84,.3);border-radius:2px;
     background:rgba(255,180,84,.045);padding:24px 26px;
@@ -381,6 +391,23 @@
       </div>
       <svg width="20" height="20" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="flex:none"><path d="M3 8h9M8 4l4 4-4 4" stroke="#56ffb0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="trade-band">
+      <div>
+        <div class="eyebrow" data-i18n="trade.eyebrow">Игроки</div>
+        <h2 data-i18n="trade.title">Купить ROOT у других игроков</h2>
+        <p class="lead" data-i18n="trade.lead">
+          Продавцы выставляют заявки, покупатели платят в TON напрямую.
+          ROOT на время сделки заморожен у продавца, платёж проверяется
+          в блокчейне — сервер денег не касается.
+        </p>
+        <a class="btn btn-primary" href="/trade/" data-i18n="trade.cta">Открыть доску</a>
+      </div>
+    </div>
   </div>
 </section>
 

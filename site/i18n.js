@@ -195,7 +195,11 @@
       "meta.privacy.title": "Политика конфиденциальности · CHIMERA",
       "meta.privacy.desc": "Какие данные собирает CHIMERA, зачем они нужны, кому передаются и как их удалить. Сырые координаты и содержимое камеры не сохраняются.",
       "meta.terms.title": "Условия использования и риски · CHIMERA",
-      "meta.terms.desc": "Условия использования CHIMERA: что такое ROOT, чем он не является, какие есть риски и как прекратить участие."
+      "meta.terms.desc": "Условия использования CHIMERA: что такое ROOT, чем он не является, какие есть риски и как прекратить участие.",
+    "trade.eyebrow": "Игроки",
+    "trade.title": "Купить ROOT у других игроков",
+    "trade.lead": "Продавцы выставляют заявки, покупатели платят в TON напрямую. ROOT на время сделки заморожен у продавца, платёж проверяется в блокчейне — сервер денег не касается.",
+    "trade.cta": "Открыть доску"
     },
 
     en: {
@@ -380,7 +384,11 @@
       "meta.privacy.title": "Privacy Policy · CHIMERA",
       "meta.privacy.desc": "What data CHIMERA collects, why it is needed, who receives it and how to delete it. Raw coordinates and camera content are not stored.",
       "meta.terms.title": "Terms of Use and Risks · CHIMERA",
-      "meta.terms.desc": "CHIMERA terms of use: what ROOT is, what it is not, which risks exist and how to stop participating."
+      "meta.terms.desc": "CHIMERA terms of use: what ROOT is, what it is not, which risks exist and how to stop participating.",
+    "trade.eyebrow": "Players",
+    "trade.title": "Buy ROOT from other players",
+    "trade.lead": "Sellers list offers, buyers pay in TON directly. ROOT is locked by the seller for the duration of the deal, and the payment is verified on-chain — the server never touches the money.",
+    "trade.cta": "Open the board"
     },
 
     zh: {
@@ -565,7 +573,11 @@
       "meta.privacy.title": "隐私政策 · CHIMERA",
       "meta.privacy.desc": "CHIMERA 收集哪些数据、用途、提供给谁以及如何删除。原始坐标和摄像头内容不会被保存。",
       "meta.terms.title": "使用条款与风险 · CHIMERA",
-      "meta.terms.desc": "CHIMERA 使用条款：ROOT 是什么、不是什么、存在哪些风险以及如何停止参与。"
+      "meta.terms.desc": "CHIMERA 使用条款：ROOT 是什么、不是什么、存在哪些风险以及如何停止参与。",
+    "trade.eyebrow": "玩家",
+    "trade.title": "从其他玩家购买 ROOT",
+    "trade.lead": "卖家挂单，买家直接用 TON 付款。交易期间 ROOT 由卖家锁定，付款在链上核对——服务器不接触资金。",
+    "trade.cta": "打开挂单板"
     }
   };
 
