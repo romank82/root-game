@@ -10,11 +10,16 @@ Group=deployer
 WorkingDirectory=/opt/root-game/backend
 EnvironmentFile=/opt/root-game/backend/.env
 Environment=PYTHONUNBUFFERED=1
+# --forwarded-allow-ips: trust X-Forwarded-* from the local nginx only.
+# With "*" gunicorn/uvicorn accepted X-Forwarded-For from any client and
+# used its FIRST element -- an attacker-controlled value. That made the
+# rate-limiter key forgeable (every limit bypassed by rotating a header)
+# and faked the client IP recorded in admin_audit_log.
 ExecStart=/opt/root-game/backend/venv/bin/gunicorn app.main:app \
     -w 3 \
     -k uvicorn.workers.UvicornWorker \
     -b 127.0.0.1:8001 \
-    --forwarded-allow-ips="*" \
+    --forwarded-allow-ips="127.0.0.1" \
     --access-logfile - \
     --error-logfile -
 Restart=always
