@@ -55,6 +55,18 @@ def _setup_db():
     import app.trade_service as trade_service
 
     trade_service.SessionLocal = Session
+
+    # `app.trade_board` делает `from app.db import SessionLocal` на уровне
+    # модуля, поэтому переприсваивание `app.db.SessionLocal` его НЕ
+    # затрагивает: модуль уже был импортирован (PricePerRootTests выше по
+    # файлу импортирует app.trade_board раньше, чем отработал этот setup).
+    # Без этой строки доска читала настоящую dev-БД (backend/chimera.db),
+    # где нет ни trade_offers, ни настроек trade.*, и возвращала пустую
+    # доску — 9 тестов падали, а проверки доски (сортировка, поиск,
+    # пагинация, утечка внутренних id) фактически не работали.
+    import app.trade_board as trade_board
+
+    trade_board.SessionLocal = Session
     return Session
 
 
