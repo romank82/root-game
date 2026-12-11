@@ -21,6 +21,7 @@ import {
 } from './api/adminApi'
 
 import { SettingsSection } from './components/admin/SettingsSection'
+import { ApprovalsSection } from './components/admin/ApprovalsSection'
 import { AdminsSection } from './components/admin/AdminsSection'
 import { KeysSection } from './components/admin/KeysSection'
 import { ContentSection } from './components/admin/ContentSection'
@@ -43,6 +44,7 @@ import { GeoAuditSection } from './components/admin/GeoAuditSection'
 const ADMIN_SECTIONS = [
   'structure',
   'settings',
+  'approvals',
   'admins',
   'keys',
   'content',
@@ -497,6 +499,7 @@ function AdminApp() {
             {section === 'structure' && 'Структура игры'}
             {section === 'content' && 'Каталог'}
             {section === 'settings' && 'Настройки'}
+            {section === 'approvals' && 'Заявки (approvals)'}
             {section === 'admins' && 'Администраторы'}
             {section === 'keys' && 'Ключи'}
             {section === 'minigame-profiles' && 'Мини-игры'}
@@ -527,6 +530,12 @@ function AdminApp() {
               onClick={() => setSection('settings')}
             >
               Настройки
+            </button>
+            <button
+              className={section === 'approvals' ? 'is-active' : ''}
+              onClick={() => setSection('approvals')}
+            >
+              Заявки
             </button>
             {(admin?.isSuperAdmin ?? false) && (
               <button
@@ -635,6 +644,15 @@ function AdminApp() {
 
       {section === 'settings' && (
         <SettingsSection
+          admin={admin}
+          canWrite={canWrite}
+          onError={setError}
+          onNotice={setNotice}
+        />
+      )}
+
+      {section === 'approvals' && (
+        <ApprovalsSection
           admin={admin}
           canWrite={canWrite}
           onError={setError}

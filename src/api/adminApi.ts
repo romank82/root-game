@@ -321,6 +321,160 @@ export async function updateSystemSetting(
   const body = (await response.json()) as { setting: AdminSystemSetting }
   return body.setting
 }
+export type AdminApprovalRequest = {
+  id: string
+  status: string
+  requestedByAdminId: string
+  requiredPermissionCode: string
+  actionType: string
+  targetEntityType: string
+  targetEntityId: string
+  payloadSnapshot: Record<string, unknown> | null
+  reason: string | null
+  requestId: string
+  expiresAt: string | null
+  approvedByAdminId: string | null
+  approvedAt: string | null
+  approvalComment: string | null
+  rejectedByAdminId: string | null
+  rejectedAt: string | null
+  rejectionComment: string | null
+  cancelledByAdminId: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
+  executedByAdminId: string | null
+  executedAt: string | null
+  executionResult: unknown
+  executionError: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+/** Список approval-заявок: инициатор видит свои, super-admin — все. */
+export async function listApprovals(): Promise<AdminApprovalRequest[]> {
+  const response = await adminFetch('/api/v1/admin/approvals')
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approvals: AdminApprovalRequest[] }
+  return body.approvals
+}
+
+export async function approveApproval(
+  approvalId: string,
+  comment?: string,
+): Promise<AdminApprovalRequest> {
+  const response = await adminFetch(
+    `/api/v1/admin/approvals/${encodeURIComponent(approvalId)}/approve`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ comment: comment ?? null }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approval: AdminApprovalRequest }
+  return body.approval
+}
+
+export async function rejectApproval(
+  approvalId: string,
+  comment?: string,
+): Promise<AdminApprovalRequest> {
+  const response = await adminFetch(
+    `/api/v1/admin/approvals/${encodeURIComponent(approvalId)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ comment: comment ?? null }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approval: AdminApprovalRequest }
+  return body.approval
+}
+
+export async function cancelApproval(
+  approvalId: string,
+  reason: string,
+): Promise<AdminApprovalRequest> {
+  const response = await adminFetch(
+    `/api/v1/admin/approvals/${encodeURIComponent(approvalId)}/cancel`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approval: AdminApprovalRequest }
+  return body.approval
+}
+
+/**
+ * Создать заявку на изменение sensitive-настройки.
+ * Только для админа с system_settings.manage в режиме
+ * requires_super_admin_approval; super-admin меняет настройку напрямую.
+ */
+export async function createSensitiveSettingApproval(
+  key: string,
+  value: unknown,
+  reason: string,
+  expiresAt: string,
+): Promise<AdminApprovalRequest> {
+  const response = await adminFetch(
+    `/api/v1/admin/system-settings/${encodeURIComponent(key)}/approval-requests`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        value,
+        reason,
+        request_id: crypto.randomUUID(),
+        expires_at: expiresAt,
+      }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approval: AdminApprovalRequest }
+  return body.approval
+}
+
+/** Применить одобренную sensitive-настройку (исполняет super-admin). */
+export async function executeSensitiveSettingApproval(
+  approvalId: string,
+): Promise<AdminApprovalRequest> {
+  const response = await adminFetch(
+    `/api/v1/admin/system-settings/approval-requests/${encodeURIComponent(approvalId)}/execute`,
+    { method: 'POST' },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  const body = (await response.json()) as { approval: AdminApprovalRequest }
+  return body.approval
+}
+
 export type AdminPermissionGrant = {
   permissionCode: string
   executionMode: string

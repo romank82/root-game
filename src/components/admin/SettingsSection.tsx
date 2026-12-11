@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  createSensitiveSettingApproval,
   listSystemSettings,
   updateSystemSetting,
   type AdminSystemSetting,
@@ -100,12 +101,7 @@ export function SettingsSection({
   async function handleSaveSetting() {
     const s = selectedSetting()
     if (!s) return
-    if (s.isSensitive && !(admin?.isSuperAdmin ?? false)) {
-      setSavingError(
-        'Чувствительные настройки нельзя менять напрямую — требуется approval супер-админа.',
-      )
-      return
-    }
+    const isSuperAdmin = admin?.isSuperAdmin ?? false
     let parsed: unknown
     if (s.valueType === 'boolean') {
       parsed = settingDraft === 'true'
@@ -130,6 +126,25 @@ export function SettingsSection({
     setSavingError(null)
     setSavingNotice(null)
     try {
+      // Sensitive-настройку обычный админ напрямую изменить не может:
+      // уходит заявка, которую одобряет и применяет другой super-admin.
+      if (s.isSensitive && !isSuperAdmin) {
+        const reason = settingReason.trim()
+        if (reason.length < 3) {
+          setSavingError('Укажите причину изменения (минимум 3 символа).')
+          return
+        }
+        await createSensitiveSettingApproval(
+          s.key,
+          parsed,
+          reason,
+          new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        )
+        setSavingNotice(
+          'Заявка на изменение отправлена. Её одобрит и применит super-admin.',
+        )
+        return
+      }
       const updated = await updateSystemSetting(
         s.key,
         parsed,
@@ -203,7 +218,9 @@ export function SettingsSection({
             ) : (
               (() => {
                 const s = selectedSetting()!
-                const canEditSetting = !s.isSensitive || (admin?.isSuperAdmin ?? false)
+                // Sensitive-настройку можно править и обычному админу:
+                // сохранение уйдёт в approval-заявку, а не применится сразу.
+                const canEditSetting = true
                 return (
                   <>
                     <div className="admin-editor-title">
@@ -345,6 +362,14 @@ export function SettingsSection({
                       )}
                     </label>
 
+                    {s.isSensitive && !(admin?.isSuperAdmin ?? false) && (
+                      <p className="admin-muted">
+                        Sensitive-настройка применяется только после одобрения
+                        другим super-admin. Укажите причину — она попадёт в
+                        заявку и в аудит.
+                      </p>
+                    )}
+
                     <label className="admin-field">
                       <span>Причина (для аудита, необязательно)</span>
                       <input
@@ -362,7 +387,11 @@ export function SettingsSection({
                         onClick={handleSaveSetting}
                         disabled={!canEditSetting || savingSetting}
                       >
-                        {savingSetting ? 'Сохранение…' : 'Сохранить'}
+                        {savingSetting
+                          ? 'Сохранение…'
+                          : s.isSensitive && !(admin?.isSuperAdmin ?? false)
+                            ? 'Запросить approval'
+                            : 'Сохранить'}
                       </button>
                     </div>
                   </>
