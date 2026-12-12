@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import {
   changeSupportTicketStatus,
+  createSupportTelegramLink,
+  getSupportTelegramStatus,
   getSupportTicket,
   listSupportTickets,
   replySupportTicket,
+  unlinkSupportTelegram,
   type AdminSupportTicket,
   type AdminUser,
 } from '../../api/adminApi'
@@ -99,6 +102,11 @@ export function SupportSection({
   const [selected, setSelected] = useState<AdminSupportTicket | null>(null)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
+  // Уведомления в Telegram: без них админ узнаёт об обращении, только если
+  // сам откроет раздел. Игрок при этом ждёт.
+  const [telegramLinked, setTelegramLinked] = useState<boolean | null>(null)
+  const [linkUrl, setLinkUrl] = useState<string | null>(null)
+  const [linkBusy, setLinkBusy] = useState(false)
 
   const loadTickets = useCallback(
     async (status: string) => {
@@ -113,6 +121,52 @@ export function SupportSection({
     },
     [onError],
   )
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const status = await getSupportTelegramStatus()
+        if (!cancelled) setTelegramLinked(status.linked)
+      } catch {
+        // Статус уведомлений не критичен для работы раздела: молча
+        // оставляем неизвестным, список обращений грузим дальше.
+        if (!cancelled) setTelegramLinked(null)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function connectTelegram() {
+    setLinkBusy(true)
+    try {
+      const result = await createSupportTelegramLink()
+      setLinkUrl(result.link)
+      onNotice(
+        `Ссылка действует ${result.ttlMinutes} мин. Нажмите её — бот привяжет этот чат.`,
+      )
+    } catch (err) {
+      onError((err as Error).message)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  async function disconnectTelegram() {
+    setLinkBusy(true)
+    try {
+      await unlinkSupportTelegram()
+      setTelegramLinked(false)
+      setLinkUrl(null)
+      onNotice('Уведомления в Telegram отключены.')
+    } catch (err) {
+      onError((err as Error).message)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -243,6 +297,71 @@ export function SupportSection({
         Обращения из Telegram-бота. Игрок пишет боту <code>/support</code>,
         ответ приходит ему в чат.
       </p>
+
+      <div
+        style={{
+          padding: '10px 12px',
+          marginBottom: '14px',
+          borderRadius: '6px',
+          border: '1px solid rgba(190, 255, 226, 0.16)',
+          background: 'rgba(0, 0, 0, 0.2)',
+          fontSize: '12px',
+        }}
+      >
+        <div style={{ marginBottom: '8px', color: '#dff8eb' }}>
+          Уведомления в Telegram:{' '}
+          {telegramLinked === null ? (
+            <span className="admin-muted">проверяем…</span>
+          ) : telegramLinked ? (
+            <span style={{ color: '#9fe0c0' }}>подключены</span>
+          ) : (
+            <span style={{ color: '#ffcf8a' }}>не подключены</span>
+          )}
+        </div>
+
+        {telegramLinked === false && (
+          <p className="admin-muted" style={{ margin: '0 0 8px' }}>
+            Без уведомлений вы узнаете о новом обращении, только открыв этот
+            раздел. Игрок при этом ждёт ответа.
+          </p>
+        )}
+
+        {linkUrl && (
+          <p style={{ margin: '0 0 8px' }}>
+            <a
+              href={linkUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: '#9fb6ff', wordBreak: 'break-all' }}
+            >
+              Нажмите, чтобы подключить уведомления
+            </a>
+          </p>
+        )}
+
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {telegramLinked === false && (
+            <button
+              type="button"
+              className="admin-primary"
+              onClick={() => void connectTelegram()}
+              disabled={linkBusy}
+            >
+              {linkBusy ? 'Готовим ссылку…' : 'Подключить уведомления'}
+            </button>
+          )}
+          {telegramLinked === true && (
+            <button
+              type="button"
+              className="admin-secondary"
+              onClick={() => void disconnectTelegram()}
+              disabled={linkBusy}
+            >
+              Отключить уведомления
+            </button>
+          )}
+        </div>
+      </div>
 
       <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
         {FILTERS.map((item) => (

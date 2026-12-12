@@ -1873,6 +1873,22 @@ class AdminUser(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Чат Telegram для служебных уведомлений (новое обращение в поддержку).
+    # Nullable: админ может не подключать уведомления.
+    telegram_chat_id: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, index=True
+    )
+    # Одноразовый код привязки. Живёт в deep-link
+    # t.me/<bot>?start=admin_<код>; гасится после использования и по
+    # истечении срока. Хранится у админа, а не в отдельной таблице: код
+    # ровно один на админа, повторная генерация перезаписывает старый.
+    telegram_link_code: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+    telegram_link_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
 class AdminPermission(TimestampMixin, Base):
     __tablename__ = "admin_permissions"
 

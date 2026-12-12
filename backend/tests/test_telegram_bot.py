@@ -26,6 +26,7 @@ from sqlalchemy.orm import sessionmaker
 from app import telegram_bot
 from app.db import Base
 from app.models import (
+    AdminUser,
     GamePlayer,
     SupportMessage,
     SupportTicket,
@@ -984,6 +985,91 @@ class MenuButtonTests(unittest.TestCase):
             if item["method"] == "answerCallbackQuery"
         ]
         self.assertTrue(any("отключены" in body for body in answers))
+
+
+class AdminLinkBotTests(unittest.TestCase):
+    """Привязка чата админа через deep-link /start admin_<код>."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        self.sent: list[dict] = []
+        self._patch = patch.object(telegram_bot, "call_bot_api", self._fake_api)
+        self._patch.start()
+
+        with self.Session.begin() as session:
+            session.add(
+                AdminUser(
+                    id="admin-link-1",
+                    username="owner",
+                    password_hash="x" * 32,
+                    role="admin",
+                    is_super_admin=True,
+                    is_active=True,
+                )
+            )
+
+    def tearDown(self) -> None:
+        self._patch.stop()
+        self.engine.dispose()
+
+    def _fake_api(self, method: str, payload: dict | None = None, **_kwargs):
+        self.sent.append({"method": method, "payload": payload or {}})
+        return True
+
+    def _texts(self) -> list[str]:
+        return [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+
+    def _start(self, argument: str) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value=f"/start {argument}")
+            )
+
+    def test_valid_code_links_admin_chat(self) -> None:
+        from app.support_service import create_admin_link_code
+
+        with self.Session.begin() as session:
+            code, _ = create_admin_link_code(session, "admin-link-1")
+
+        self._start(f"admin_{code}")
+
+        with self.Session.begin() as session:
+            self.assertEqual(
+                session.get(AdminUser, "admin-link-1").telegram_chat_id,
+                CHAT_ID,
+            )
+        self.assertTrue(any("Готово" in body for body in self._texts()))
+
+    def test_unknown_code_explains(self) -> None:
+        self._start("admin_nonsense-code")
+
+        with self.Session.begin() as session:
+            self.assertIsNone(
+                session.get(AdminUser, "admin-link-1").telegram_chat_id
+            )
+        self.assertTrue(any("устарела" in body for body in self._texts()))
+
+    def test_admin_link_does_not_create_player_chat_binding(self) -> None:
+        """Привязка админа не должна выдавать себя за привязку игрока."""
+        from app.support_service import create_admin_link_code
+
+        with self.Session.begin() as session:
+            code, _ = create_admin_link_code(session, "admin-link-1")
+
+        self._start(f"admin_{code}")
+
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            # Чат игрока либо не создан, либо без player_id: админ — не игрок.
+            self.assertTrue(chat is None or chat.player_id is None)
 
 
 class NotificationTests(unittest.TestCase):

@@ -2529,3 +2529,38 @@ export async function changeSupportTicketStatus(
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<AdminSupportTicket>
 }
+
+
+/** Подключены ли у текущего админа уведомления о новых обращениях. */
+export async function getSupportTelegramStatus(): Promise<{
+  linked: boolean
+}> {
+  const response = await adminFetch('/api/v1/admin/support/telegram')
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<{ linked: boolean }>
+}
+
+/** Получить deep-link для привязки чата: админ нажимает — бот запоминает. */
+export async function createSupportTelegramLink(): Promise<{
+  link: string
+  expiresAt: string
+  ttlMinutes: number
+}> {
+  const response = await adminFetch('/api/v1/admin/support/telegram/link', {
+    method: 'POST',
+  })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<{
+    link: string
+    expiresAt: string
+    ttlMinutes: number
+  }>
+}
+
+/** Отключить уведомления в Telegram. */
+export async function unlinkSupportTelegram(): Promise<void> {
+  const response = await adminFetch('/api/v1/admin/support/telegram', {
+    method: 'DELETE',
+  })
+  if (!response.ok) throw new Error(await readError(response))
+}

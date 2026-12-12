@@ -40,14 +40,17 @@ from app.models import (
     SupportTicket,
 )
 from app.support_service import (
+    ADMIN_LINK_TTL_MINUTES,
     SUPPORT_CATEGORIES,
     SupportError,
     counts_by_status,
+    create_admin_link_code,
     get_ticket,
     list_tickets,
     player_display_name,
     set_status,
     ticket_messages,
+    unlink_admin_chat,
     unread_total,
 )
 from app.telegram_notifications import notify_support_reply
@@ -209,6 +212,74 @@ def get_support_ticket(
             messages=messages,
             admin_usernames=names,
         )
+
+
+@router.get("/telegram")
+def get_support_telegram_status(
+    admin: AdminUser = Depends(require_permission(SUPPORT_MANAGE_PERMISSION)),
+):
+    """Подключены ли у текущего админа уведомления в Telegram."""
+    with SessionLocal() as session:
+        current = session.get(AdminUser, admin.id)
+        chat_id = current.telegram_chat_id if current is not None else None
+        return {
+            "linked": chat_id is not None,
+            # Сам chat_id наружу не отдаём: админу он не нужен, а в
+            # интерфейсе бесполезен.
+            "linkedAt": None,
+        }
+
+
+@router.post("/telegram/link")
+def create_support_telegram_link(
+    admin: AdminUser = Depends(require_permission(SUPPORT_MANAGE_PERMISSION)),
+):
+    """Выдать deep-link для привязки чата.
+
+    Админ нажимает ссылку — Telegram открывает бота и отправляет /start
+    admin_<код>, бот запоминает chat_id. Команды вводить не нужно.
+    """
+    from app.telegram_bot import _bot_username
+
+    with SessionLocal.begin() as session:
+        username = _bot_username(session)
+        if not username:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Имя бота не настроено: задайте telegram.bot_username "
+                    "в настройках."
+                ),
+            )
+        code, expires_at = create_admin_link_code(session, admin.id)
+
+    return {
+        "link": f"https://t.me/{username}?start=admin_{code}",
+        "expiresAt": expires_at.isoformat(),
+        "ttlMinutes": ADMIN_LINK_TTL_MINUTES,
+    }
+
+
+@router.delete("/telegram")
+def delete_support_telegram_link(
+    request: Request,
+    admin: AdminUser = Depends(require_permission(SUPPORT_MANAGE_PERMISSION)),
+):
+    """Отключить уведомления: забыть chat_id."""
+    with SessionLocal.begin() as session:
+        unlinked = unlink_admin_chat(session, admin.id)
+        write_admin_audit(
+            session,
+            actor=admin,
+            action="support.telegram_unlinked",
+            entity_type="admin_user",
+            entity_id=admin.id,
+            request=request,
+            permission_code=SUPPORT_MANAGE_PERMISSION,
+            metadata={"wasLinked": unlinked},
+        )
+        session.flush()
+    return {"linked": False}
 
 
 class SupportReplyPayload(BaseModel):

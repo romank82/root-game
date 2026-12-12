@@ -142,6 +142,22 @@ TEXTS: dict[str, dict[str, str]] = {
             "начать — приглашение засчитается автоматически."
         ),
         "open_game": "Открыть игру",
+        "admin_linked": (
+            "Готово. Уведомления о новых обращениях в поддержку будут "
+            "приходить в этот чат."
+        ),
+        "admin_link_invalid": (
+            "Ссылка устарела или уже использована.\n"
+            "Создайте новую в админке: раздел «Поддержка»."
+        ),
+        "admin_new_ticket": (
+            "Новое обращение в поддержку №{number}\n\n"
+            "Игрок: {player}\n"
+            "Тема: {category}\n\n"
+            "{body}\n\n"
+            "Ответить: раздел «Поддержка» в админке."
+        ),
+
         "menu_title": "Что открыть?",
         "menu_game": "🎮 Игра",
         "menu_site": "🌐 Сайт",
@@ -270,6 +286,22 @@ TEXTS: dict[str, dict[str, str]] = {
             "start — the invitation will be applied automatically."
         ),
         "open_game": "Open game",
+        "admin_linked": (
+            "Done. Notifications about new support requests will arrive "
+            "in this chat."
+        ),
+        "admin_link_invalid": (
+            "This link has expired or was already used.\n"
+            "Create a new one in the admin panel: Support section."
+        ),
+        "admin_new_ticket": (
+            "New support request #{number}\n\n"
+            "Player: {player}\n"
+            "Topic: {category}\n\n"
+            "{body}\n\n"
+            "Reply: Support section in the admin panel."
+        ),
+
         "menu_title": "What to open?",
         "menu_game": "🎮 Play",
         "menu_site": "🌐 Website",
@@ -388,6 +420,19 @@ TEXTS: dict[str, dict[str, str]] = {
             "你通过邀请打开了游戏。点击下方按钮开始，邀请会自动生效。"
         ),
         "open_game": "打开游戏",
+        "admin_linked": "完成。新的客服工单通知将发送到此聊天。",
+        "admin_link_invalid": (
+            "链接已过期或已使用。\n"
+            "请在管理后台的「客服」部分创建新链接。"
+        ),
+        "admin_new_ticket": (
+            "新的客服工单 #{number}\n\n"
+            "玩家：{player}\n"
+            "主题：{category}\n\n"
+            "{body}\n\n"
+            "回复：管理后台的「客服」部分。"
+        ),
+
         "menu_title": "要打开什么？",
         "menu_game": "🎮 游戏",
         "menu_site": "🌐 网站",
@@ -826,6 +871,17 @@ def handle_start(
 
     name = _display_name(message, language)
 
+    if argument.startswith("admin_"):
+        # Привязка чата админа для уведомлений о новых обращениях.
+        # Пришли по deep-link из панели: ничего вводить не нужно.
+        from app.support_service import link_admin_chat
+
+        code = argument[len("admin_"):]
+        admin = link_admin_chat(session, code=code, chat_id=chat_id)
+        key = "admin_linked" if admin is not None else "admin_link_invalid"
+        send_message(chat_id, text(language, key), language=language)
+        return
+
     if argument.startswith("ref_"):
         # Реферальный код. Привязку делает assign_referrer при входе в игру:
         # сюда приходит только команда, а подписанный start_param передаст
@@ -1187,10 +1243,28 @@ def handle_support_message(
     number = _ticket_number(ticket.id)
     # Одно сообщение игрока = одно сообщение в тикете. Если тикет создан
     # сейчас, это первое сообщение; если дописано в открытое — continued.
-    key = "support_created" if ticket.unread_for_admin == 1 else "support_continued"
+    created = ticket.unread_for_admin == 1
+    key = "support_created" if created else "support_continued"
     send_message(
         chat_id, text(language, key, number=number), language=language
     )
+
+    if created:
+        # Уведомление админам отправляет вызывающий код ПОСЛЕ коммита:
+        # сетевой вызов не должен держать транзакцию открытой.
+        from app.support_service import SUPPORT_CATEGORIES
+
+        session.info.setdefault("support_notifications", []).append(
+            {
+                "number": number,
+                "category_title": SUPPORT_CATEGORIES.get(
+                    ticket.category, "Другое"
+                ),
+                "player_name": (player.display_name or "").strip()
+                or player.id,
+                "body": (message.get("text") or "").strip()[:300],
+            }
+        )
 
 
 def handle_unknown(session: Session, message: dict[str, Any]) -> None:

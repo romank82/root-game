@@ -5,6 +5,7 @@ import {
   archiveMinigameProfile,
   createMinigameProfile,
   getAdminMe,
+  getSupportSummary,
   listARObjects,
   listGeoZones,
   listKeyItems,
@@ -73,6 +74,10 @@ function AdminApp() {
   // Переход «из батча выплат в карточку игрока»: запоминаем, кого открыть,
   // и переключаем раздел. PlayersSection смонтируется с этим id.
   const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null)
+  // Непрочитанные обращения в поддержку. Без бейджа админ узнаёт о новом
+  // обращении, только если сам откроет раздел, — игрок при этом ждёт.
+  const [supportUnread, setSupportUnread] = useState(0)
+
   const [section, setSection] = useState<AdminSection>(() => {
     // 13.7-j: если в localStorage сохранена удалённая вкладка ('economy',
     // 'missions', 'seasons', 'chapters', 'story-nodes', 'cascade' и т.п.) —
@@ -242,6 +247,29 @@ function AdminApp() {
     admin?.isSuperAdmin === true ||
     admin?.role === 'owner' ||
     admin?.role === 'editor'
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function refreshSupportUnread() {
+      try {
+        const summary = await getSupportSummary()
+        if (!cancelled) setSupportUnread(summary.unread)
+      } catch {
+        // Счётчик — вспомогательная информация. Его сбой не должен
+        // показывать ошибку поверх рабочей админки.
+      }
+    }
+
+    void refreshSupportUnread()
+    // Опрос: обращение может прийти, пока админ работает в другом разделе.
+    // Интервал щадящий — эндпоинт считает сумму по одной таблице.
+    const timer = window.setInterval(() => void refreshSupportUnread(), 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [section])
 
   useEffect(() => {
     getAdminMe()
@@ -586,6 +614,21 @@ function AdminApp() {
               onClick={() => setSection('support')}
             >
               Поддержка
+              {supportUnread > 0 && (
+                <span
+                  style={{
+                    marginLeft: '6px',
+                    padding: '1px 6px',
+                    borderRadius: '9px',
+                    background: '#ffcf8a',
+                    color: '#1a2b23',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                  }}
+                >
+                  {supportUnread}
+                </span>
+              )}
             </button>
 
             <button

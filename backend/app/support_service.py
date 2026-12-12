@@ -18,12 +18,14 @@ SupportMessage, без отдельного счётчика.
 from __future__ import annotations
 
 import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AdminUser,
     GamePlayer,
     SUPPORT_AUTHOR_ADMIN,
     SUPPORT_AUTHOR_PLAYER,
@@ -53,6 +55,11 @@ MAX_BODY_LENGTH = 4_000
 MAX_MESSAGES_PER_HOUR = 20
 MAX_MESSAGES_PER_TICKET = 200
 MAX_OPEN_TICKETS_PER_PLAYER = 1
+
+# Срок жизни кода привязки админского чата. Пятнадцати минут хватает, чтобы
+# нажать ссылку; короткий срок не даёт старой ссылке из переписки навсегда
+# остаться способом подписать чужой чат на админские уведомления.
+ADMIN_LINK_TTL_MINUTES = 15
 
 
 class SupportError(Exception):
@@ -90,6 +97,21 @@ def normalize_body(raw: str | None) -> str:
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    """Привести время из БД к aware-UTC.
+
+    PostgreSQL с ``timezone=True`` возвращает aware-datetime, а SQLite —
+    naive. Без нормализации сравнение с ``_utcnow()`` падает с TypeError,
+    и привязка чата ломается в локальной среде, работая на проде. Такое
+    расхождение хуже явной ошибки: баг виден только у одного из двух.
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def _new_id(prefix: str) -> str:
@@ -401,6 +423,79 @@ def unread_total(session: Session) -> int:
         )
         or 0
     )
+
+
+def create_admin_link_code(session: Session, admin_id: str) -> tuple[str, datetime]:
+    """Выдать одноразовый код привязки чата. Возвращает (код, срок).
+
+    Код кладётся в deep-link ``t.me/<bot>?start=admin_<код>``: админу не
+    нужно вводить команды, достаточно нажать ссылку.
+    """
+    admin = session.get(AdminUser, admin_id)
+    if admin is None:
+        raise SupportError("admin_not_found", "Администратор не найден.", 404)
+
+    # token_urlsafe даёт [A-Za-z0-9_-] — ровно тот алфавит, который Telegram
+    # принимает в start-параметре.
+    code = secrets.token_urlsafe(24)
+    expires_at = _utcnow() + timedelta(minutes=ADMIN_LINK_TTL_MINUTES)
+    admin.telegram_link_code = code
+    admin.telegram_link_expires_at = expires_at
+    session.flush()
+    return code, expires_at
+
+
+def link_admin_chat(session: Session, *, code: str, chat_id: int) -> AdminUser | None:
+    """Привязать чат к админу по коду. None — код неизвестен или истёк.
+
+    Код гасится при успехе: повторное нажатие той же ссылки не перепривяжет
+    чат к другому аккаунту.
+    """
+    if not code:
+        return None
+    admin = session.scalar(
+        select(AdminUser).where(AdminUser.telegram_link_code == code)
+    )
+    if admin is None:
+        return None
+    expires_at = _as_utc(admin.telegram_link_expires_at)
+    if expires_at is not None and expires_at < _utcnow():
+        # Истёкший код не принимаем, но и не оставляем мусором в базе.
+        admin.telegram_link_code = None
+        admin.telegram_link_expires_at = None
+        session.flush()
+        return None
+    if not admin.is_active or admin.is_deleted:
+        return None
+
+    admin.telegram_chat_id = chat_id
+    admin.telegram_link_code = None
+    admin.telegram_link_expires_at = None
+    session.flush()
+    return admin
+
+
+def unlink_admin_chat(session: Session, admin_id: str) -> bool:
+    """Отключить уведомления: забыть chat_id."""
+    admin = session.get(AdminUser, admin_id)
+    if admin is None:
+        return False
+    had_chat = admin.telegram_chat_id is not None
+    admin.telegram_chat_id = None
+    session.flush()
+    return had_chat
+
+
+def admin_notification_chat_ids(session: Session) -> list[int]:
+    """Чаты админов, подключивших уведомления о новых обращениях."""
+    rows = session.scalars(
+        select(AdminUser.telegram_chat_id).where(
+            AdminUser.telegram_chat_id.is_not(None),
+            AdminUser.is_active.is_(True),
+            AdminUser.is_deleted.is_(False),
+        )
+    ).all()
+    return [int(chat_id) for chat_id in rows if chat_id is not None]
 
 
 def chat_for_player(session: Session, player_id: str) -> TelegramBotChat | None:

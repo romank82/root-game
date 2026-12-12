@@ -133,6 +133,63 @@ def notify_withdrawal_failed(
     )
 
 
+def notify_admins_new_ticket(
+    *,
+    number: str,
+    category_title: str,
+    player_name: str,
+    body: str,
+) -> int:
+    """Сообщить админам о новом обращении. Возвращает число доставок.
+
+    Зачем: раздел «Поддержка» требует, чтобы админ сам зашёл в панель.
+    Игрок пишет и ждёт, а админ может не заглядывать сутками.
+
+    Читаем chat_id админов в короткой сессии и закрываем её до отправки:
+    сетевой вызов не должен держать транзакцию.
+
+    Ошибка доставки одному админу не мешает остальным, и никогда не
+    пробрасывается наружу: обращение уже сохранено.
+    """
+    from app.support_service import admin_notification_chat_ids
+
+    try:
+        with SessionLocal.begin() as session:
+            chat_ids = admin_notification_chat_ids(session)
+    except Exception as error:  # noqa: BLE001 — уведомление не критично
+        logger.warning("Не удалось прочитать чаты админов: %s", error)
+        return 0
+
+    if not chat_ids:
+        # Никто не подключил уведомления — это нормальное состояние,
+        # а не ошибка: раздел работает и без них.
+        return 0
+
+    delivered = 0
+    for chat_id in chat_ids:
+        try:
+            send_message(
+                chat_id,
+                text(
+                    "ru",
+                    "admin_new_ticket",
+                    number=number,
+                    player=player_name,
+                    category=category_title,
+                    body=body,
+                ),
+                language="ru",
+            )
+            delivered += 1
+        except Exception as error:  # noqa: BLE001 — один чат не должен ломать остальные
+            logger.warning(
+                "Уведомление админу не отправлено (chat_id=%s): %s",
+                chat_id,
+                error,
+            )
+    return delivered
+
+
 def notify_support_reply(
     player_id: str,
     *,
