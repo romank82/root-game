@@ -25,7 +25,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import telegram_bot
 from app.db import Base
-from app.models import GamePlayer, TelegramBotChat
+from app.models import GamePlayer, SystemSetting, TelegramBotChat
 from app.telegram_bot import (
     SUPPORTED_LANGUAGES,
     TEXTS,
@@ -171,9 +171,36 @@ class BotCommandTests(unittest.TestCase):
         payload = self.sent[0]["payload"]
         self.assertEqual(payload["chat_id"], CHAT_ID)
         self.assertIn("ROOT Game", payload["text"])
-        # Кнопка открывает игру.
+        # Кнопка открывает игру как Mini App.
+        #
+        # Тип именно web_app, а не url: с url Telegram открывает страницу
+        # в обычном веб-вьюере, игра грузится без initData и не работает.
         button = payload["reply_markup"]["inline_keyboard"][0][0]
-        self.assertEqual(button["url"], telegram_bot.GAME_URL)
+        self.assertEqual(button["web_app"]["url"], telegram_bot.GAME_URL)
+        self.assertNotIn("url", button)
+
+    def test_keyboard_has_invite_and_rules(self) -> None:
+        """Под сообщением — приглашение друга и правила."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+
+        rows = self.sent[0]["payload"]["reply_markup"]["inline_keyboard"]
+        callbacks = [
+            button.get("callback_data")
+            for row in rows
+            for button in row
+            if button.get("callback_data")
+        ]
+        self.assertIn("invite", callbacks)
+        urls = [
+            button.get("url")
+            for row in rows
+            for button in row
+            if button.get("url")
+        ]
+        self.assertIn(telegram_bot.RULES_URL, urls)
 
     def test_start_remembers_chat_with_language(self) -> None:
         with self.Session.begin() as session:
@@ -299,6 +326,202 @@ class BotCommandTests(unittest.TestCase):
 
         self.assertTrue(handled)
         self.assertIn("ROOT Game", self._last_text())
+
+
+class CallbackTests(unittest.TestCase):
+    """Нажатия на кнопки: приглашение друга и выбор языка."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        self.sent: list[dict] = []
+        self._send_patch = patch.object(
+            telegram_bot, "call_bot_api", self._fake_api
+        )
+        self._send_patch.start()
+
+    def tearDown(self) -> None:
+        self._send_patch.stop()
+        self.engine.dispose()
+
+    def _fake_api(self, method: str, payload: dict | None = None, **_kwargs):
+        self.sent.append({"method": method, "payload": payload or {}})
+        return True
+
+    def _callback(self, data: str, language_code: str = "ru") -> dict:
+        return {
+            "id": "cb-1",
+            "from": {
+                "id": TELEGRAM_USER_ID,
+                "is_bot": False,
+                "language_code": language_code,
+            },
+            "message": {
+                "message_id": 10,
+                "chat": {"id": CHAT_ID, "type": "private"},
+            },
+            "data": data,
+        }
+
+    def _sent_methods(self) -> list[str]:
+        return [item["method"] for item in self.sent]
+
+    def _answer_text(self) -> str:
+        for item in self.sent:
+            if item["method"] == "answerCallbackQuery":
+                return item["payload"].get("text", "")
+        return ""
+
+    def test_callback_is_answered(self) -> None:
+        """Без ответа кнопка «крутится» — Telegram считает нажатие сбоем."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("invite"))
+
+        self.assertIn("answerCallbackQuery", self._sent_methods())
+
+    def test_invite_without_player_explains(self) -> None:
+        """Чат не привязан к игроку -> ссылки нет, но ответ понятный.
+
+        Рефералка включена: иначе обработчик остановится раньше и сообщит
+        «программа отключена» — это отдельный тест.
+        """
+        with self.Session.begin() as session:
+            session.add(
+                SystemSetting(
+                    key="referral.enabled",
+                    value_json=True,
+                    value_type="boolean",
+                    category="referral",
+                    title="Рефералка",
+                    description="тест",
+                    is_sensitive=False,
+                    status="active",
+                )
+            )
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("invite"))
+
+        bodies = [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+        self.assertTrue(any("откройте игру" in body.lower() for body in bodies))
+
+    def test_invite_builds_referral_link(self) -> None:
+        """Привязанный игрок получает персональную ссылку."""
+        with self.Session.begin() as session:
+            session.add(
+                GamePlayer(
+                    id="player-inv-1",
+                    display_name="Игрок",
+                    auth_provider="telegram",
+                    external_id=str(TELEGRAM_USER_ID),
+                    status="active",
+                )
+            )
+            session.add(
+                TelegramBotChat(
+                    chat_id=CHAT_ID,
+                    player_id="player-inv-1",
+                    notifications_enabled=True,
+                    language="ru",
+                )
+            )
+            # Рефералка включена, имя бота в CMS.
+            session.add(
+                SystemSetting(
+                    key="referral.enabled",
+                    value_json=True,
+                    value_type="boolean",
+                    category="referral",
+                    title="Рефералка",
+                    description="тест",
+                    is_sensitive=False,
+                    status="active",
+                )
+            )
+            session.add(
+                SystemSetting(
+                    key="telegram.bot_username",
+                    value_json="TestBot",
+                    value_type="string",
+                    category="telegram",
+                    title="Имя бота",
+                    description="тест",
+                    is_sensitive=False,
+                    status="active",
+                )
+            )
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("invite"))
+
+        bodies = [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+        self.assertTrue(
+            any("t.me/TestBot?start=ref_player-inv-1" in body for body in bodies)
+        )
+
+    def test_invite_disabled_referral_program(self) -> None:
+        """Рефералка выключена: не выдаём мёртвую ссылку."""
+        with self.Session.begin() as session:
+            session.add(
+                SystemSetting(
+                    key="referral.enabled",
+                    value_json=False,
+                    value_type="boolean",
+                    category="referral",
+                    title="Рефералка",
+                    description="тест",
+                    is_sensitive=False,
+                    status="active",
+                )
+            )
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("invite"))
+
+        bodies = [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+        self.assertTrue(any("отключена" in body for body in bodies))
+
+    def test_language_switch_saves_and_confirms(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("lang:en"))
+
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertEqual(chat.language, "en")
+        self.assertEqual(self._answer_text(), "Language saved.")
+
+    def test_language_switch_to_chinese(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("lang:zh"))
+
+        with self.Session.begin() as session:
+            self.assertEqual(
+                session.get(TelegramBotChat, CHAT_ID).language, "zh"
+            )
+
+    def test_unknown_callback_answered_without_crash(self) -> None:
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_callback_query(
+                session, self._callback("unknown-button")
+            )
+
+        self.assertFalse(handled)
+        self.assertIn("answerCallbackQuery", self._sent_methods())
 
 
 class NotificationTests(unittest.TestCase):

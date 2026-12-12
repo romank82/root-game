@@ -84,7 +84,7 @@ class TelegramWebhookTests(unittest.TestCase):
         команда бота (см. _update_bot_command), поэтому для проверки
         «игнорируем всё прочее» нужен действительно посторонний тип.
         """
-        return {"callback_query": {"id": "cb-1", "data": "x"}}
+        return {"edited_message": {"message_id": 1, "text": "x"}}
 
     @staticmethod
     def _update_bot_command() -> dict:
@@ -176,6 +176,23 @@ class TelegramWebhookTests(unittest.TestCase):
         self.assertEqual(result, {"ok": True})
         self.mock_successful_payment.assert_called_once_with(update)
         self.mock_pre_checkout.assert_not_called()
+
+    def test_webhook_callback_query_routes_to_bot(self) -> None:
+        """callback_query — нажатие кнопки: обработчик вызывается."""
+        update = {"callback_query": {"id": "cb-1", "data": "invite"}}
+        with (
+            patch("app.main.settings", _dev_settings()),
+            patch("app.main.handle_callback_query") as callback_handler,
+            patch("app.main.SessionLocal") as session_local,
+        ):
+            session_local.begin.return_value.__enter__.return_value = object()
+            result = self._call(request_headers={}, update=update)
+
+        self.assertEqual(result, {"ok": True})
+        callback_handler.assert_called_once()
+        self.assertEqual(
+            callback_handler.call_args[0][1], update["callback_query"]
+        )
 
     def test_webhook_unknown_update_ignored(self) -> None:
         """Посторонний update (callback_query) -> 200, ничего не вызывается."""

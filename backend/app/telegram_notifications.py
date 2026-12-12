@@ -133,6 +133,25 @@ def notify_withdrawal_failed(
     )
 
 
+def notify_deposit_credited(
+    player_id: str,
+    *,
+    amount_nano: int | None,
+    balance_nano: int | None = None,
+) -> bool:
+    """Пополнение зачислено: игрок ждал подтверждения перевода TON.
+
+    Сумма и баланс — из nanoROOT, чтобы дробные значения не округлялись
+    вниз до нуля.
+    """
+    return _deliver(
+        player_id,
+        "notification_deposit_credited",
+        amount=format_root(amount_nano),
+        balance=format_root(balance_nano),
+    )
+
+
 def notify_trade_completed(
     seller_id: str,
     *,

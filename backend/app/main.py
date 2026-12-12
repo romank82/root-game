@@ -129,7 +129,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from app.telegram_bot import handle_text_message
+from app.telegram_bot import handle_callback_query, handle_text_message
 from app.telegram_auth import (
     TelegramAuthError,
     create_session_token,
@@ -2698,8 +2698,18 @@ def telegram_webhook(request: Request, update: dict):
             except Exception as error:  # noqa: BLE001 — бот не должен падать
                 logger.exception("Telegram bot handler error: %s", error)
             return {"ok": True}
+        elif isinstance(update.get("callback_query"), dict):
+            # Нажатия на кнопки бота: приглашение друга, выбор языка.
+            # Без обработки кнопки «крутятся» и Telegram считает нажатие
+            # недоставленным.
+            try:
+                with SessionLocal.begin() as session:
+                    handle_callback_query(session, update["callback_query"])
+            except Exception as error:  # noqa: BLE001 — бот не должен падать
+                logger.exception("Telegram callback handler error: %s", error)
+            return {"ok": True}
         else:
-            # Прочие типы update (callback_query, my_chat_member, ...).
+            # Прочие типы update (my_chat_member, edited_message, ...).
             return {"ok": True}
     except ValidationError:
         raise HTTPException(

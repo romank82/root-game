@@ -54,6 +54,7 @@ from app.deposit_service import (
 )
 from app.mission_engine import MissionEngineError
 from app.models import TonPollCursor
+from app.telegram_notifications import notify_deposit_credited
 from app.ton_service import _TonCenterProvider, get_jetton_wallet_address
 
 logger = logging.getLogger(__name__)
@@ -200,6 +201,8 @@ async def poll_once(session: Session) -> int:
 
     provider = _TonCenterProvider(settings.ton_api_endpoint)
     processed = 0
+    # (player_id, amount_nano) зачисленных депозитов — для уведомлений.
+    credited: list[tuple[str, int | None]] = []
     try:
         # 4. Где искать: jetton-кошелёк сейфа, а не адрес владельца.
         try:
@@ -219,10 +222,21 @@ async def poll_once(session: Session) -> int:
             try:
                 parsed = await provider.parse_jetton_transfer(tx, session)
                 if parsed is not None:
-                    process_incoming_transfer(
+                    deposit = process_incoming_transfer(
                         session, parsed, expected_destination=jetton_wallet
                     )
                     processed += 1
+                    # Запоминаем зачисленные депозиты: уведомление отправим
+                    # ПОСЛЕ коммита, иначе сетевой вызов держал бы
+                    # транзакцию с блокировкой кошелька открытой.
+                    if (
+                        deposit is not None
+                        and deposit.status == "confirmed"
+                        and deposit.player_id
+                    ):
+                        credited.append(
+                            (deposit.player_id, parsed.get("amount_nano"))
+                        )
             except TRANSIENT_ERRORS as error:
                 # Сеть/лимит TonCenter подвёл — это не свойство транзакции.
                 # Курсор НЕ двигаем и прерываем проход: следующая итерация
@@ -249,6 +263,17 @@ async def poll_once(session: Session) -> int:
         session.commit()
     finally:
         await provider.aclose()
+
+    # Деньги уже в базе — сообщаем игрокам. Ошибка доставки не влияет на
+    # зачисление: send_message гасит ошибки Bot API, а _deliver не бросает.
+    for player_id, amount_nano in credited:
+        try:
+            notify_deposit_credited(player_id, amount_nano=amount_nano)
+        except Exception as error:  # noqa: BLE001 — поллер не должен падать
+            logger.warning(
+                "Deposit poller: уведомление о зачислении не отправлено: %s",
+                error,
+            )
 
     return processed
 

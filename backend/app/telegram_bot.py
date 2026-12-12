@@ -42,13 +42,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import GamePlayer, TelegramBotChat
+from app.models import GamePlayer, TelegramBotChat, SystemSetting
 
 logger = logging.getLogger(__name__)
 
 # Адрес игры — тот же, что в кнопке меню Mini App (docs/site-structure.md).
 # Вынесен константой: это адрес инфраструктуры, а не игровое правило.
 GAME_URL = "https://himeraprotocol.pro/game"
+
+# Правила и политика: страницы сайта уже существуют (site/terms.html,
+# site/privacy.html), бот просто даёт на них ссылку.
+RULES_URL = "https://himeraprotocol.pro/terms"
+PRIVACY_URL = "https://himeraprotocol.pro/privacy"
 
 # Поддерживаемые языки бота. Совпадают с языками контента игры.
 SUPPORTED_LANGUAGES = ("ru", "en", "zh")
@@ -60,6 +65,25 @@ DEFAULT_LANGUAGE = "ru"
 TEXTS: dict[str, dict[str, str]] = {
     "ru": {
         "friend": "друг",
+        "invite_button": "Пригласить друга",
+        "rules_button": "Правила",
+        "invite_title": (
+            "Ваша ссылка для приглашения:\n\n"
+            "<code>{link}</code>\n\n"
+            "Отправьте её другу. Когда он наберёт {threshold} заработанных "
+            "ROOT, вы получите {reward} ROOT."
+        ),
+        "invite_disabled": (
+            "Реферальная программа сейчас отключена.\n"
+            "Следите за новостями в игре."
+        ),
+        "invite_share": "Поделиться",
+        "invite_share_text": "Присоединяйся к ROOT Game!",
+        "invite_no_player": (
+            "Сначала откройте игру — после этого появится ваша ссылка."
+        ),
+        "language_title": "Выберите язык / Choose language / 选择语言",
+        "language_saved": "Язык сохранён.",
         "greeting": (
             "Привет, {name}!\n\n"
             "Это ROOT Game — игра с дополненной реальностью, где миссии "
@@ -81,8 +105,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "Что я умею:\n\n"
             "/start — открыть игру\n"
+            "/invite — пригласить друга\n"
             "/help — эта справка\n"
             "/settings — уведомления\n"
+            "/language — язык\n"
             "/stop — отключить уведомления\n\n"
             "Игра открывается кнопкой ниже."
         ),
@@ -102,7 +128,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Уведомления снова включены.",
         "unknown_command": (
             "Не знаю такой команды.\n\n"
-            "Доступно: /start, /help, /settings, /stop"
+            "Доступно: /start, /invite, /help, /settings, /language, /stop"
+        ),
+        "notification_deposit_credited": (
+            "Пополнение зачислено\n\n"
+            "+{amount} ROOT\n"
+            "Баланс: {balance} ROOT\n\n"
+            "Спасибо! ROOT уже в игре."
         ),
         "notification_withdrawal_sent": (
             "Выплата отправлена\n\n"
@@ -124,6 +156,25 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "en": {
         "friend": "friend",
+        "invite_button": "Invite a friend",
+        "rules_button": "Rules",
+        "invite_title": (
+            "Your invite link:\n\n"
+            "<code>{link}</code>\n\n"
+            "Send it to a friend. Once they earn {threshold} ROOT, "
+            "you get {reward} ROOT."
+        ),
+        "invite_disabled": (
+            "The referral program is currently disabled.\n"
+            "Watch for news in the game."
+        ),
+        "invite_share": "Share",
+        "invite_share_text": "Join ROOT Game!",
+        "invite_no_player": (
+            "Open the game first — your link will appear after that."
+        ),
+        "language_title": "Choose language / Выберите язык / 选择语言",
+        "language_saved": "Language saved.",
         "greeting": (
             "Hi, {name}!\n\n"
             "This is ROOT Game — an augmented reality game where missions "
@@ -145,8 +196,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "What I can do:\n\n"
             "/start — open the game\n"
+            "/invite — invite a friend\n"
             "/help — this help\n"
             "/settings — notifications\n"
+            "/language — language\n"
             "/stop — disable notifications\n\n"
             "The game opens with the button below."
         ),
@@ -166,7 +219,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Notifications are on again.",
         "unknown_command": (
             "Unknown command.\n\n"
-            "Available: /start, /help, /settings, /stop"
+            "Available: /start, /invite, /help, /settings, /language, /stop"
+        ),
+        "notification_deposit_credited": (
+            "Deposit credited\n\n"
+            "+{amount} ROOT\n"
+            "Balance: {balance} ROOT\n\n"
+            "Thank you! ROOT is now in the game."
         ),
         "notification_withdrawal_sent": (
             "Payout sent\n\n"
@@ -188,6 +247,22 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "zh": {
         "friend": "朋友",
+        "invite_button": "邀请朋友",
+        "rules_button": "规则",
+        "invite_title": (
+            "你的邀请链接：\n\n"
+            "<code>{link}</code>\n\n"
+            "发给朋友。当他赚取 {threshold} ROOT 后，你将获得 {reward} ROOT。"
+        ),
+        "invite_disabled": (
+            "推荐计划目前已关闭。\n"
+            "请关注游戏内的消息。"
+        ),
+        "invite_share": "分享",
+        "invite_share_text": "加入 ROOT Game！",
+        "invite_no_player": "请先打开游戏，之后会出现你的链接。",
+        "language_title": "选择语言 / Choose language / Выберите язык",
+        "language_saved": "语言已保存。",
         "greeting": (
             "你好，{name}！\n\n"
             "这里是 ROOT Game——一款增强现实游戏，任务与真实地点绑定。\n\n"
@@ -206,8 +281,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "我可以做这些：\n\n"
             "/start — 打开游戏\n"
+            "/invite — 邀请朋友\n"
             "/help — 本帮助\n"
             "/settings — 通知设置\n"
+            "/language — 语言\n"
             "/stop — 关闭通知\n\n"
             "游戏通过下方按钮打开。"
         ),
@@ -227,7 +304,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "通知已重新开启。",
         "unknown_command": (
             "未知命令。\n\n"
-            "可用：/start、/help、/settings、/stop"
+            "可用：/start、/invite、/help、/settings、/language、/stop"
+        ),
+        "notification_deposit_credited": (
+            "充值已到账\n\n"
+            "+{amount} ROOT\n"
+            "余额：{balance} ROOT\n\n"
+            "谢谢！ROOT 已进入游戏。"
         ),
         "notification_withdrawal_sent": (
             "提现已发送\n\n"
@@ -338,15 +421,31 @@ def call_bot_api(
 
 
 def _game_button(language: str | None) -> dict[str, Any]:
-    """Кнопка «Открыть игру» под сообщением."""
+    """Клавиатура под сообщением: игра, приглашение, правила.
+
+    ВАЖНО: кнопка игры — тип ``web_app``, а не ``url``. С ``url`` Telegram
+    открывает страницу в обычном веб-вьюере, без окружения Mini App: игра
+    загружается, но не получает initData и не авторизуется — выглядит как
+    «кнопка не работает». ``web_app`` запускает игру как приложение.
+    """
     return {
         "inline_keyboard": [
             [
                 {
                     "text": text(language, "open_game"),
-                    "url": GAME_URL,
+                    "web_app": {"url": GAME_URL},
                 }
-            ]
+            ],
+            [
+                {
+                    "text": text(language, "invite_button"),
+                    "callback_data": "invite",
+                },
+                {
+                    "text": text(language, "rules_button"),
+                    "url": RULES_URL,
+                },
+            ],
         ]
     }
 
@@ -421,6 +520,41 @@ def remember_chat(
         row.notifications_enabled = enable_notifications
     row.last_seen_at = _utcnow()
     return row
+
+
+def _read_setting_value(session: Session, key: str, fallback: Any) -> Any:
+    """Активное значение настройки либо fallback.
+
+    Читаем сами, а не через helpers других сервисов: те возвращают
+    значения в своих единицах и тянут лишние импорты. Здесь нужны два
+    ключа рефералки, и этого достаточно.
+    """
+    row = session.get(SystemSetting, key)
+    if row is not None and row.status == "active":
+        return row.value_json
+    return fallback
+
+
+def _bot_username(session: Session) -> str:
+    """Username бота без @: CMS перекрывает env (CMS-first)."""
+    from app.referral_service import TELEGRAM_BOT_USERNAME_KEY
+
+    cms_value = _read_setting_value(session, TELEGRAM_BOT_USERNAME_KEY, "")
+    username = (
+        cms_value if isinstance(cms_value, str) and cms_value.strip() else ""
+    ) or (settings.telegram_bot_username or "")
+    username = username.strip()
+    if username.startswith("@"):
+        username = username[1:].strip()
+    return username
+
+
+def _referral_link(session: Session, player_id: str) -> str | None:
+    """Персональная ссылка приглашения: t.me/<bot>?start=ref_<id>."""
+    username = _bot_username(session)
+    if not username:
+        return None
+    return f"https://t.me/{username}?start=ref_{player_id}"
 
 
 def _find_player_by_telegram_id(
@@ -583,12 +717,205 @@ def handle_stop(session: Session, message: dict[str, Any]) -> None:
     send_message(chat_id, text(language, "stopped"), language=language)
 
 
+def handle_invite(session: Session, chat_id: int, language: str | None) -> None:
+    """Показать персональную реферальную ссылку.
+
+    Ссылку собираем из CMS-настройки telegram.bot_username с фолбэком на
+    env: фронт имя бота не хардкодит, и бот тоже не должен.
+    """
+    from app.referral_service import (
+        DEFAULT_EARNED_THRESHOLD,
+        DEFAULT_REFERRAL_REWARD_ROOT,
+        EARNED_THRESHOLD_KEY,
+        REFERRAL_ENABLED_KEY,
+        REFERRAL_REWARD_ROOT_KEY,
+    )
+
+    enabled = _read_setting_value(session, REFERRAL_ENABLED_KEY, False)
+    if not enabled:
+        send_message(chat_id, text(language, "invite_disabled"), language=language)
+        return
+
+    chat = session.get(TelegramBotChat, chat_id)
+    player_id = chat.player_id if chat is not None else None
+    if not player_id:
+        send_message(
+            chat_id,
+            text(language, "invite_no_player"),
+            language=language,
+            with_game_button=True,
+        )
+        return
+
+    link = _referral_link(session, player_id)
+    if link is None:
+        # Бот не знает своего username (не задан ни в CMS, ни в env).
+        logger.warning("Приглашение: telegram.bot_username не задан")
+        send_message(
+            chat_id,
+            text(language, "invite_no_player"),
+            language=language,
+            with_game_button=True,
+        )
+        return
+
+    reward = _read_setting_value(
+        session, REFERRAL_REWARD_ROOT_KEY, DEFAULT_REFERRAL_REWARD_ROOT
+    )
+    threshold = _read_setting_value(
+        session, EARNED_THRESHOLD_KEY, DEFAULT_EARNED_THRESHOLD
+    )
+
+    body = text(
+        language,
+        "invite_title",
+        link=link,
+        reward=reward,
+        threshold=threshold,
+    )
+    # Кнопка «Поделиться» открывает системный диалог пересылки Telegram.
+    share_url = (
+        "https://t.me/share/url?url="
+        f"{link}&text={text(language, 'invite_share_text')}"
+    )
+    payload = {
+        "chat_id": chat_id,
+        "text": body,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": {
+            "inline_keyboard": [
+                [{"text": text(language, "invite_share"), "url": share_url}],
+                [
+                    {
+                        "text": text(language, "open_game"),
+                        "web_app": {"url": GAME_URL},
+                    }
+                ],
+            ]
+        },
+    }
+    try:
+        call_bot_api("sendMessage", payload)
+    except TelegramBotError as exc:
+        logger.info("Приглашение не отправлено: %s", exc)
+
+
+def handle_language_menu(chat_id: int, language: str | None) -> None:
+    """Показать выбор языка кнопками."""
+    payload = {
+        "chat_id": chat_id,
+        "text": text(language, "language_title"),
+        "reply_markup": {
+            "inline_keyboard": [
+                [
+                    {"text": "Русский", "callback_data": "lang:ru"},
+                    {"text": "English", "callback_data": "lang:en"},
+                    {"text": "中文", "callback_data": "lang:zh"},
+                ]
+            ]
+        },
+    }
+    try:
+        call_bot_api("sendMessage", payload)
+    except TelegramBotError as exc:
+        logger.info("Выбор языка не отправлен: %s", exc)
+
+
 def handle_unknown(session: Session, message: dict[str, Any]) -> None:
     chat_id = (message.get("chat") or {}).get("id")
     if not isinstance(chat_id, int):
         return
     language = (message.get("from") or {}).get("language_code")
     send_message(chat_id, text(language, "unknown_command"), language=language)
+
+
+# ---------------------------------------------------------------------------
+# Нажатия на кнопки (callback_query)
+# ---------------------------------------------------------------------------
+
+
+def answer_callback_query(callback_id: str, body: str = "") -> None:
+    """Обязательный ответ на нажатие кнопки.
+
+    Если не ответить, у пользователя кнопка «крутится» и Telegram считает
+    нажатие недоставленным.
+    """
+    payload: dict[str, Any] = {"callback_query_id": callback_id}
+    if body:
+        payload["text"] = body
+    try:
+        call_bot_api("answerCallbackQuery", payload)
+    except TelegramBotError as exc:
+        logger.info("answerCallbackQuery не доставлен: %s", exc)
+
+
+def handle_callback_query(session: Session, callback_query: dict[str, Any]) -> bool:
+    """Разобрать нажатие кнопки. True — обработано.
+
+    Поддерживаемые кнопки:
+
+      * ``invite`` — показать персональную реферальную ссылку;
+      * ``lang:<код>`` — сменить язык интерфейса бота.
+    """
+    callback_id = callback_query.get("id")
+    data = callback_query.get("data")
+    message = callback_query.get("message") or {}
+    chat_id = (message.get("chat") or {}).get("id")
+
+    if not isinstance(callback_id, str):
+        return False
+    if not isinstance(data, str):
+        # Кнопки без data (например, ссылки) не приходят в callback_query.
+        return False
+
+    sender = callback_query.get("from") or {}
+    language = sender.get("language_code")
+    sender_id = sender.get("id")
+
+    player = (
+        _find_player_by_telegram_id(session, str(sender_id))
+        if sender_id is not None
+        else None
+    )
+
+    if data == "invite":
+        answer_callback_query(callback_id)
+        if isinstance(chat_id, int):
+            # Привязываем чат к игроку на случай, если /start не сработал
+            # (например, чат открыт по кнопке меню).
+            remember_chat(
+                session,
+                chat_id=chat_id,
+                player_id=player.id if player is not None else None,
+                language=language,
+            )
+            handle_invite(session, chat_id, language)
+        return True
+
+    if data.startswith("lang:"):
+        code = data[len("lang:"):]
+        normalized = normalize_language(code)
+        answer_callback_query(callback_id, text(normalized, "language_saved"))
+        if isinstance(chat_id, int):
+            remember_chat(
+                session,
+                chat_id=chat_id,
+                player_id=player.id if player is not None else None,
+                language=normalized,
+            )
+            # Язык берём из сохранённого значения, а не из Telegram:
+            # иначе ответ снова окажется на автоматически определённом языке.
+            send_message(
+                chat_id,
+                text(normalized, "language_saved"),
+                language=normalized,
+                with_game_button=True,
+            )
+        return True
+
+    answer_callback_query(callback_id)
+    return False
 
 
 def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
@@ -614,6 +941,18 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
     if command == "/stop":
         handle_stop(session, message)
         return True
+    if command == "/invite":
+        chat_id = (message.get("chat") or {}).get("id")
+        if isinstance(chat_id, int):
+            language = (message.get("from") or {}).get("language_code")
+            handle_invite(session, chat_id, language)
+        return True
+    if command == "/language":
+        chat_id = (message.get("chat") or {}).get("id")
+        if isinstance(chat_id, int):
+            language = (message.get("from") or {}).get("language_code")
+            handle_language_menu(chat_id, language)
+        return True
 
     handle_unknown(session, message)
     return True
@@ -627,8 +966,10 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
 # хранит один набор на бота, поэтому берём русский как основной.
 BOT_COMMANDS: list[dict[str, str]] = [
     {"command": "start", "description": "Открыть игру / Open game"},
+    {"command": "invite", "description": "Пригласить друга / Invite"},
     {"command": "help", "description": "Справка / Help"},
     {"command": "settings", "description": "Уведомления / Notifications"},
+    {"command": "language", "description": "Язык / Language"},
     {"command": "stop", "description": "Отключить уведомления / Stop"},
 ]
 
@@ -660,7 +1001,7 @@ def register_webhook(public_base_url: str, secret_token: str) -> None:
     """
     payload: dict[str, Any] = {
         "url": f"{public_base_url.rstrip('/')}/webhook/telegram",
-        "allowed_updates": ["message", "pre_checkout_query"],
+        "allowed_updates": ["message", "callback_query", "pre_checkout_query"],
         # Не сбрасывать очередь при повторной установке: сообщения,
         # пришедшие между вызовами, не должны потеряться.
         "drop_pending_updates": False,
