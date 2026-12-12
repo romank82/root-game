@@ -5,8 +5,15 @@ Wants=postgresql.service
 
 [Service]
 Type=simple
-User=deployer
-Group=deployer
+# Без User=: на сервере нет непривилегированного пользователя, каталог
+# /opt/root-game принадлежит root, и остальные юниты (поллер депозитов,
+# очистка торговли, бэкап БД) тоже работают от root. Раньше здесь стоял
+# User=deployer — такого пользователя на проде нет, поэтому юнит нельзя
+# было ставить автоматически: сервис не запустился бы. Из-за этого
+# deploy.sh только перезапускал сервис, но никогда не обновлял юнит, и
+# правки юнита до прода не доезжали.
+# Переход на отдельного пользователя — отдельная задача: нужен chown
+# каталога, venv, .env и прав в PostgreSQL.
 WorkingDirectory=/opt/root-game/backend
 EnvironmentFile=/opt/root-game/backend/.env
 Environment=PYTHONUNBUFFERED=1

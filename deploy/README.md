@@ -155,7 +155,16 @@ pnpm run build
 
 ## 7. systemd
 
+**На уже работающем сервере этот раздел выполнять не нужно.**
+`deploy/deploy.sh` (шаг 6) сам устанавливает и обновляет все юниты из
+`deploy/`: сравнивает с установленными, при отличии копирует, делает
+`daemon-reload`, включает автозапуск и перезапускает. Достаточно
+`git pull && npm run build`.
+
+Раздел ниже — только для **первичной** настройки чистой машины.
+
 ```bash
+# Основной сервис (FastAPI за gunicorn).
 sudo cp /opt/root-game/deploy/root-game.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now root-game
@@ -166,9 +175,15 @@ sudo cp /opt/root-game/deploy/root-game-deposit-poller.service /etc/systemd/syst
 sudo systemctl daemon-reload
 sudo systemctl enable --now root-game-deposit-poller
 
-# Ежедневный бэкап БД (systemd-таймер 03:30 UTC, хранение 14 дней)
-# На текущем сервере всё работает от root (нет пользователя deployer),
-# поэтому юниты не задают User= и запускаются от root.
+# Очистка просроченных резервов торговли (таймер)
+sudo cp /opt/root-game/deploy/root-game-trade-expiry.service /etc/systemd/system/
+sudo cp /opt/root-game/deploy/root-game-trade-expiry.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now root-game-trade-expiry.timer
+
+# Ежедневный бэкап БД (таймер 03:30 UTC, хранение 14 дней).
+# Каталог дампов создаёт сам backup-db.sh (mkdir -p + chmod 700),
+# но можно создать заранее:
 sudo install -d -m 700 /var/backups/root-game
 sudo cp /opt/root-game/deploy/root-game-backup.service /etc/systemd/system/
 sudo cp /opt/root-game/deploy/root-game-backup.timer /etc/systemd/system/
@@ -177,6 +192,10 @@ sudo systemctl enable --now root-game-backup.timer
 sudo systemctl start root-game-backup.service    # проверить первый прогон
 sudo journalctl -u root-game-backup -n 20
 ```
+
+Все юниты работают **от root**: на сервере нет пользователя `deployer`,
+`/opt/root-game` принадлежит root. Ни один юнит не задаёт `User=` —
+поэтому их можно ставить автоматически.
 
 ## 8. nginx + HTTPS
 

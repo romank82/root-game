@@ -40,6 +40,43 @@ ROOT_ASSETS="favicon.svg root-token.png root-token-180.png root-token.svg root-j
 
 step() { printf '\n=== %s ===\n' "$1"; }
 
+# Установка/обновление systemd-юнита из репозитория.
+#
+# Зачем функция: юниты лежат в deploy/ и должны применяться деплоем, а не
+# руками владельца. Раньше deploy.sh ставил только поллер и очистку
+# торговли, а root-game.service и бэкап БД — никогда. Из-за этого правки
+# юнита (например --forwarded-allow-ips) не доезжали до прода: скрипт
+# делал только `systemctl restart` уже установленного файла.
+#
+# В юнитах захардкожен /opt/root-game; подставляем фактический APP_ROOT,
+# если он другой. Оригинал в репозитории не меняем.
+#   $1 — имя юнита без .service/.timer (например root-game)
+#   $2 — тип: service или timer
+# Возвращает 0, если юнит на месте (установлен или уже актуален),
+# 1 — если исходника в репозитории нет.
+install_unit() {
+    UNIT_NAME="$1"
+    UNIT_TYPE="$2"
+    UNIT_SRC="$APP_ROOT/deploy/$UNIT_NAME.$UNIT_TYPE"
+    UNIT_DST="/etc/systemd/system/$UNIT_NAME.$UNIT_TYPE"
+
+    if [ ! -f "$UNIT_SRC" ]; then
+        return 1
+    fi
+
+    RENDERED_UNIT="$(mktemp)"
+    sed "s|/opt/root-game|$APP_ROOT|g" "$UNIT_SRC" > "$RENDERED_UNIT"
+    if [ ! -f "$UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$UNIT_DST"; then
+        $SUDO cp "$RENDERED_UNIT" "$UNIT_DST"
+        $SUDO systemctl daemon-reload
+        echo "юнит $UNIT_NAME.$UNIT_TYPE установлен/обновлён"
+    else
+        echo "юнит $UNIT_NAME.$UNIT_TYPE без изменений"
+    fi
+    rm -f "$RENDERED_UNIT"
+    return 0
+}
+
 step "1/7 Проверка окружения"
 cd "$APP_ROOT"
 test -d .git || { echo "ОШИБКА: $APP_ROOT не git-репозиторий"; exit 1; }
@@ -277,33 +314,31 @@ else
     echo "ВНИМАНИЕ: $ENV_FILE не найден — сервис не запустится"
 fi
 
+# Юнит основного сервиса ставим сами — ДО рестарта, иначе перезапускается
+# старый файл и правки юнита не применяются. Раньше здесь был только
+# restart: любое изменение root-game.service (например
+# --forwarded-allow-ips) до прода не доезжало.
+if install_unit "$SERVICE_ROOT" service; then
+    $SUDO systemctl enable "$SERVICE_ROOT" >/dev/null 2>&1 \
+        || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_ROOT"
+else
+    echo "ВНИМАНИЕ: $APP_ROOT/deploy/$SERVICE_ROOT.service не найден —"
+    echo "  юнит не обновлён, используется установленный ранее"
+fi
+
 $SUDO systemctl restart "$SERVICE_ROOT"
 
 # Юнит поллера ставим сами. Раньше здесь было «юнит не установлен —
 # пропускаем»: на чистом сервере поллер депозита не запускался никогда, а
 # деплой рапортовал успех. Депозит ROOT при этом молча не работал.
-POLLER_UNIT_SRC="$APP_ROOT/deploy/$SERVICE_POLLER.service"
-POLLER_UNIT_DST="/etc/systemd/system/$SERVICE_POLLER.service"
-if [ -f "$POLLER_UNIT_SRC" ]; then
-    # В юните захардкожен /opt/root-game; подставляем фактический APP_ROOT,
-    # если он другой (юнит во временном файле, оригинал не трогаем).
-    RENDERED_UNIT="$(mktemp)"
-    sed "s|/opt/root-game|$APP_ROOT|g" "$POLLER_UNIT_SRC" > "$RENDERED_UNIT"
-    if [ ! -f "$POLLER_UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$POLLER_UNIT_DST"; then
-        $SUDO cp "$RENDERED_UNIT" "$POLLER_UNIT_DST"
-        $SUDO systemctl daemon-reload
-        echo "юнит $SERVICE_POLLER установлен/обновлён"
-    else
-        echo "юнит $SERVICE_POLLER без изменений"
-    fi
-    rm -f "$RENDERED_UNIT"
-
+if install_unit "$SERVICE_POLLER" service; then
     $SUDO systemctl enable "$SERVICE_POLLER" >/dev/null 2>&1 \
         || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_POLLER"
     $SUDO systemctl restart "$SERVICE_POLLER" \
         || echo "ВНИМАНИЕ: поллер депозитов не перезапустился"
 else
-    echo "ВНИМАНИЕ: $POLLER_UNIT_SRC не найден — депозит ROOT не заработает"
+    echo "ВНИМАНИЕ: $APP_ROOT/deploy/$SERVICE_POLLER.service не найден —"
+    echo "  депозит ROOT не заработает"
 fi
 
 # Таймер очистки торговли ROOT: освобождает просроченные резервы и
@@ -312,22 +347,10 @@ fi
 # ошибка деплоя, а предупреждение.
 SERVICE_TRADE="root-game-trade-expiry"
 for UNIT_TYPE in service timer; do
-    UNIT_SRC="$APP_ROOT/deploy/$SERVICE_TRADE.$UNIT_TYPE"
-    UNIT_DST="/etc/systemd/system/$SERVICE_TRADE.$UNIT_TYPE"
-    if [ ! -f "$UNIT_SRC" ]; then
-        echo "ВНИМАНИЕ: $UNIT_SRC не найден — очистка торговли не встанет"
-        continue
+    if ! install_unit "$SERVICE_TRADE" "$UNIT_TYPE"; then
+        echo "ВНИМАНИЕ: $APP_ROOT/deploy/$SERVICE_TRADE.$UNIT_TYPE не найден —"
+        echo "  очистка торговли не встанет"
     fi
-    RENDERED_UNIT="$(mktemp)"
-    sed "s|/opt/root-game|$APP_ROOT|g" "$UNIT_SRC" > "$RENDERED_UNIT"
-    if [ ! -f "$UNIT_DST" ] || ! cmp -s "$RENDERED_UNIT" "$UNIT_DST"; then
-        $SUDO cp "$RENDERED_UNIT" "$UNIT_DST"
-        $SUDO systemctl daemon-reload
-        echo "юнит $SERVICE_TRADE.$UNIT_TYPE установлен/обновлён"
-    else
-        echo "юнит $SERVICE_TRADE.$UNIT_TYPE без изменений"
-    fi
-    rm -f "$RENDERED_UNIT"
 done
 
 if [ -f "/etc/systemd/system/$SERVICE_TRADE.timer" ]; then
@@ -354,6 +377,36 @@ if [ -f "/etc/systemd/system/$SERVICE_TRADE.timer" ]; then
         echo "ВНИМАНИЕ: очистка торговли завершилась с '$TRADE_RESULT' —"
         echo "  проверьте: journalctl -u $SERVICE_TRADE.service -n 30"
         echo "  частая причина: юнит читает не тот .env (нужен backend/.env)"
+    fi
+fi
+
+# Бэкап БД: service + timer. Раньше эти юниты лежали в репозитории, но
+# деплой их не ставил — установка оставалась ручной операцией первичной
+# настройки. Если на сервере их забыли поставить, база оставалась без
+# резервных копий, и об этом никто не узнавал.
+# Каталог дампов создаёт сам deploy/backup-db.sh (mkdir -p + chmod 700),
+# поэтому отдельной подготовки не требуется.
+SERVICE_BACKUP="root-game-backup"
+BACKUP_UNITS_OK=1
+for UNIT_TYPE in service timer; do
+    if ! install_unit "$SERVICE_BACKUP" "$UNIT_TYPE"; then
+        BACKUP_UNITS_OK=0
+        echo "ВНИМАНИЕ: $APP_ROOT/deploy/$SERVICE_BACKUP.$UNIT_TYPE не найден —"
+        echo "  бэкап БД не встанет"
+    fi
+done
+
+if [ "$BACKUP_UNITS_OK" = "1" ] && [ -f "/etc/systemd/system/$SERVICE_BACKUP.timer" ]; then
+    $SUDO systemctl enable "$SERVICE_BACKUP.timer" >/dev/null 2>&1 \
+        || echo "ВНИМАНИЕ: не удалось включить автозапуск $SERVICE_BACKUP.timer"
+    $SUDO systemctl restart "$SERVICE_BACKUP.timer" \
+        || echo "ВНИМАНИЕ: таймер бэкапа БД не перезапустился"
+
+    if $SUDO systemctl is-active "$SERVICE_BACKUP.timer" >/dev/null 2>&1; then
+        echo "таймер $SERVICE_BACKUP.timer: active"
+    else
+        echo "ВНИМАНИЕ: таймер $SERVICE_BACKUP.timer не active —"
+        echo "  резервные копии БД создаваться не будут."
     fi
 fi
 
