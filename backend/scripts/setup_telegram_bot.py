@@ -9,7 +9,8 @@
   1. читает TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET из backend/.env;
   2. определяет публичный адрес — SITE_URL или https://himeraprotocol.pro;
   3. ставит вебхук /webhook/telegram с секретным заголовком;
-  4. регистрирует команды (/start, /help, /settings, /stop);
+  4. регистрирует команды из BOT_COMMANDS (start, invite, help, settings,
+     language, support, stop);
   5. ставит кнопку меню, открывающую игру.
 
 Идемпотентно: повторный запуск безопасен, Telegram просто перезапишет
@@ -26,6 +27,7 @@ import sys
 
 from app.config import settings
 from app.telegram_bot import (
+    BOT_COMMANDS,
     GAME_URL,
     bot_is_configured,
     call_bot_api,
@@ -82,10 +84,14 @@ def main() -> int:
         print(f"ОШИБКА установки вебхука: {error}")
         return 1
 
-    # 3. Команды.
+    # 3. Команды. Список печатаем из того же источника, что отправляем:
+    #    хардкод в сообщении отставал от реального набора.
     try:
         register_commands()
-        print("  команды         : /start /help /settings /stop — установлены")
+        listed = " ".join(
+            f"/{item['command']}" for item in BOT_COMMANDS
+        )
+        print(f"  команды         : {listed} — установлены")
     except Exception as error:  # noqa: BLE001
         # Не критично: бот отвечает и без меню команд.
         print(f"ВНИМАНИЕ: команды не установлены: {error}")
