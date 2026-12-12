@@ -1,0 +1,1920 @@
+/* ============================================================
+   Тема «Глубина» — визуальный слой поверх App.css.
+
+   Зачем отдельным файлом, а не правкой App.css:
+     * меняется ТОЛЬКО внешний вид — ни один класс, компонент или
+       обработчик не затрагивается;
+     * файл подключается после App.css, поэтому перекрывает старые
+       правила по порядку, без !important;
+     * откат — удалить один import.
+
+   Палитра: холодный тёмный фон с объёмом, индиго для действий,
+   мята для наград и положительных состояний. Стеклянные поверхности
+   с внутренним бликом сверху вместо плоских заливок.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. Токены
+   ------------------------------------------------------------
+   --brand   — действия: кнопки, активные вкладки, ссылки.
+   --accent  — положительное: награды, успех, подтверждения.
+   Разделены намеренно: раньше один зелёный отвечал и за кнопку, и за
+   награду, из-за чего интерфейс выглядел однообразно.
+   ------------------------------------------------------------ */
+:root {
+  --bg: #05060B;
+  --bg-elevated: #0A0E1A;
+  --text: #E9EEF8;
+  --muted: rgba(233, 238, 248, 0.56);
+  --stroke: rgba(255, 255, 255, 0.10);
+  --stroke-strong: rgba(255, 255, 255, 0.16);
+  --surface: rgba(255, 255, 255, 0.055);
+  --surface-soft: rgba(255, 255, 255, 0.035);
+
+  --brand: #7C8CFF;
+  --brand-deep: #5E6EE6;
+  --brand-soft: #A8B4FF;
+  --accent: #5CE8C0;
+  --accent-soft: #9FE8D2;
+  --warn: #FFC46B;
+  --danger: #FF8B7E;
+
+  --r-card: 22px;
+  --r-btn: 16px;
+
+  /* Внутренний блик сверху — главный признак «стекла» в этой теме. */
+  --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --card-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* ------------------------------------------------------------
+   2. Фон и база
+   ------------------------------------------------------------
+   Два радиальных ореола дают глубину: сверху холодный свет, снизу
+   бирюзовый. Один сплошной цвет выглядел плоско.
+   ------------------------------------------------------------ */
+body {
+  background:
+    radial-gradient(120% 70% at 50% -10%, #16203C 0%, rgba(10, 14, 26, 0) 55%),
+    radial-gradient(90% 60% at 85% 110%, rgba(92, 232, 192, 0.10) 0%, rgba(5, 6, 11, 0) 60%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+}
+
+::selection {
+  background: rgba(124, 140, 255, 0.32);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------
+   3. Типографика
+   ------------------------------------------------------------
+   Заголовки — Unbounded (уже в проекте, но почти не использовался).
+   Он даёт «дорогой» характер без смены сетки.
+   ------------------------------------------------------------ */
+/* Скоуп .app-shell: админка (.admin-shell) живёт в том же документе,
+   но её заголовки менять нельзя — это другой интерфейс. */
+.app-shell h1,
+.app-shell h2 {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.app-shell h1 {
+  text-shadow: 0 0 40px rgba(124, 140, 255, 0.28);
+}
+
+.puzzle h3,
+.message-card h3 {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  color: #fff;
+}
+
+/* ------------------------------------------------------------
+   4. Служебные подписи
+   ------------------------------------------------------------ */
+.eyebrow {
+  color: var(--brand-soft);
+  letter-spacing: 0.2em;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.file-label {
+  color: var(--accent);
+  letter-spacing: 0.16em;
+  font-size: 9.5px;
+  text-transform: uppercase;
+}
+
+.status {
+  color: var(--accent);
+  letter-spacing: 0.12em;
+}
+
+.status-dot {
+  background: var(--accent);
+  box-shadow: 0 0 13px rgba(92, 232, 192, 0.85);
+}
+
+.safe-note {
+  color: rgba(233, 238, 248, 0.38);
+}
+
+/* ------------------------------------------------------------
+   5. Поверхности
+   ------------------------------------------------------------
+   Стекло: полупрозрачная заливка + внутренний блик + мягкая тень.
+   Раньше была только заливка и рамка — плоскости не читались.
+   ------------------------------------------------------------ */
+.message-card,
+.puzzle {
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  box-shadow: var(--inner-light), var(--card-shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.message-card p {
+  color: rgba(233, 238, 248, 0.82);
+}
+
+.message-card .signature {
+  color: var(--muted);
+}
+
+/* Журнал / лог: не карточка, а утопленная область. */
+.log-window {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.30);
+  color: rgba(233, 238, 248, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.log-window span {
+  color: rgba(233, 238, 248, 0.32);
+}
+
+.log-window .alert {
+  color: var(--warn);
+}
+
+/* ------------------------------------------------------------
+   6. Кнопки
+   ------------------------------------------------------------
+   Главное действие — индиго с градиентом и свечением. Раньше было
+   сплошное зелёное пятно на всю ширину.
+   ------------------------------------------------------------ */
+.primary-button {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-btn);
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF 0%, var(--brand-deep) 100%);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 12px 30px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF 0%, #6B7BF0 100%);
+  box-shadow:
+    0 16px 38px rgba(94, 110, 230, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  transform: translateY(-1px);
+}
+
+.primary-button:disabled {
+  opacity: 0.32;
+}
+
+.back-button {
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-btn);
+  color: rgba(233, 238, 248, 0.72);
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+}
+
+.back-button:hover {
+  border-color: var(--stroke-strong);
+  color: #fff;
+  background: var(--surface);
+}
+
+/* Вторичные кнопки в карточках миссий. */
+.answer-row button,
+.expired-remove {
+  border: 1px solid var(--stroke-strong);
+  border-radius: 12px;
+  color: #fff;
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+}
+
+.answer-row button:hover,
+.expired-remove:hover {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+/* Поля ввода: утопленные, с фокусом на индиго. */
+.answer-row input,
+.profile-input,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+textarea {
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.answer-row input:focus,
+.profile-input:focus,
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+textarea:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(124, 140, 255, 0.16);
+  outline: none;
+}
+
+/* ------------------------------------------------------------
+   7. Вкладки
+   ------------------------------------------------------------ */
+.terminal-tab {
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  color: rgba(233, 238, 248, 0.62);
+  background: transparent;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: 0.18s ease;
+}
+
+.terminal-tab.is-active {
+  border-color: transparent;
+  color: #fff;
+  background: linear-gradient(170deg, var(--brand), var(--brand-deep));
+  box-shadow:
+    0 6px 18px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+.terminal-refuse {
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow: 0 8px 22px rgba(94, 110, 230, 0.40);
+  font-weight: 700;
+}
+
+.terminal-note {
+  color: var(--accent-soft);
+}
+
+/* ------------------------------------------------------------
+   8. Нижняя навигация
+   ------------------------------------------------------------
+   Активная вкладка — «пилюля» с градиентом вместо полоски сверху:
+   полоска читалась как случайная чёрточка.
+   ------------------------------------------------------------ */
+.mobile-navigation {
+  border: 1px solid var(--stroke);
+  border-radius: 22px;
+  background: rgba(10, 14, 26, 0.82);
+  box-shadow:
+    var(--inner-light),
+    0 24px 48px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+.mobile-navigation .tab {
+  border-radius: 16px;
+  color: rgba(233, 238, 248, 0.48);
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.mobile-navigation .tab.active {
+  color: #fff;
+  background: linear-gradient(
+    170deg,
+    rgba(124, 140, 255, 0.95),
+    rgba(94, 110, 230, 0.95)
+  );
+  box-shadow:
+    0 6px 18px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+/* Полоска над активной вкладкой больше не нужна. */
+.mobile-navigation .tab.active::before {
+  display: none;
+}
+
+.mobile-navigation .tab .lbl {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+
+/* ------------------------------------------------------------
+   9. Боковая панель (десктоп)
+   ------------------------------------------------------------ */
+.sidebar > p {
+  color: rgba(233, 238, 248, 0.38);
+  letter-spacing: 0.16em;
+}
+
+.sidebar button {
+  border-left: 1px solid transparent;
+  border-radius: 0 12px 12px 0;
+  color: rgba(233, 238, 248, 0.56);
+}
+
+.sidebar button:hover,
+.sidebar button.active {
+  border-left-color: var(--brand);
+  color: #fff;
+  background: linear-gradient(
+    90deg,
+    rgba(124, 140, 255, 0.16) 0%,
+    rgba(124, 140, 255, 0.02) 100%
+  );
+}
+
+.echo-card {
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: linear-gradient(
+    170deg,
+    rgba(92, 232, 192, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  box-shadow: var(--inner-light);
+}
+
+.echo-card span,
+.echo-card small {
+  color: var(--muted);
+}
+
+.echo-card strong {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------
+   10. Прочее
+   ------------------------------------------------------------ */
+.consent input {
+  accent-color: var(--brand);
+}
+
+.brand small {
+  color: var(--muted);
+}
+
+.packet-icon {
+  border: 1px solid rgba(124, 140, 255, 0.45);
+  border-radius: 18px;
+  color: var(--brand-soft);
+  background: rgba(124, 140, 255, 0.08);
+  box-shadow:
+    inset 0 0 25px rgba(124, 140, 255, 0.10),
+    0 0 28px rgba(124, 140, 255, 0.10);
+}
+
+/* Скроллбар: тонкий, в тон теме. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(124, 140, 255, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(124, 140, 255, 0.35);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+/* ============================================================
+   ЭКРАН «КОНТУР» — карточки миссий, папки слоёв, раскладка
+   ============================================================
+   Правится только оформление: классы, разметка и обработчики не
+   меняются. Эмодзи-папки прячутся через CSS и заменяются шевроном.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   Раскладка
+   ------------------------------------------------------------
+   На мобильном сайдбар скрыт (display:none), но сетка оставалась
+   двухколоночной: контент попадал в первую колонку шириной 240px.
+   Здесь на узких экранах сетка становится одноколоночной.
+   ------------------------------------------------------------ */
+@media (max-width: 760px) {
+  .terminal-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .terminal-content {
+    /* Отступ снизу под плавающую навигацию (68px + запас). */
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+}
+
+.terminal-layout {
+  width: min(100% - 32px, 760px);
+}
+
+/* Заголовок экрана. */
+.terminal-content > .eyebrow {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.terminal-content > h2 {
+  margin: 0 0 18px;
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #fff;
+  text-shadow: 0 0 34px rgba(124, 140, 255, 0.28);
+}
+
+/* ------------------------------------------------------------
+   Журнал: компактная служебная строка вместо крупного блока
+   ------------------------------------------------------------ */
+.terminal-content .log-window {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+/* ------------------------------------------------------------
+   Папки слоёв
+   ------------------------------------------------------------
+   Эмодзи 📁/📂 смотрелись как игрушечные ярлыки. Прячем и рисуем
+   шеврон: он показывает состояние раскрытия и не зависит от шрифта.
+   ------------------------------------------------------------ */
+.layer-folder {
+  margin-bottom: 10px;
+}
+
+.layer-folder-toggle {
+  gap: 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.layer-folder-toggle:hover {
+  border-color: var(--stroke-strong);
+  background: var(--surface);
+  color: #fff;
+}
+
+.layer-folder-toggle.is-open {
+  border-color: var(--stroke-strong);
+  background: var(--surface);
+  color: #fff;
+}
+
+/* Сам эмодзи больше не показываем. */
+.layer-folder-icon {
+  display: none;
+}
+
+/* Шеврон: треугольник вершиной вправо, поворачивается при раскрытии. */
+.layer-folder-toggle::before {
+  content: "";
+  flex: 0 0 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent currentColor;
+  opacity: 0.7;
+  transform-origin: 30% 50%;
+  transition: transform 0.18s ease;
+}
+
+.layer-folder-toggle.is-open::before {
+  transform: rotate(90deg);
+}
+
+/* Цвет названия папки задаёт слой — оставляем, но приглушаем. */
+.layer-folder-name {
+  flex: 1;
+  text-align: left;
+}
+
+.layer-folder-count {
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.layer-folder-toggle.is-empty {
+  opacity: 0.45;
+}
+
+/* Тело папки: без левой линии в 3px — она дублировала цвет папки. */
+.layer-folder-body {
+  margin-top: 8px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* ------------------------------------------------------------
+   Карточка миссии
+   ------------------------------------------------------------
+   Цветная полоса слева вместо рамки по кругу: слой виден с первого
+   взгляда, и карточки не выглядят «коробками в коробке».
+   ------------------------------------------------------------ */
+.puzzle {
+  position: relative;
+  margin-bottom: 10px;
+  padding: 15px 16px 15px 18px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.puzzle::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--layer-accent, rgba(255, 255, 255, 0.16));
+}
+
+/* Полосу красим по метке слоя внутри карточки: .file-label содержит
+   название слоя текстом, а .puzzle лежит внутри .terminal-layer-*.
+   Поэтому используем цвет, унаследованный от контейнера слоя. */
+.terminal-layer-story .puzzle {
+  --layer-accent: var(--layer-story);
+}
+
+.terminal-layer-team .puzzle {
+  --layer-accent: var(--layer-team);
+}
+
+.terminal-layer-solo .puzzle {
+  --layer-accent: var(--layer-solo);
+}
+
+/* Метка слоя: компактнее, с точкой. */
+.puzzle .file-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.puzzle .file-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--layer-accent, var(--muted));
+  box-shadow: 0 0 8px var(--layer-accent, transparent);
+}
+
+/* Статус под меткой — мелкая служебная строка. */
+.puzzle > small {
+  display: block;
+  margin-bottom: 6px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(233, 238, 248, 0.40);
+}
+
+/* Заголовок миссии. */
+.puzzle h3 {
+  margin: 0 0 8px;
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+/* Основной текст карточки. */
+.puzzle p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(233, 238, 248, 0.62);
+}
+
+/* Служебные суммы (плата за вход, ключи, награды). */
+.puzzle p:not(.repair-error):not(.terminal-note) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------
+   Состояния карточки
+   ------------------------------------------------------------ */
+
+/* Миссия в работе: рамка и полоса в тон действия. */
+.puzzle:has(.in-progress-hint) {
+  border-color: rgba(124, 140, 255, 0.32);
+  background: linear-gradient(
+    170deg,
+    rgba(124, 140, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+}
+
+.in-progress-hint {
+  margin: 0 0 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-soft);
+}
+
+.team-member-count {
+  margin: 0 0 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* Успех. */
+.puzzle .success {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(92, 232, 192, 0.28);
+  background: rgba(92, 232, 192, 0.09);
+}
+
+.puzzle .success strong {
+  display: block;
+  margin-bottom: 4px;
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+}
+
+.puzzle .success p {
+  margin: 0;
+  font-size: 11px;
+  color: rgba(233, 238, 248, 0.66);
+}
+
+/* Перерыв / отменена / истекла. */
+.expired-file {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 196, 107, 0.24);
+  background: rgba(255, 196, 107, 0.07);
+}
+
+.expired-file p {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  color: rgba(255, 211, 139, 0.88);
+}
+
+.expired-file .expired-hint {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 196, 107, 0.66);
+}
+
+/* Заблокирована: без «?» в кружке, тихая строка. */
+.locked-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.locked-file > span {
+  display: none;
+}
+
+.locked-file strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(233, 238, 248, 0.70);
+}
+
+.locked-file small {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: rgba(233, 238, 248, 0.38);
+}
+
+/* ------------------------------------------------------------
+   Кнопки внутри карточек
+   ------------------------------------------------------------ */
+.accept-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.accept-row button {
+  flex: 1 1 auto;
+  min-width: 120px;
+  padding: 11px 14px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: 12px;
+  color: #fff;
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.accept-row button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  transform: translateY(-1px);
+}
+
+.accept-row button:disabled {
+  opacity: 0.36;
+}
+
+/* Главная кнопка в карточке (например, «Открыть карту»). */
+.accept-row button:first-child {
+  border-color: transparent;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 8px 22px rgba(94, 110, 230, 0.40),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.accept-row button:first-child:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF, #6B7BF0);
+}
+
+/* ------------------------------------------------------------
+   Пустое состояние
+   ------------------------------------------------------------ */
+.location-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px dashed var(--stroke-strong);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.location-status-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 11px;
+  background: rgba(124, 140, 255, 0.14);
+  color: var(--brand-soft);
+  font-size: 15px;
+}
+
+.location-status strong {
+  display: block;
+  margin-bottom: 5px;
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+.location-status p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* Пустая папка. */
+.layer-empty {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+  color: rgba(233, 238, 248, 0.34);
+}
+
+/* ------------------------------------------------------------
+   Ошибки и заметки
+   ------------------------------------------------------------ */
+.repair-error {
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 139, 126, 0.28);
+  background: rgba(255, 139, 126, 0.09);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #FFA79C;
+}
+
+.terminal-note {
+  margin: 0 0 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(92, 232, 192, 0.24);
+  background: rgba(92, 232, 192, 0.08);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-soft);
+}
+
+.mission-success-card {
+  margin-top: 8px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(92, 232, 192, 0.24);
+  background: rgba(92, 232, 192, 0.08);
+  font-size: 11px;
+  color: var(--accent-soft);
+}
+
+/* ------------------------------------------------------------
+   Подвкладки папки «Команда»
+   ------------------------------------------------------------ */
+.terminal-tab-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* ------------------------------------------------------------
+   Архив
+   ------------------------------------------------------------ */
+.archive-section {
+  margin-top: 18px;
+}
+
+.archive-toggle {
+  width: 100%;
+  padding: 12px 15px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: left;
+}
+
+.archive-toggle:hover {
+  border-color: var(--stroke-strong);
+  color: #fff;
+}
+
+.archive-card {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+
+.archive-card h3 {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: rgba(233, 238, 248, 0.82);
+}
+
+.archive-hint {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(233, 238, 248, 0.34);
+}
+
+.archive-list {
+  margin-top: 10px;
+}
+/* ============================================================
+   ЭКРАН «СКАНЕР» — AR-поиск, эхолокация, панели
+   ============================================================ */
+
+.scanner-screen,
+.segment-screen {
+  width: min(100% - 32px, 760px);
+}
+
+@media (max-width: 760px) {
+  .scanner-screen,
+  .segment-screen {
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+}
+
+/* ------------------------------------------------------------
+   Карточка миссии на сканере
+   ------------------------------------------------------------ */
+.segment-card {
+  padding: 16px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  box-shadow: var(--inner-light), var(--card-shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.segment-heading {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--brand-soft);
+}
+
+.segment-code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------
+   Визуальная зона: эхолокация + куб
+   ------------------------------------------------------------ */
+.segment-visual,
+.ar-3d-scene {
+  position: relative;
+  border: 1px solid var(--stroke);
+  border-radius: 20px;
+  background: radial-gradient(
+    110% 70% at 50% 45%,
+    #1A2745 0%,
+    #0C1220 50%,
+    #05070D 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+/* Кольца эхолокации: тонкие, в тон действия. */
+.signal-ring {
+  border: 1px solid rgba(124, 140, 255, 0.26);
+  border-radius: 50%;
+}
+
+.signal-ring-two {
+  border-style: dashed;
+  border-color: rgba(124, 140, 255, 0.16);
+}
+
+/* Линия сканирования. */
+.ar-scan-line {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(92, 232, 192, 0.55) 50%,
+    transparent 100%
+  );
+  box-shadow: 0 0 18px rgba(92, 232, 192, 0.45);
+}
+
+/* Ретикул. */
+.ar-reticle {
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+/* Куб: грани в тон мяты. */
+.cube-face {
+  border: 1px solid rgba(92, 232, 192, 0.75);
+  background: rgba(92, 232, 192, 0.055);
+  box-shadow: inset 0 0 20px rgba(92, 232, 192, 0.14);
+}
+
+.ar-cube {
+  filter: drop-shadow(0 0 22px rgba(92, 232, 192, 0.45));
+}
+
+.face-lock-status {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Заглушка, если AR недоступен. */
+.ar-placeholder {
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.28);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------
+   Кнопки сканера
+   ------------------------------------------------------------ */
+/* Главное действие сканера — градиент. */
+.ar-start-button,
+.ar-action-button,
+.repair-submit-button {
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 12px 30px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ar-start-button:hover:not(:disabled),
+.ar-action-button:hover:not(:disabled),
+.repair-submit-button:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF, #6B7BF0);
+  box-shadow:
+    0 16px 38px rgba(94, 110, 230, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  transform: translateY(-1px);
+}
+
+.ar-start-button:disabled,
+.ar-action-button:disabled,
+.repair-submit-button:disabled {
+  opacity: 0.34;
+}
+
+/* Второстепенные действия («Проверить позицию», «Маршрут») — стекло:
+   на экране есть только одно главное действие, иначе выбор теряется. */
+.location-button,
+.route-button {
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--r-btn);
+  color: rgba(233, 238, 248, 0.86);
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.location-button:hover:not(:disabled),
+.route-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.location-button:disabled,
+.route-button:disabled {
+  opacity: 0.34;
+}
+
+/* Второстепенная кнопка «очистить». */
+.repair-clear-button {
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--r-btn);
+  color: rgba(233, 238, 248, 0.72);
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.repair-clear-button:hover {
+  background: var(--surface);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------
+   Панель навигации и параметров
+   ------------------------------------------------------------ */
+.location-panel,
+.code-repair-panel {
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+}
+
+.location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------
+   Восстановление кода
+   ------------------------------------------------------------ */
+.code-window {
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font-family: "JetBrains Mono", monospace;
+  color: rgba(233, 238, 248, 0.72);
+}
+
+.code-line-number {
+  color: rgba(233, 238, 248, 0.28);
+}
+
+.code-placeholder {
+  color: rgba(233, 238, 248, 0.34);
+}
+
+.repair-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.repair-blocks button {
+  border: 1px solid var(--stroke-strong);
+  border-radius: 10px;
+  color: #fff;
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+}
+
+.repair-blocks button:hover {
+  background: rgba(124, 140, 255, 0.20);
+  border-color: var(--brand);
+}
+
+.repair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------
+   Виртуальный QR и награды
+   ------------------------------------------------------------ */
+.virtual-qr {
+  border: 1px solid rgba(92, 232, 192, 0.34);
+  border-radius: 14px;
+  background: rgba(92, 232, 192, 0.07);
+  box-shadow: 0 0 30px rgba(92, 232, 192, 0.14);
+}
+
+.mission-reward-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mission-success-symbol {
+  color: var(--accent);
+  text-shadow: 0 0 24px rgba(92, 232, 192, 0.75);
+}
+
+.segment-stats,
+.segment-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.segment-item-reward {
+  color: var(--accent);
+}
+
+/* Переключатель слоёв. */
+.layer-switch {
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.30);
+  overflow: hidden;
+}
+
+.layer-switch button {
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.layer-switch button.is-active,
+.layer-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: linear-gradient(170deg, var(--brand), var(--brand-deep));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* ============================================================
+   ЭКРАН «КАРТА»
+   ============================================================ */
+
+.map-screen {
+  background: transparent;
+}
+
+.map-container {
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  box-shadow: var(--inner-light);
+}
+
+/* Оверлеи поверх карты: стекло, а не глухая плашка. */
+.map-overlay,
+.map-overlay-info,
+.map-overlay-error {
+  border: 1px solid var(--stroke-strong);
+  border-radius: 18px;
+  background: rgba(10, 14, 26, 0.86);
+  box-shadow: var(--inner-light), 0 18px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.map-overlay-error {
+  border-color: rgba(255, 139, 126, 0.30);
+  background: rgba(40, 12, 14, 0.88);
+}
+
+.map-overlay-button {
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 10px 26px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-overlay-button-compact {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  color: #fff;
+  background: rgba(10, 14, 26, 0.86);
+  box-shadow: var(--inner-light), 0 8px 20px rgba(0, 0, 0, 0.4);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Загрузка карты. */
+.map-loading-box {
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: rgba(10, 14, 26, 0.86);
+  box-shadow: var(--inner-light);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.map-loading-title {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  color: #fff;
+}
+
+.map-loading-text {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ============================================================
+   ЭКРАН «ПРОФИЛЬ»
+   ============================================================ */
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.profile-input {
+  width: 100%;
+  padding: 13px 15px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.profile-input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(124, 140, 255, 0.16);
+  outline: none;
+}
+
+/* Полоса газа. */
+.gas-block {
+  padding: 14px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* ============================================================
+   ЭКРАН «МАГАЗИН»
+   ============================================================ */
+
+.shop {
+  width: min(100% - 32px, 760px);
+}
+
+@media (max-width: 760px) {
+  .shop {
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+}
+
+/* Кнопка покупки в магазине: акцент на цене. */
+.shop .admin-primary {
+  border: 1px solid transparent;
+  border-radius: 13px;
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 8px 22px rgba(94, 110, 230, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.shop .admin-primary:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF, #6B7BF0);
+}
+
+.shop .admin-primary:disabled {
+  opacity: 0.34;
+}
+
+.shop .admin-muted {
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.shop .admin-alert {
+  border-radius: 12px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
+.shop .admin-error {
+  border: 1px solid rgba(255, 139, 126, 0.28);
+  background: rgba(255, 139, 126, 0.09);
+  color: #FFA79C;
+}
+
+.shop .admin-notice {
+  border: 1px solid rgba(92, 232, 192, 0.24);
+  background: rgba(92, 232, 192, 0.08);
+  color: var(--accent-soft);
+}
+
+/* ============================================================
+   ЭКРАН «ИНВЕНТАРЬ»
+   ============================================================ */
+
+.inventory {
+  width: min(100% - 32px, 760px);
+}
+
+@media (max-width: 760px) {
+  .inventory {
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+}
+
+.inventory-heading {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.inventory-count {
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.item-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.item-card {
+  position: relative;
+  padding: 15px;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  box-shadow: var(--inner-light), var(--card-shadow);
+  overflow: hidden;
+}
+
+.item-card::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(92, 232, 192, 0.6);
+}
+
+.item-card.locked-item {
+  border-style: dashed;
+  border-color: var(--stroke);
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: none;
+}
+
+.item-card.locked-item::before {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+.item-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: rgba(92, 232, 192, 0.11);
+  border: 1px solid rgba(92, 232, 192, 0.22);
+  color: var(--accent);
+  font-size: 19px;
+}
+
+.item-card.locked-item .item-symbol {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--stroke);
+  color: rgba(233, 238, 248, 0.34);
+}
+
+.item-card .file-label {
+  margin-bottom: 6px;
+}
+
+/* ============================================================
+   ЭКРАНЫ «КОМАНДА» и «ПЕРЕВОД»
+   ============================================================ */
+
+.trade-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 15px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--stroke);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.trade-tabs button,
+.trade-tabs a {
+  flex: 1;
+  padding: 9px 0;
+  border-radius: 11px;
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: 0.18s ease;
+}
+
+.trade-tabs button.is-active,
+.trade-tabs a.is-active,
+.trade-tabs button[aria-selected="true"] {
+  color: #fff;
+  background: linear-gradient(170deg, var(--brand), var(--brand-deep));
+  box-shadow:
+    0 6px 18px rgba(94, 110, 230, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* Таймер мини-игры. */
+.cipher-timer {
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 196, 107, 0.26);
+  background: rgba(255, 196, 107, 0.08);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--warn);
+}
+
+/* ============================================================
+   ЭКРАН «БРИФИНГ» (вход)
+   ============================================================ */
+
+.briefing {
+  width: min(100% - 32px, 680px);
+}
+
+.briefing h1 {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-weight: 200;
+  font-size: clamp(38px, 9vw, 62px);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  color: #fff;
+  text-shadow: 0 0 50px rgba(124, 140, 255, 0.35);
+}
+
+.packet-data {
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+}
+
+.packet-data span {
+  color: var(--muted);
+  letter-spacing: 0.12em;
+}
+
+.intro {
+  color: rgba(233, 238, 248, 0.70);
+  line-height: 1.7;
+}
+
+.warning {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 196, 107, 0.24);
+  background: rgba(255, 196, 107, 0.07);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  color: rgba(255, 211, 139, 0.88);
+}
+
+.consent {
+  color: rgba(233, 238, 248, 0.62);
+}
+
+/* ============================================================
+   ЭКРАН «РИСК»
+   ============================================================ */
+
+.risk {
+  width: min(100% - 32px, 680px);
+}
+
+.risk-balance {
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--stroke);
+  background: linear-gradient(
+    170deg,
+    rgba(124, 140, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  box-shadow: var(--inner-light);
+  font-family: "JetBrains Mono", monospace;
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+
+.risk-warning {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 196, 107, 0.24);
+  background: rgba(255, 196, 107, 0.07);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  color: rgba(255, 211, 139, 0.88);
+}
+
+.risk-notice {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(92, 232, 192, 0.24);
+  background: rgba(92, 232, 192, 0.08);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: var(--accent-soft);
+}
+
+.risk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-primary,
+.btn-ghost {
+  padding: 13px 18px;
+  border-radius: var(--r-btn);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.btn-primary {
+  border: 1px solid transparent;
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 10px 26px rgba(94, 110, 230, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF, #6B7BF0);
+  transform: translateY(-1px);
+}
+
+.btn-ghost {
+  border: 1px solid var(--stroke-strong);
+  color: rgba(233, 238, 248, 0.78);
+  background: var(--surface-soft);
+  box-shadow: var(--inner-light);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface);
+  color: #fff;
+}
+
+/* ============================================================
+   МОДАЛКА МИССИИ
+   ============================================================ */
+
+.mission-modal-overlay {
+  background: rgba(4, 6, 12, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.mission-modal {
+  border: 1px solid var(--stroke-strong);
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(
+    170deg,
+    rgba(30, 38, 66, 0.98) 0%,
+    rgba(14, 19, 34, 0.99) 100%
+  );
+  box-shadow:
+    0 -20px 60px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.mission-modal-eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brand-soft);
+}
+
+.mission-modal-title {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: #fff;
+}
+
+.mission-modal-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(233, 238, 248, 0.66);
+}
+
+.mission-modal-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11.5px;
+  color: rgba(233, 238, 248, 0.62);
+}
+
+.mission-modal-rewards {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(92, 232, 192, 0.22);
+  background: rgba(92, 232, 192, 0.07);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.mission-modal-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.mission-modal-btn-accept,
+.mission-modal-btn-cancel {
+  flex: 1;
+  padding: 14px;
+  border-radius: var(--r-btn);
+  font-family: "Manrope", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: 0.18s ease;
+}
+
+.mission-modal-btn-accept {
+  border: 1px solid transparent;
+  color: #fff;
+  background: linear-gradient(170deg, #8C9BFF, var(--brand-deep));
+  box-shadow:
+    0 10px 26px rgba(94, 110, 230, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+.mission-modal-btn-accept:hover:not(:disabled) {
+  background: linear-gradient(170deg, #9AA8FF, #6B7BF0);
+}
+
+.mission-modal-btn-cancel {
+  border: 1px solid var(--stroke-strong);
+  color: rgba(233, 238, 248, 0.78);
+  background: var(--surface);
+  box-shadow: var(--inner-light);
+}
+
+.mission-modal-btn-cancel:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+}
+
+.mission-modal-btn-accept:disabled,
+.mission-modal-btn-cancel:disabled {
+  opacity: 0.34;
+}
+
+.mission-modal-error {
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 139, 126, 0.28);
+  background: rgba(255, 139, 126, 0.09);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #FFA79C;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import './App.css'
+import './theme-depth.css'
 import { useAuth } from './hooks/useAuth'
 import { useGameState } from './hooks/useGameState'
 import { useGeoPosition } from './hooks/useGeoPosition'
