@@ -163,36 +163,93 @@ class BotCommandTests(unittest.TestCase):
                 return item["payload"]["text"]
         return ""
 
+    def _all_texts(self) -> list[str]:
+        """Все тексты sendMessage по порядку.
+
+        /start отправляет два сообщения: приветствие (с клавиатурой внизу)
+        и меню (с кнопками под сообщением). Telegram не позволяет совместить
+        клавиатуру и inline-кнопки в одном сообщении, поэтому их два.
+        """
+        return [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+
+    def _menu_payload(self) -> dict:
+        """Клавиатура меню — сообщение с inline-кнопками."""
+        for item in self.sent:
+            if item["method"] != "sendMessage":
+                continue
+            markup = item["payload"].get("reply_markup") or {}
+            if "inline_keyboard" in markup:
+                return item["payload"]
+        raise AssertionError("сообщение с меню не найдено")
+
     # ------------------------------------------------------------------
     # /start
     # ------------------------------------------------------------------
-    def test_start_sends_greeting_with_button(self) -> None:
+    def test_start_sends_greeting_and_menu(self) -> None:
         with self.Session.begin() as session:
             handled = telegram_bot.handle_text_message(
                 session, _message(text_value="/start")
             )
 
         self.assertTrue(handled)
-        self.assertEqual(len(self.sent), 1)
-        payload = self.sent[0]["payload"]
-        self.assertEqual(payload["chat_id"], CHAT_ID)
-        self.assertIn("ROOT Game", payload["text"])
-        # Кнопка открывает игру как Mini App.
-        #
-        # Тип именно web_app, а не url: с url Telegram открывает страницу
-        # в обычном веб-вьюере, игра грузится без initData и не работает.
-        button = payload["reply_markup"]["inline_keyboard"][0][0]
-        self.assertEqual(button["web_app"]["url"], telegram_bot.GAME_URL)
-        self.assertNotIn("url", button)
+        # Два сообщения: приветствие и меню.
+        self.assertEqual(len(self.sent), 2)
+        greeting = self.sent[0]["payload"]
+        self.assertEqual(greeting["chat_id"], CHAT_ID)
+        self.assertIn("ROOT Game", greeting["text"])
+        # В приветствии — постоянная клавиатура внизу чата.
+        self.assertIn("keyboard", greeting["reply_markup"])
 
-    def test_keyboard_has_invite_and_rules(self) -> None:
-        """Под сообщением — приглашение друга и правила."""
+    def test_menu_has_game_and_site_buttons(self) -> None:
+        """В меню игра открывается Mini App, сайт — в браузере."""
         with self.Session.begin() as session:
             telegram_bot.handle_text_message(
                 session, _message(text_value="/start")
             )
 
-        rows = self.sent[0]["payload"]["reply_markup"]["inline_keyboard"]
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
+        first_row = rows[0]
+
+        # Игра: web_app, а не url. С url Telegram открывает страницу в
+        # обычном веб-вьюере, игра грузится без initData и не работает.
+        game = first_row[0]
+        self.assertEqual(game["web_app"]["url"], telegram_bot.GAME_URL)
+        self.assertNotIn("url", game)
+
+        # Сайт: обычный url — торговля живёт на сайте и открывается
+        # браузером, а не как Mini App.
+        site = first_row[1]
+        self.assertEqual(site["url"], telegram_bot.SITE_URL)
+        self.assertNotIn("web_app", site)
+
+    def test_persistent_keyboard_has_game_and_menu(self) -> None:
+        """Внизу чата: «Игра» и «Меню» — чтобы не вводить команды."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+
+        markup = self.sent[0]["payload"]["reply_markup"]
+        self.assertTrue(markup.get("is_persistent"))
+        self.assertTrue(markup.get("resize_keyboard"))
+        labels = [button["text"] for row in markup["keyboard"] for button in row]
+        self.assertEqual(
+            labels,
+            [telegram_bot.MENU_BUTTON_GAME, telegram_bot.MENU_BUTTON_MENU],
+        )
+
+    def test_keyboard_has_invite_and_rules(self) -> None:
+        """В меню — приглашение друга и правила."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
         callbacks = [
             button.get("callback_data")
             for row in rows
@@ -227,7 +284,7 @@ class BotCommandTests(unittest.TestCase):
                 session, _message(text_value=f"/start ref_{player_id}")
             )
 
-        body = self._last_text()
+        body = "\n".join(self._all_texts())
         self.assertIn("Пригласивший", body)
 
     def test_start_with_unknown_referral_uses_generic_text(self) -> None:
@@ -237,7 +294,7 @@ class BotCommandTests(unittest.TestCase):
                 session, _message(text_value="/start ref_player-does-not-exist")
             )
 
-        body = self._last_text()
+        body = "\n".join(self._all_texts())
         self.assertIn("по приглашению", body)
         # Идентификатор реферера в сообщение не попадает.
         self.assertNotIn("player-does-not-exist", body)
@@ -275,13 +332,15 @@ class BotCommandTests(unittest.TestCase):
     # ------------------------------------------------------------------
     # Прочие команды
     # ------------------------------------------------------------------
-    def test_help_lists_commands(self) -> None:
+    def test_help_explains_buttons(self) -> None:
+        """Справка объясняет кнопки: вводить команды не требуется."""
         with self.Session.begin() as session:
             telegram_bot.handle_text_message(session, _message(text_value="/help"))
 
         body = self._last_text()
-        for command in ("/start", "/help", "/settings", "/stop"):
-            self.assertIn(command, body)
+        self.assertIn("кнопками", body)
+        # Подсказка про клавиатуру внизу чата.
+        self.assertIn(telegram_bot.MENU_BUTTON_MENU, body)
 
     def test_settings_reports_state(self) -> None:
         with self.Session.begin() as session:
@@ -331,7 +390,7 @@ class BotCommandTests(unittest.TestCase):
             )
 
         self.assertTrue(handled)
-        self.assertIn("ROOT Game", self._last_text())
+        self.assertIn("ROOT Game", "\n".join(self._all_texts()))
 
 
 class CallbackTests(unittest.TestCase):
@@ -570,6 +629,29 @@ class SupportBotTests(unittest.TestCase):
                 return item["payload"]["text"]
         return ""
 
+    def _all_texts(self) -> list[str]:
+        """Все тексты sendMessage по порядку.
+
+        /start отправляет два сообщения: приветствие (с клавиатурой внизу)
+        и меню (с кнопками под сообщением). Telegram не позволяет совместить
+        клавиатуру и inline-кнопки в одном сообщении, поэтому их два.
+        """
+        return [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+
+    def _menu_payload(self) -> dict:
+        """Клавиатура меню — сообщение с inline-кнопками."""
+        for item in self.sent:
+            if item["method"] != "sendMessage":
+                continue
+            markup = item["payload"].get("reply_markup") or {}
+            if "inline_keyboard" in markup:
+                return item["payload"]
+        raise AssertionError("сообщение с меню не найдено")
+
     def _callback(self, data: str) -> dict:
         return {
             "id": "cb-sup",
@@ -691,6 +773,217 @@ class SupportBotTests(unittest.TestCase):
         self.assertIn("откройте игру", self._last_text().lower())
         with self.Session.begin() as session:
             self.assertEqual(session.query(SupportTicket).count(), 0)
+
+
+class MenuButtonTests(unittest.TestCase):
+    """Кнопки вместо команд: постоянная клавиатура и меню."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        self.sent: list[dict] = []
+        self._patch = patch.object(telegram_bot, "call_bot_api", self._fake_api)
+        self._patch.start()
+
+        with self.Session.begin() as session:
+            session.add(
+                GamePlayer(
+                    id="player-menu-1",
+                    display_name="Игрок",
+                    auth_provider="telegram",
+                    external_id=str(TELEGRAM_USER_ID),
+                    status="active",
+                )
+            )
+
+    def tearDown(self) -> None:
+        self._patch.stop()
+        self.engine.dispose()
+
+    def _fake_api(self, method: str, payload: dict | None = None, **_kwargs):
+        self.sent.append({"method": method, "payload": payload or {}})
+        return True
+
+    def _callback(self, data: str) -> dict:
+        return {
+            "id": "cb-menu",
+            "from": {
+                "id": TELEGRAM_USER_ID,
+                "is_bot": False,
+                "language_code": "ru",
+            },
+            "message": {
+                "message_id": 7,
+                "chat": {"id": CHAT_ID, "type": "private"},
+            },
+            "data": data,
+        }
+
+    def _menu_payload(self) -> dict:
+        for item in self.sent:
+            if item["method"] != "sendMessage":
+                continue
+            markup = item["payload"].get("reply_markup") or {}
+            if "inline_keyboard" in markup:
+                return item["payload"]
+        raise AssertionError("меню не отправлено")
+
+    def _texts(self) -> list[str]:
+        return [
+            item["payload"]["text"]
+            for item in self.sent
+            if item["method"] == "sendMessage"
+        ]
+
+    # ------------------------------------------------------------------
+    # Меню
+    # ------------------------------------------------------------------
+    def test_menu_contains_all_actions(self) -> None:
+        """В меню есть всё, что раньше требовало ввода команд."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/menu")
+            )
+
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
+        callbacks = {
+            button["callback_data"]
+            for row in rows
+            for button in row
+            if button.get("callback_data")
+        }
+        self.assertEqual(
+            callbacks,
+            {"invite", "support_menu", "language_menu", "settings_toggle"},
+        )
+
+    def test_menu_has_site_button_in_browser(self) -> None:
+        """Сайт открывается в браузере — это нужно для торговли."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/menu")
+            )
+
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
+        urls = [
+            button.get("url")
+            for row in rows
+            for button in row
+            if button.get("url")
+        ]
+        self.assertIn(telegram_bot.SITE_URL, urls)
+        self.assertIn(telegram_bot.RULES_URL, urls)
+
+    def test_menu_button_reply_opens_menu(self) -> None:
+        """Текстовая кнопка «☰ Меню» открывает меню."""
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session,
+                _message(text_value=telegram_bot.MENU_BUTTON_MENU),
+            )
+
+        self.assertTrue(handled)
+        self._menu_payload()  # не бросит, если меню отправлено
+
+    def test_game_button_reply_offers_game(self) -> None:
+        """Текстовая кнопка «🎮 Игра» показывает кнопку запуска игры."""
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session,
+                _message(text_value=telegram_bot.MENU_BUTTON_GAME),
+            )
+
+        self.assertTrue(handled)
+        payload = self._menu_payload()
+        first = payload["reply_markup"]["inline_keyboard"][0][0]
+        self.assertEqual(first["web_app"]["url"], telegram_bot.GAME_URL)
+
+    def test_menu_button_not_treated_as_support_message(self) -> None:
+        """Кнопка меню не должна улетать в тикет поддержки."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support")
+            )
+        # Игрок в режиме обращения, но нажимает «Меню».
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session,
+                _message(text_value=telegram_bot.MENU_BUTTON_MENU),
+            )
+
+        with self.Session.begin() as session:
+            self.assertEqual(session.query(SupportTicket).count(), 0)
+
+    # ------------------------------------------------------------------
+    # Кнопки меню
+    # ------------------------------------------------------------------
+    def test_callback_menu_opens_menu(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(session, self._callback("menu"))
+
+        self._menu_payload()
+        self.assertIn(
+            "answerCallbackQuery",
+            [item["method"] for item in self.sent],
+        )
+
+    def test_callback_support_menu_shows_categories(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("support_menu")
+            )
+
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
+        callbacks = [
+            button["callback_data"] for row in rows for button in row
+        ]
+        self.assertIn("support:payment", callbacks)
+
+    def test_callback_language_menu_shows_languages(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("language_menu")
+            )
+
+        rows = self._menu_payload()["reply_markup"]["inline_keyboard"]
+        callbacks = [
+            button["callback_data"] for row in rows for button in row
+        ]
+        self.assertEqual(set(callbacks), {"lang:ru", "lang:en", "lang:zh"})
+
+    def test_callback_settings_toggle_flips_state(self) -> None:
+        """Кнопка уведомлений переключает состояние, а не только показывает."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("settings_toggle")
+            )
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertFalse(chat.notifications_enabled)
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("settings_toggle")
+            )
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertTrue(chat.notifications_enabled)
+
+    def test_settings_toggle_confirms_with_toast(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("settings_toggle")
+            )
+
+        answers = [
+            item["payload"].get("text", "")
+            for item in self.sent
+            if item["method"] == "answerCallbackQuery"
+        ]
+        self.assertTrue(any("отключены" in body for body in answers))
 
 
 class NotificationTests(unittest.TestCase):

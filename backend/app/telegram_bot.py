@@ -50,6 +50,11 @@ logger = logging.getLogger(__name__)
 # Вынесен константой: это адрес инфраструктуры, а не игровое правило.
 GAME_URL = "https://himeraprotocol.pro/game"
 
+# Сайт в браузере. Нужен для торговли: доска заявок живёт на сайте
+# (/trade/) и открывается обычным браузером, а не как Mini App — там своя
+# CSP и TonConnect-манифест.
+SITE_URL = "https://himeraprotocol.pro/"
+
 # Правила и политика: страницы сайта уже существуют (site/terms.html,
 # site/privacy.html), бот просто даёт на них ссылку.
 RULES_URL = "https://himeraprotocol.pro/terms"
@@ -137,16 +142,23 @@ TEXTS: dict[str, dict[str, str]] = {
             "начать — приглашение засчитается автоматически."
         ),
         "open_game": "Открыть игру",
+        "menu_title": "Что открыть?",
+        "menu_game": "🎮 Игра",
+        "menu_site": "🌐 Сайт",
+        "menu_invite": "👥 Пригласить друга",
+        "menu_support": "🆘 Поддержка",
+        "menu_language": "🌍 Язык",
+        "menu_settings": "🔔 Уведомления",
+        "menu_rules": "📜 Правила",
+        "notifications_now_on": "Уведомления включены.",
+        "notifications_now_off": "Уведомления отключены.",
+
         "help": (
-            "Что я умею:\n\n"
-            "/start — открыть игру\n"
-            "/invite — пригласить друга\n"
-            "/help — эта справка\n"
-            "/settings — уведомления\n"
-            "/language — язык\n"
-            "/support — написать в поддержку\n"
-            "/stop — отключить уведомления\n\n"
-            "Игра открывается кнопкой ниже."
+            "Всё делается кнопками — вводить команды не нужно.\n\n"
+            "Внизу чата: 🎮 Игра и ☰ Меню.\n"
+            "В меню: игра, сайт, приглашение друга, поддержка, язык, "
+            "уведомления и правила.\n\n"
+            "Сайт открывается в браузере — там доска торговли."
         ),
         "settings_on": (
             "Уведомления включены.\n\n"
@@ -164,7 +176,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Уведомления снова включены.",
         "unknown_command": (
             "Не знаю такой команды.\n\n"
-            "Доступно: /start, /invite, /support, /help, /settings, /language, /stop"
+            "Откройте меню кнопкой ☰ Меню внизу чата или командой /menu."
         ),
         "notification_deposit_credited": (
             "Пополнение зачислено\n\n"
@@ -258,16 +270,23 @@ TEXTS: dict[str, dict[str, str]] = {
             "start — the invitation will be applied automatically."
         ),
         "open_game": "Open game",
+        "menu_title": "What to open?",
+        "menu_game": "🎮 Play",
+        "menu_site": "🌐 Website",
+        "menu_invite": "👥 Invite a friend",
+        "menu_support": "🆘 Support",
+        "menu_language": "🌍 Language",
+        "menu_settings": "🔔 Notifications",
+        "menu_rules": "📜 Rules",
+        "notifications_now_on": "Notifications enabled.",
+        "notifications_now_off": "Notifications disabled.",
+
         "help": (
-            "What I can do:\n\n"
-            "/start — open the game\n"
-            "/invite — invite a friend\n"
-            "/help — this help\n"
-            "/settings — notifications\n"
-            "/language — language\n"
-            "/support — contact support\n"
-            "/stop — disable notifications\n\n"
-            "The game opens with the button below."
+            "Everything is done with buttons — no need to type commands.\n\n"
+            "At the bottom of the chat: 🎮 Play and ☰ Menu.\n"
+            "In the menu: game, website, invite a friend, support, language, "
+            "notifications and rules.\n\n"
+            "The website opens in a browser — that is where the trade board is."
         ),
         "settings_on": (
             "Notifications are on.\n\n"
@@ -285,7 +304,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Notifications are on again.",
         "unknown_command": (
             "Unknown command.\n\n"
-            "Available: /start, /invite, /support, /help, /settings, /language, /stop"
+            "Open the menu with the ☰ Menu button below or with /menu."
         ),
         "notification_deposit_credited": (
             "Deposit credited\n\n"
@@ -369,16 +388,22 @@ TEXTS: dict[str, dict[str, str]] = {
             "你通过邀请打开了游戏。点击下方按钮开始，邀请会自动生效。"
         ),
         "open_game": "打开游戏",
+        "menu_title": "要打开什么？",
+        "menu_game": "🎮 游戏",
+        "menu_site": "🌐 网站",
+        "menu_invite": "👥 邀请朋友",
+        "menu_support": "🆘 客服",
+        "menu_language": "🌍 语言",
+        "menu_settings": "🔔 通知",
+        "menu_rules": "📜 规则",
+        "notifications_now_on": "通知已开启。",
+        "notifications_now_off": "通知已关闭。",
+
         "help": (
-            "我可以做这些：\n\n"
-            "/start — 打开游戏\n"
-            "/invite — 邀请朋友\n"
-            "/help — 本帮助\n"
-            "/settings — 通知设置\n"
-            "/language — 语言\n"
-            "/support — 联系客服\n"
-            "/stop — 关闭通知\n\n"
-            "游戏通过下方按钮打开。"
+            "一切都用按钮完成，无需输入命令。\n\n"
+            "聊天底部：🎮 游戏 和 ☰ 菜单。\n"
+            "菜单中：游戏、网站、邀请朋友、客服、语言、通知和规则。\n\n"
+            "网站在浏览器中打开——交易板在那里。"
         ),
         "settings_on": (
             "通知已开启。\n\n"
@@ -396,7 +421,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "通知已重新开启。",
         "unknown_command": (
             "未知命令。\n\n"
-            "可用：/start、/invite、/support、/help、/settings、/language、/stop"
+            "请使用聊天底部的 ☰ 菜单 按钮或 /menu 打开菜单。"
         ),
         "notification_deposit_credited": (
             "充值已到账\n\n"
@@ -512,29 +537,70 @@ def call_bot_api(
 # ---------------------------------------------------------------------------
 
 
-def _game_button(language: str | None) -> dict[str, Any]:
-    """Клавиатура под сообщением: игра, приглашение, правила.
+# Подписи постоянной клавиатуры: по ним же распознаём нажатия.
+# ReplyKeyboardMarkup возвращает текст кнопки обычным сообщением, поэтому
+# сравнение идёт по строке — это особенность Bot API, а не наш выбор.
+MENU_BUTTON_GAME = "🎮 Игра"
+MENU_BUTTON_MENU = "☰ Меню"
 
-    ВАЖНО: кнопка игры — тип ``web_app``, а не ``url``. С ``url`` Telegram
-    открывает страницу в обычном веб-вьюере, без окружения Mini App: игра
-    загружается, но не получает initData и не авторизуется — выглядит как
-    «кнопка не работает». ``web_app`` запускает игру как приложение.
+
+def persistent_keyboard() -> dict[str, Any]:
+    """Клавиатура внизу чата: игра и меню.
+
+    is_persistent + resize_keyboard: клавиатура не разворачивается на весь
+    экран и остаётся под полем ввода. Игра в один тап, меню — рядом.
+    """
+    return {
+        "keyboard": [
+            [{"text": MENU_BUTTON_GAME}, {"text": MENU_BUTTON_MENU}],
+        ],
+        "resize_keyboard": True,
+        "is_persistent": True,
+    }
+
+
+def _main_menu(language: str | None) -> dict[str, Any]:
+    """Меню действий кнопками — чтобы не вводить команды вручную.
+
+    Внутри одной клавиатуры лежит всё, что раньше требовало ввода команд:
+    игра, сайт для торговли, приглашение друга, поддержка, язык,
+    уведомления и правила.
     """
     return {
         "inline_keyboard": [
             [
                 {
-                    "text": text(language, "open_game"),
+                    "text": text(language, "menu_game"),
                     "web_app": {"url": GAME_URL},
-                }
+                },
+                {
+                    "text": text(language, "menu_site"),
+                    "url": SITE_URL,
+                },
             ],
             [
                 {
-                    "text": text(language, "invite_button"),
+                    "text": text(language, "menu_invite"),
                     "callback_data": "invite",
                 },
                 {
-                    "text": text(language, "rules_button"),
+                    "text": text(language, "menu_support"),
+                    "callback_data": "support_menu",
+                },
+            ],
+            [
+                {
+                    "text": text(language, "menu_language"),
+                    "callback_data": "language_menu",
+                },
+                {
+                    "text": text(language, "menu_settings"),
+                    "callback_data": "settings_toggle",
+                },
+            ],
+            [
+                {
+                    "text": text(language, "menu_rules"),
                     "url": RULES_URL,
                 },
             ],
@@ -542,12 +608,27 @@ def _game_button(language: str | None) -> dict[str, Any]:
     }
 
 
+def send_menu(chat_id: int, language: str | None) -> None:
+    """Показать главное меню кнопками."""
+    payload = {
+        "chat_id": chat_id,
+        "text": text(language, "menu_title"),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": _main_menu(language),
+    }
+    try:
+        call_bot_api("sendMessage", payload)
+    except TelegramBotError as exc:
+        logger.info("Меню не отправлено: %s", exc)
+
+
 def send_message(
     chat_id: int,
     body: str,
     *,
     language: str | None = None,
-    with_game_button: bool = False,
+    with_menu: bool = False,
 ) -> None:
     """Отправить сообщение. Ошибки не пробрасываются — только лог.
 
@@ -560,14 +641,28 @@ def send_message(
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
-    if with_game_button:
-        payload["reply_markup"] = _game_button(language)
+    if with_menu:
+        payload["reply_markup"] = _main_menu(language)
+    else:
+        payload["reply_markup"] = persistent_keyboard()
 
     try:
         call_bot_api("sendMessage", payload)
     except TelegramBotError as exc:
         # 403 — пользователь заблокировал бота; это не ошибка приложения.
         logger.info("Telegram sendMessage не доставлен: %s", exc)
+        # Клавиатура могла не понравиться клиенту (старая версия Telegram не
+        # знает is_persistent). Повторяем без разметки: текст важнее кнопок.
+        if "reply_markup" in payload:
+            retry = dict(payload)
+            retry.pop("reply_markup")
+            try:
+                call_bot_api("sendMessage", retry)
+            except TelegramBotError as retry_exc:
+                logger.info(
+                    "Telegram sendMessage не доставлен и без клавиатуры: %s",
+                    retry_exc,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -602,6 +697,11 @@ def remember_chat(
             last_seen_at=_utcnow(),
         )
         session.add(row)
+        # flush обязателен: при autoflush=False следующий session.get в этой
+        # же транзакции не увидит добавленную строку и попытается вставить
+        # дубль по primary key. Обработчики меню вызывают remember_chat
+        # дважды (свой код + вложенный), поэтому без flush был IntegrityError.
+        session.flush()
         return row
 
     if player_id is not None:
@@ -742,7 +842,10 @@ def handle_start(
     else:
         body = text(language, "greeting", name=name)
 
-    send_message(chat_id, body, language=language, with_game_button=True)
+    send_message(chat_id, body, language=language)
+    # Меню отдельным сообщением: в одном сообщении Telegram разрешает либо
+    # клавиатуру внизу чата, либо кнопки под сообщением, но не обе сразу.
+    send_menu(chat_id, language)
 
 
 def _referrer_display_name(session: Session, referrer_id: str) -> str | None:
@@ -766,7 +869,7 @@ def handle_help(session: Session, message: dict[str, Any]) -> None:
         return
     language = (message.get("from") or {}).get("language_code")
     send_message(
-        chat_id, text(language, "help"), language=language, with_game_button=True
+        chat_id, text(language, "help"), language=language, with_menu=True
     )
 
 
@@ -835,7 +938,7 @@ def handle_invite(session: Session, chat_id: int, language: str | None) -> None:
             chat_id,
             text(language, "invite_no_player"),
             language=language,
-            with_game_button=True,
+            with_menu=True,
         )
         return
 
@@ -847,7 +950,7 @@ def handle_invite(session: Session, chat_id: int, language: str | None) -> None:
             chat_id,
             text(language, "invite_no_player"),
             language=language,
-            with_game_button=True,
+            with_menu=True,
         )
         return
 
@@ -891,6 +994,27 @@ def handle_invite(session: Session, chat_id: int, language: str | None) -> None:
         call_bot_api("sendMessage", payload)
     except TelegramBotError as exc:
         logger.info("Приглашение не отправлено: %s", exc)
+
+
+def toggle_notifications(
+    session: Session,
+    *,
+    chat_id: int,
+    language: str | None,
+    player_id: str | None,
+) -> bool:
+    """Переключить уведомления кнопкой. Возвращает новое состояние."""
+    chat = remember_chat(
+        session,
+        chat_id=chat_id,
+        player_id=player_id,
+        language=None,
+    )
+    chat.notifications_enabled = not chat.notifications_enabled
+    enabled = chat.notifications_enabled
+    key = "notifications_now_on" if enabled else "notifications_now_off"
+    send_message(chat_id, text(language, key), language=language)
+    return enabled
 
 
 def handle_language_menu(chat_id: int, language: str | None) -> None:
@@ -948,7 +1072,7 @@ def handle_support_menu(
             chat_id,
             text(language, "support_no_player"),
             language=language,
-            with_game_button=True,
+            with_menu=True,
         )
         return
 
@@ -1036,7 +1160,7 @@ def handle_support_message(
             chat_id,
             text(language, "support_no_player"),
             language=language,
-            with_game_button=True,
+            with_menu=True,
         )
         return
 
@@ -1140,6 +1264,55 @@ def handle_callback_query(session: Session, callback_query: dict[str, Any]) -> b
             handle_invite(session, chat_id, language)
         return True
 
+    if data == "menu":
+        answer_callback_query(callback_id)
+        if isinstance(chat_id, int):
+            remember_chat(
+                session,
+                chat_id=chat_id,
+                player_id=player.id if player is not None else None,
+                language=language,
+            )
+            send_menu(chat_id, language)
+        return True
+
+    if data == "support_menu":
+        answer_callback_query(callback_id)
+        if isinstance(chat_id, int):
+            # remember_chat делает сам handle_support_menu — второй вызов
+            # здесь был бы лишним (и до flush давал дубль по primary key).
+            handle_support_menu(
+                session, chat_id, language, player.id if player else None
+            )
+        return True
+
+    if data == "language_menu":
+        answer_callback_query(callback_id)
+        if isinstance(chat_id, int):
+            handle_language_menu(chat_id, language)
+        return True
+
+    if data == "settings_toggle":
+        if isinstance(chat_id, int):
+            enabled = toggle_notifications(
+                session,
+                chat_id=chat_id,
+                language=language,
+                player_id=player.id if player is not None else None,
+            )
+            answer_callback_query(
+                callback_id,
+                text(
+                    language,
+                    "notifications_now_on"
+                    if enabled
+                    else "notifications_now_off",
+                ),
+            )
+        else:
+            answer_callback_query(callback_id)
+        return True
+
     if data.startswith("support:"):
         category = data[len("support:"):]
         answer_callback_query(callback_id)
@@ -1175,7 +1348,7 @@ def handle_callback_query(session: Session, callback_query: dict[str, Any]) -> b
                 chat_id,
                 text(normalized, "language_saved"),
                 language=normalized,
-                with_game_button=True,
+                with_menu=True,
             )
         return True
 
@@ -1191,6 +1364,41 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
     """
     raw_text = message.get("text")
     if not isinstance(raw_text, str) or not raw_text.startswith("/"):
+        # Кнопки постоянной клавиатуры приходят текстом — обрабатываем до
+        # всего остального, иначе «☰ Меню» улетело бы в поддержку.
+        if isinstance(raw_text, str) and raw_text in (
+            MENU_BUTTON_GAME,
+            MENU_BUTTON_MENU,
+        ):
+            chat_id = (message.get("chat") or {}).get("id")
+            if not isinstance(chat_id, int):
+                return True
+            sender = message.get("from") or {}
+            language = sender.get("language_code")
+            sender_id = sender.get("id")
+            player = (
+                _find_player_by_telegram_id(session, str(sender_id))
+                if sender_id is not None
+                else None
+            )
+            remember_chat(
+                session,
+                chat_id=chat_id,
+                player_id=player.id if player is not None else None,
+                language=language,
+            )
+            if raw_text == MENU_BUTTON_MENU:
+                send_menu(chat_id, language)
+            else:
+                # «Игра»: кнопка с web_app, постоянную клавиатуру оставляем.
+                send_message(
+                    chat_id,
+                    text(language, "menu_title"),
+                    language=language,
+                    with_menu=True,
+                )
+            return True
+
         # Текст без команды: если игрок в режиме обращения — это его вопрос.
         chat_id = (message.get("chat") or {}).get("id")
         if isinstance(chat_id, int) and raw_text:
@@ -1207,6 +1415,12 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
     command, argument = _split_command(raw_text)
     if command == "/start":
         handle_start(session, message, argument)
+        return True
+    if command == "/menu":
+        chat_id = (message.get("chat") or {}).get("id")
+        if isinstance(chat_id, int):
+            language = (message.get("from") or {}).get("language_code")
+            send_menu(chat_id, language)
         return True
     if command == "/help":
         handle_help(session, message)
@@ -1257,6 +1471,7 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
 # хранит один набор на бота, поэтому берём русский как основной.
 BOT_COMMANDS: list[dict[str, str]] = [
     {"command": "start", "description": "Открыть игру / Open game"},
+    {"command": "menu", "description": "Меню / Menu"},
     {"command": "invite", "description": "Пригласить друга / Invite"},
     {"command": "help", "description": "Справка / Help"},
     {"command": "settings", "description": "Уведомления / Notifications"},
