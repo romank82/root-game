@@ -25,7 +25,13 @@ from sqlalchemy.orm import sessionmaker
 
 from app import telegram_bot
 from app.db import Base
-from app.models import GamePlayer, SystemSetting, TelegramBotChat
+from app.models import (
+    GamePlayer,
+    SupportMessage,
+    SupportTicket,
+    SystemSetting,
+    TelegramBotChat,
+)
 from app.telegram_bot import (
     SUPPORTED_LANGUAGES,
     TEXTS,
@@ -522,6 +528,169 @@ class CallbackTests(unittest.TestCase):
 
         self.assertFalse(handled)
         self.assertIn("answerCallbackQuery", self._sent_methods())
+
+
+class SupportBotTests(unittest.TestCase):
+    """Обращение в поддержку через бота."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        self.sent: list[dict] = []
+        self._send_patch = patch.object(
+            telegram_bot, "call_bot_api", self._fake_api
+        )
+        self._send_patch.start()
+
+        with self.Session.begin() as session:
+            session.add(
+                GamePlayer(
+                    id="player-sup-1",
+                    display_name="Игрок",
+                    auth_provider="telegram",
+                    external_id=str(TELEGRAM_USER_ID),
+                    status="active",
+                )
+            )
+
+    def tearDown(self) -> None:
+        self._send_patch.stop()
+        self.engine.dispose()
+
+    def _fake_api(self, method: str, payload: dict | None = None, **_kwargs):
+        self.sent.append({"method": method, "payload": payload or {}})
+        return True
+
+    def _last_text(self) -> str:
+        for item in reversed(self.sent):
+            if item["method"] == "sendMessage":
+                return item["payload"]["text"]
+        return ""
+
+    def _callback(self, data: str) -> dict:
+        return {
+            "id": "cb-sup",
+            "from": {
+                "id": TELEGRAM_USER_ID,
+                "is_bot": False,
+                "language_code": "ru",
+            },
+            "message": {
+                "message_id": 5,
+                "chat": {"id": CHAT_ID, "type": "private"},
+            },
+            "data": data,
+        }
+
+    def test_support_shows_category_buttons(self) -> None:
+        """/support показывает кнопки тем обращения."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support")
+            )
+
+        payload = self.sent[-1]["payload"]
+        callbacks = [
+            button["callback_data"]
+            for row in payload["reply_markup"]["inline_keyboard"]
+            for button in row
+        ]
+        self.assertEqual(len(callbacks), len(telegram_bot.SUPPORT_CATEGORY_LABEL_KEYS))
+        self.assertIn("support:payment", callbacks)
+        self.assertIn("support:other", callbacks)
+
+    def test_support_sets_awaiting_state(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support")
+            )
+        with self.Session.begin() as session:
+            self.assertEqual(
+                session.get(TelegramBotChat, CHAT_ID).support_state,
+                telegram_bot.SUPPORT_STATE_CATEGORY,
+            )
+
+    def test_category_choice_asks_for_message(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support")
+            )
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("support:withdrawal")
+            )
+
+        with self.Session.begin() as session:
+            state = session.get(TelegramBotChat, CHAT_ID).support_state
+        self.assertTrue(state.startswith(telegram_bot.SUPPORT_STATE_MESSAGE_PREFIX))
+        self.assertIn("withdrawal", state)
+        # Бот просит написать вопрос.
+        self.assertIn("Напишите", self._last_text())
+
+    def test_text_after_category_creates_ticket(self) -> None:
+        """Текст в режиме обращения попадает в тикет, а не теряется."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support")
+            )
+        with self.Session.begin() as session:
+            telegram_bot.handle_callback_query(
+                session, self._callback("support:payment")
+            )
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session, _message(text_value="Не пришло пополнение")
+            )
+
+        self.assertTrue(handled)
+        self.assertIn("принято", self._last_text().lower())
+
+        with self.Session.begin() as session:
+            tickets = session.query(SupportTicket).all()
+            self.assertEqual(len(tickets), 1)
+            self.assertEqual(tickets[0].category, "payment")
+            self.assertIsNone(
+                session.get(TelegramBotChat, CHAT_ID).support_state
+            )
+            messages = session.query(SupportMessage).all()
+            self.assertEqual(len(messages), 1)
+            self.assertIn("пополнение", messages[0].body)
+
+    def test_plain_text_outside_support_is_ignored(self) -> None:
+        """Без режима обращения текст не создаёт тикет."""
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session, _message(text_value="просто текст")
+            )
+
+        self.assertFalse(handled)
+        with self.Session.begin() as session:
+            self.assertEqual(session.query(SupportTicket).count(), 0)
+
+    def test_support_without_linked_player_explains(self) -> None:
+        """Чат без привязки к игроку: обращение не создаётся."""
+        with self.Session.begin() as session:
+            session.add(
+                GamePlayer(
+                    id="player-other",
+                    display_name="Другой",
+                    auth_provider="telegram",
+                    external_id="999999",
+                    status="active",
+                )
+            )
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/support", user_id=111222333)
+            )
+
+        self.assertIn("откройте игру", self._last_text().lower())
+        with self.Session.begin() as session:
+            self.assertEqual(session.query(SupportTicket).count(), 0)
 
 
 class NotificationTests(unittest.TestCase):

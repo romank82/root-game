@@ -172,6 +172,7 @@ from app.admin_monitoring import router as admin_monitoring_router
 from app.admin_geo_audit import router as admin_geo_audit_router
 from app.admin_deposits import router as admin_deposits_router
 from app.admin_withdrawals import router as admin_withdrawals_router
+from app.admin_support import router as admin_support_router
 from app.admin_teams import router as admin_teams_router
 
 SESSION_COOKIE_NAME = "chimera_session"
@@ -2632,6 +2633,7 @@ app.include_router(admin_geo_audit_router)
 app.include_router(admin_deposits_router)
 app.include_router(admin_withdrawals_router)
 app.include_router(admin_teams_router)
+app.include_router(admin_support_router)
 
 
 # ============================================================================

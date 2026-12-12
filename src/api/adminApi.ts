@@ -2421,3 +2421,111 @@ export async function reviewGeoAuditFlag(
   }>
 }
 
+
+// ---------------------------------------------------------------------------
+// Поддержка игроков
+// ---------------------------------------------------------------------------
+
+export type AdminSupportMessage = {
+  id: string
+  authorType: 'player' | 'admin'
+  authorId: string
+  authorName: string | null
+  body: string
+  createdAt: string | null
+}
+
+export type AdminSupportTicket = {
+  id: string
+  number: string
+  playerId: string
+  playerName: string | null
+  category: string
+  categoryTitle: string
+  status: 'open' | 'in_progress' | 'closed'
+  lastMessageAt: string | null
+  unreadForAdmin: number
+  unreadForPlayer: number
+  assignedAdminId: string | null
+  closedAt: string | null
+  createdAt: string | null
+  messages?: AdminSupportMessage[]
+  delivered?: boolean
+}
+
+export type AdminSupportSummary = {
+  byStatus: Record<string, number>
+  unread: number
+}
+
+/** Список обращений. Свежие сверху. */
+export async function listSupportTickets(params?: {
+  status?: string
+  category?: string
+  limit?: number
+  offset?: number
+}): Promise<AdminSupportTicket[]> {
+  const query = new URLSearchParams()
+  if (params?.status) query.set('status', params.status)
+  if (params?.category) query.set('category', params.category)
+  if (params?.limit) query.set('limit', String(params.limit))
+  if (params?.offset) query.set('offset', String(params.offset))
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+
+  const response = await adminFetch(`/api/v1/admin/support/tickets${suffix}`)
+  if (!response.ok) throw new Error(await readError(response))
+  const body = (await response.json()) as { tickets: AdminSupportTicket[] }
+  return body.tickets
+}
+
+/** Счётчики для бейджа в навигации. */
+export async function getSupportSummary(): Promise<AdminSupportSummary> {
+  const response = await adminFetch('/api/v1/admin/support/summary')
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminSupportSummary>
+}
+
+/** Карточка обращения с перепиской. Отмечает прочитанным для админа. */
+export async function getSupportTicket(
+  ticketId: string,
+): Promise<AdminSupportTicket> {
+  const response = await adminFetch(
+    `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}`,
+  )
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminSupportTicket>
+}
+
+/** Ответ игроку. Сохраняется всегда; delivered=false — не дошло в Telegram. */
+export async function replySupportTicket(
+  ticketId: string,
+  body: string,
+): Promise<AdminSupportTicket> {
+  const response = await adminFetch(
+    `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/reply`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    },
+  )
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminSupportTicket>
+}
+
+/** Взять в работу или закрыть обращение. */
+export async function changeSupportTicketStatus(
+  ticketId: string,
+  status: 'open' | 'in_progress' | 'closed',
+): Promise<AdminSupportTicket> {
+  const response = await adminFetch(
+    `/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/status`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    },
+  )
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<AdminSupportTicket>
+}

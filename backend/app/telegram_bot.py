@@ -82,6 +82,41 @@ TEXTS: dict[str, dict[str, str]] = {
         "invite_no_player": (
             "Сначала откройте игру — после этого появится ваша ссылка."
         ),
+        "support_choose_category": (
+            "Выберите тему обращения:\n\n"
+            "Так ответ найдёт нужный админ."
+        ),
+        "support_write_message": (
+            "Тема: {category}\n\n"
+            "Напишите вопрос одним сообщением — я передам его в поддержку."
+        ),
+        "support_created": (
+            "Обращение №{number} принято.\n\n"
+            "Ответ придёт сюда, в чат. Обычно это занимает до 24 часов."
+        ),
+        "support_continued": (
+            "Сообщение добавлено в обращение №{number}. Ждите ответа здесь."
+        ),
+        "support_hint": (
+            "Чтобы написать в поддержку, используйте /support."
+        ),
+        "support_error": (
+            "Не удалось передать сообщение: {reason}"
+        ),
+        "support_closed_hint": (
+            "Прошлое обращение закрыто. Начните новое: /support"
+        ),
+        "support_no_player": (
+            "Сначала откройте игру — после этого можно писать в поддержку."
+        ),
+        "support_reply": (
+            "Ответ поддержки по обращению №{number}:\n\n{body}"
+        ),
+        "support_category_payment": "Оплата",
+        "support_category_withdrawal": "Вывод",
+        "support_category_mission": "Миссии",
+        "support_category_trade": "Торговля",
+        "support_category_other": "Другое",
         "language_title": "Выберите язык / Choose language / 选择语言",
         "language_saved": "Язык сохранён.",
         "greeting": (
@@ -109,6 +144,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "/help — эта справка\n"
             "/settings — уведомления\n"
             "/language — язык\n"
+            "/support — написать в поддержку\n"
             "/stop — отключить уведомления\n\n"
             "Игра открывается кнопкой ниже."
         ),
@@ -128,7 +164,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Уведомления снова включены.",
         "unknown_command": (
             "Не знаю такой команды.\n\n"
-            "Доступно: /start, /invite, /help, /settings, /language, /stop"
+            "Доступно: /start, /invite, /support, /help, /settings, /language, /stop"
         ),
         "notification_deposit_credited": (
             "Пополнение зачислено\n\n"
@@ -173,6 +209,35 @@ TEXTS: dict[str, dict[str, str]] = {
         "invite_no_player": (
             "Open the game first — your link will appear after that."
         ),
+        "support_choose_category": (
+            "Choose a topic:\n\n"
+            "This helps route your question to the right admin."
+        ),
+        "support_write_message": (
+            "Topic: {category}\n\n"
+            "Write your question in one message — I will pass it to support."
+        ),
+        "support_created": (
+            "Request #{number} accepted.\n\n"
+            "You will get the answer here in this chat. Usually within 24 hours."
+        ),
+        "support_continued": (
+            "Message added to request #{number}. Wait for the answer here."
+        ),
+        "support_hint": "To contact support, use /support.",
+        "support_error": "Could not send the message: {reason}",
+        "support_closed_hint": (
+            "The previous request is closed. Start a new one: /support"
+        ),
+        "support_no_player": "Open the game first — then you can contact support.",
+        "support_reply": (
+            "Support reply on request #{number}:\n\n{body}"
+        ),
+        "support_category_payment": "Payment",
+        "support_category_withdrawal": "Withdrawal",
+        "support_category_mission": "Missions",
+        "support_category_trade": "Trade",
+        "support_category_other": "Other",
         "language_title": "Choose language / Выберите язык / 选择语言",
         "language_saved": "Language saved.",
         "greeting": (
@@ -200,6 +265,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "/help — this help\n"
             "/settings — notifications\n"
             "/language — language\n"
+            "/support — contact support\n"
             "/stop — disable notifications\n\n"
             "The game opens with the button below."
         ),
@@ -219,7 +285,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "Notifications are on again.",
         "unknown_command": (
             "Unknown command.\n\n"
-            "Available: /start, /invite, /help, /settings, /language, /stop"
+            "Available: /start, /invite, /support, /help, /settings, /language, /stop"
         ),
         "notification_deposit_credited": (
             "Deposit credited\n\n"
@@ -261,6 +327,31 @@ TEXTS: dict[str, dict[str, str]] = {
         "invite_share": "分享",
         "invite_share_text": "加入 ROOT Game！",
         "invite_no_player": "请先打开游戏，之后会出现你的链接。",
+        "support_choose_category": (
+            "请选择主题：\n\n"
+            "这样问题会交给对应的管理员。"
+        ),
+        "support_write_message": (
+            "主题：{category}\n\n"
+            "请用一条消息写下你的问题，我会转给客服。"
+        ),
+        "support_created": (
+            "已受理工单 #{number}。\n\n"
+            "回复会发到这个聊天。通常 24 小时内。"
+        ),
+        "support_continued": (
+            "消息已添加到工单 #{number}。请在此等待回复。"
+        ),
+        "support_hint": "如需联系客服，请使用 /support。",
+        "support_error": "消息发送失败：{reason}",
+        "support_closed_hint": "上一个工单已关闭。请新建：/support",
+        "support_no_player": "请先打开游戏，之后才能联系客服。",
+        "support_reply": "工单 #{number} 的客服回复：\n\n{body}",
+        "support_category_payment": "支付",
+        "support_category_withdrawal": "提现",
+        "support_category_mission": "任务",
+        "support_category_trade": "交易",
+        "support_category_other": "其他",
         "language_title": "选择语言 / Choose language / Выберите язык",
         "language_saved": "语言已保存。",
         "greeting": (
@@ -285,6 +376,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "/help — 本帮助\n"
             "/settings — 通知设置\n"
             "/language — 语言\n"
+            "/support — 联系客服\n"
             "/stop — 关闭通知\n\n"
             "游戏通过下方按钮打开。"
         ),
@@ -304,7 +396,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "started_again": "通知已重新开启。",
         "unknown_command": (
             "未知命令。\n\n"
-            "可用：/start、/invite、/help、/settings、/language、/stop"
+            "可用：/start、/invite、/support、/help、/settings、/language、/stop"
         ),
         "notification_deposit_credited": (
             "充值已到账\n\n"
@@ -822,6 +914,161 @@ def handle_language_menu(chat_id: int, language: str | None) -> None:
         logger.info("Выбор языка не отправлен: %s", exc)
 
 
+# ---------------------------------------------------------------------------
+# Поддержка
+# ---------------------------------------------------------------------------
+
+SUPPORT_STATE_CATEGORY = "awaiting_category"
+SUPPORT_STATE_MESSAGE_PREFIX = "awaiting_message:"
+
+SUPPORT_CATEGORY_LABEL_KEYS = {
+    "payment": "support_category_payment",
+    "withdrawal": "support_category_withdrawal",
+    "mission": "support_category_mission",
+    "trade": "support_category_trade",
+    "other": "support_category_other",
+}
+
+
+def _ticket_number(ticket_id: str) -> str:
+    """Короткий номер обращения для сообщений.
+
+    Полный id — служебная строка, игроку она ничего не говорит. Берём
+    последние 6 символов хеша: коротко и не путается между обращениями.
+    """
+    return ticket_id.rsplit("-", 1)[-1][-6:].upper()
+
+
+def handle_support_menu(
+    session: Session, chat_id: int, language: str | None, player_id: str | None
+) -> None:
+    """Показать кнопки категорий обращения."""
+    if not player_id:
+        send_message(
+            chat_id,
+            text(language, "support_no_player"),
+            language=language,
+            with_game_button=True,
+        )
+        return
+
+    rows = []
+    keys = list(SUPPORT_CATEGORY_LABEL_KEYS.items())
+    # По две кнопки в ряд: читается лучше, чем одна колонка из пяти.
+    for index in range(0, len(keys), 2):
+        row = [
+            {
+                "text": text(language, label_key),
+                "callback_data": f"support:{code}",
+            }
+            for code, label_key in keys[index:index + 2]
+        ]
+        rows.append(row)
+
+    payload = {
+        "chat_id": chat_id,
+        "text": text(language, "support_choose_category"),
+        "reply_markup": {"inline_keyboard": rows},
+    }
+    remember_chat(
+        session,
+        chat_id=chat_id,
+        player_id=player_id,
+        language=None,
+    ).support_state = SUPPORT_STATE_CATEGORY
+    try:
+        call_bot_api("sendMessage", payload)
+    except TelegramBotError as exc:
+        logger.info("Меню поддержки не отправлено: %s", exc)
+
+
+def handle_support_category(
+    session: Session,
+    *,
+    chat_id: int,
+    category: str,
+    language: str | None,
+) -> None:
+    """Игрок выбрал категорию: ждём текст обращения."""
+    remember_chat(
+        session,
+        chat_id=chat_id,
+        player_id=None,
+        language=None,
+    ).support_state = f"{SUPPORT_STATE_MESSAGE_PREFIX}{category}"
+
+    label_key = SUPPORT_CATEGORY_LABEL_KEYS.get(category, "support_category_other")
+    send_message(
+        chat_id,
+        text(
+            language,
+            "support_write_message",
+            category=text(language, label_key),
+        ),
+        language=language,
+    )
+
+
+def handle_support_message(
+    session: Session,
+    message: dict[str, Any],
+    *,
+    category: str,
+) -> None:
+    """Сохранить обращение игрока и подтвердить."""
+    from app.support_service import SupportError, open_ticket
+
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    if not isinstance(chat_id, int):
+        return
+    sender = message.get("from") or {}
+    language = sender.get("language_code")
+    sender_id = sender.get("id")
+
+    player = (
+        _find_player_by_telegram_id(session, str(sender_id))
+        if sender_id is not None
+        else None
+    )
+    if player is None:
+        send_message(
+            chat_id,
+            text(language, "support_no_player"),
+            language=language,
+            with_game_button=True,
+        )
+        return
+
+    try:
+        ticket = open_ticket(
+            session,
+            player_id=player.id,
+            category=category,
+            body=message.get("text") or "",
+        )
+    except SupportError as error:
+        send_message(
+            chat_id,
+            text(language, "support_error", reason=error.message),
+            language=language,
+        )
+        return
+
+    row = session.get(TelegramBotChat, chat_id)
+    if row is not None:
+        row.support_state = None
+        row.support_ticket_id = ticket.id
+
+    number = _ticket_number(ticket.id)
+    # Одно сообщение игрока = одно сообщение в тикете. Если тикет создан
+    # сейчас, это первое сообщение; если дописано в открытое — continued.
+    key = "support_created" if ticket.unread_for_admin == 1 else "support_continued"
+    send_message(
+        chat_id, text(language, key, number=number), language=language
+    )
+
+
 def handle_unknown(session: Session, message: dict[str, Any]) -> None:
     chat_id = (message.get("chat") or {}).get("id")
     if not isinstance(chat_id, int):
@@ -893,6 +1140,24 @@ def handle_callback_query(session: Session, callback_query: dict[str, Any]) -> b
             handle_invite(session, chat_id, language)
         return True
 
+    if data.startswith("support:"):
+        category = data[len("support:"):]
+        answer_callback_query(callback_id)
+        if isinstance(chat_id, int):
+            remember_chat(
+                session,
+                chat_id=chat_id,
+                player_id=player.id if player is not None else None,
+                language=language,
+            )
+            handle_support_category(
+                session,
+                chat_id=chat_id,
+                category=category,
+                language=language,
+            )
+        return True
+
     if data.startswith("lang:"):
         code = data[len("lang:"):]
         normalized = normalize_language(code)
@@ -926,6 +1191,17 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
     """
     raw_text = message.get("text")
     if not isinstance(raw_text, str) or not raw_text.startswith("/"):
+        # Текст без команды: если игрок в режиме обращения — это его вопрос.
+        chat_id = (message.get("chat") or {}).get("id")
+        if isinstance(chat_id, int) and raw_text:
+            chat = session.get(TelegramBotChat, chat_id)
+            state = chat.support_state if chat is not None else None
+            if state and state.startswith(SUPPORT_STATE_MESSAGE_PREFIX):
+                category = state[len(SUPPORT_STATE_MESSAGE_PREFIX):]
+                handle_support_message(
+                    session, message, category=category or "other"
+                )
+                return True
         return False
 
     command, argument = _split_command(raw_text)
@@ -946,6 +1222,21 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
         if isinstance(chat_id, int):
             language = (message.get("from") or {}).get("language_code")
             handle_invite(session, chat_id, language)
+        return True
+    if command == "/support":
+        chat_id = (message.get("chat") or {}).get("id")
+        if isinstance(chat_id, int):
+            sender = message.get("from") or {}
+            language = sender.get("language_code")
+            sender_id = sender.get("id")
+            player = (
+                _find_player_by_telegram_id(session, str(sender_id))
+                if sender_id is not None
+                else None
+            )
+            handle_support_menu(
+                session, chat_id, language, player.id if player else None
+            )
         return True
     if command == "/language":
         chat_id = (message.get("chat") or {}).get("id")
@@ -970,6 +1261,7 @@ BOT_COMMANDS: list[dict[str, str]] = [
     {"command": "help", "description": "Справка / Help"},
     {"command": "settings", "description": "Уведомления / Notifications"},
     {"command": "language", "description": "Язык / Language"},
+    {"command": "support", "description": "Поддержка / Support"},
     {"command": "stop", "description": "Отключить уведомления / Stop"},
 ]
 

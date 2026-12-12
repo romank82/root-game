@@ -1256,6 +1256,112 @@ class TelegramBotChat(TimestampMixin, Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # Состояние диалога с поддержкой:
+    #   None               — обычный режим, текст не перехватывается;
+    #   awaiting_category  — бот показал кнопки категорий;
+    #   awaiting_message   — ждём текст обращения.
+    # Без явного состояния пришлось бы угадывать по последнему сообщению,
+    # и любой случайный текст попадал бы в тикет.
+    support_state: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
+    # Открытый тикет, к которому дописываются сообщения игрока.
+    support_ticket_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+
+
+# Статусы обращения в поддержку. Терминальный только closed: закрытый тикет
+# остаётся в истории, а новое обращение игрока создаёт новый тикет.
+SUPPORT_TICKET_OPEN = "open"
+SUPPORT_TICKET_IN_PROGRESS = "in_progress"
+SUPPORT_TICKET_CLOSED = "closed"
+SUPPORT_TICKET_STATUSES = frozenset(
+    {SUPPORT_TICKET_OPEN, SUPPORT_TICKET_IN_PROGRESS, SUPPORT_TICKET_CLOSED}
+)
+
+# Кто автор сообщения в тикете.
+SUPPORT_AUTHOR_PLAYER = "player"
+SUPPORT_AUTHOR_ADMIN = "admin"
+
+
+class SupportTicket(TimestampMixin, Base):
+    """Обращение игрока в поддержку.
+
+    Переписка живёт в отдельной таблице SupportMessage и не перезаписывается
+    (AGENTS.md: history и audit не перезаписываются).
+
+    Тема выбирается кнопками в боте («Оплата», «Вывод», «Миссии», «Другое»),
+    а не вводится текстом: админу проще сортировать, игроку не нужно
+    придумывать заголовок.
+    """
+
+    __tablename__ = "support_tickets"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    player_id: Mapped[str] = mapped_column(
+        ForeignKey("game_players.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    # Категория из фиксированного списка (валидируется в сервисе).
+    category: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="other"
+    )
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=SUPPORT_TICKET_OPEN,
+        index=True,
+    )
+    # Время последнего сообщения: по нему сортируется список и видно, ждёт
+    # ли игрок ответа.
+    last_message_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
+    # Счётчики непрочитанного. Отдельные для двух сторон: админ прочитал
+    # тикет, а игрок ещё не видел ответа — и наоборот.
+    unread_for_admin: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    unread_for_player: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    # Кто из админов взял в работу / закрыл. Nullable: тикет может ждать.
+    assigned_admin_id: Mapped[str | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class SupportMessage(TimestampMixin, Base):
+    """Сообщение в обращении. Append-only: не редактируется и не удаляется."""
+
+    __tablename__ = "support_messages"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(
+        ForeignKey("support_tickets.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    # Порядковый номер внутри тикета. created_at для сортировки не годится:
+    # server_default=now() даёт одинаковое значение для нескольких сообщений
+    # в одну секунду, и переписка перемешивалась.
+    seq: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    author_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    # player_id либо admin_id в зависимости от author_type.
+    author_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    # Доставлено ли сообщение в Telegram (для ответов админа).
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class PlayerMission(TimestampMixin, Base):

@@ -22,6 +22,7 @@ import {
 
 import { SettingsSection } from './components/admin/SettingsSection'
 import { ApprovalsSection } from './components/admin/ApprovalsSection'
+import { SupportSection } from './components/admin/SupportSection'
 import { AdminsSection } from './components/admin/AdminsSection'
 import { KeysSection } from './components/admin/KeysSection'
 import { ContentSection } from './components/admin/ContentSection'
@@ -56,6 +57,7 @@ const ADMIN_SECTIONS = [
   'payout-batches',
   'stars-payments',
   'geo-audit',
+  'support',
 ] as const
 
 type AdminSection = (typeof ADMIN_SECTIONS)[number]
@@ -510,6 +512,7 @@ function AdminApp() {
             {section === 'payout-batches' && 'Батчи выплат'}
             {section === 'stars-payments' && 'Журнал Stars-платежей'}
             {section === 'geo-audit' && 'Гео-аудит'}
+            {section === 'support' && 'Поддержка'}
           </h1>
 
           <nav className="admin-nav">
@@ -576,6 +579,13 @@ function AdminApp() {
               onClick={() => setSection('geo-audit')}
             >
               Гео-аудит
+            </button>
+
+            <button
+              className={section === 'support' ? 'is-active' : ''}
+              onClick={() => setSection('support')}
+            >
+              Поддержка
             </button>
 
             <button
@@ -695,6 +705,15 @@ function AdminApp() {
 
       {section === 'geo-audit' && (
         <GeoAuditSection
+          canWrite={canWrite}
+          onError={setError}
+          onNotice={setNotice}
+        />
+      )}
+
+      {section === 'support' && (
+        <SupportSection
+          admin={admin}
           canWrite={canWrite}
           onError={setError}
           onNotice={setNotice}

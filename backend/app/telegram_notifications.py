@@ -133,6 +133,25 @@ def notify_withdrawal_failed(
     )
 
 
+def notify_support_reply(
+    player_id: str,
+    *,
+    ticket_number: str,
+    body: str,
+) -> bool:
+    """Ответ админа в тикете — приходит игроку в чат.
+
+    Без этого тикет бесполезен: игрок не сидит в админке и не узнает, что
+    ему ответили. Тело ответа экранируется внутри text().
+    """
+    return _deliver(
+        player_id,
+        "support_reply",
+        number=ticket_number,
+        body=body,
+    )
+
+
 def notify_deposit_credited(
     player_id: str,
     *,
