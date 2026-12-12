@@ -31,6 +31,7 @@ from app.admin_missions import (
     list_admin_missions,
     publish_admin_mission,
     put_mission_translations,
+    unpublish_admin_mission,
     update_admin_mission,
 )
 
@@ -756,3 +757,149 @@ class AdminMissionsApiTests(unittest.TestCase):
         with self.SessionLocal.begin() as session:
             stored = session.get(Mission, mission_id)
             self.assertEqual(stored.translation_status, "complete")
+
+    # ------------------------------------------------------------------
+    # Цепочка разблокировки: публикация и снятие с публикации.
+    #
+    # Оба случая создают один и тот же тихий тупик: миссия видна игроку,
+    # но открыть её нельзя никогда. Проверка в _validate_unlock_chain такие
+    # связи пропускает — она смотрит существование, сезон и циклы, но не
+    # статус предусловия.
+    # ------------------------------------------------------------------
+
+    def _complete_translations(self, mission_id: str, admin) -> None:
+        """Заполнить переводы, чтобы publish дошёл до проверки цепочки.
+
+        require_complete_translations проверяется ПЕРВОЙ, поэтому без этого
+        шага тест упал бы на переводах, а не на предусловии.
+        """
+        put_mission_translations(
+            mission_id,
+            MissionTranslationsPayload(
+                translations={
+                    "en": {
+                        "title": "Label mission",
+                        "description": "English description",
+                        "contentUi": {"label": "Label", "question": "Question?"},
+                    },
+                    "zh": {
+                        "title": "标签任务",
+                        "description": "中文描述",
+                        "contentUi": {"label": "标签", "question": "问题？"},
+                    },
+                }
+            ),
+            request=None,
+            admin=admin,
+        )
+
+    def _mission_with_prerequisite(
+        self,
+        ids: dict[str, str],
+        admin,
+        prerequisite_id: str,
+    ) -> str:
+        targets = self._publication_targets()
+        return create_admin_mission(
+            _create_payload(
+                season_id=ids["season"],
+                geo_zone_id=targets["geo_zone"],
+                ar_object_id=targets["ar_object"],
+                unlock_after_mission_id=prerequisite_id,
+                content={
+                    "schemaVersion": 1,
+                    "ui": {"label": "Метка", "question": "Вопрос?"},
+                },
+                validation_config={
+                    "validator": "normalized_text_match",
+                    "acceptedAnswers": ["ключ"],
+                },
+            ),
+            request=None,
+            admin=admin,
+        )["mission"]["id"]
+
+    def test_publish_rejected_when_prerequisite_is_draft(self) -> None:
+        """Черновик-предусловие не даёт опубликовать: иначе цепочка мертва."""
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+
+        # A остаётся в draft (create_admin_mission создаёт draft).
+        prerequisite_id = self._publishable_mission(ids, admin)
+        mission_id = self._mission_with_prerequisite(
+            ids, admin, prerequisite_id
+        )
+        self._complete_translations(mission_id, admin)
+
+        with self.assertRaises(HTTPException) as context:
+            publish_admin_mission(mission_id, request=None, admin=admin)
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("предусловие", context.exception.detail)
+
+    def test_publish_allowed_when_prerequisite_published(self) -> None:
+        """Опубликованное предусловие публикацию не блокирует."""
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+
+        prerequisite_id = self._publishable_mission(ids, admin)
+        self._complete_translations(prerequisite_id, admin)
+        publish_admin_mission(prerequisite_id, request=None, admin=admin)
+
+        mission_id = self._mission_with_prerequisite(
+            ids, admin, prerequisite_id
+        )
+        self._complete_translations(mission_id, admin)
+
+        published = publish_admin_mission(mission_id, request=None, admin=admin)
+
+        self.assertEqual(published["mission"]["status"], "published")
+
+    def test_unpublish_rejected_when_published_dependents_exist(self) -> None:
+        """Снятие предусловия с публикации сломало бы зависимую миссию."""
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+
+        prerequisite_id = self._publishable_mission(ids, admin)
+        self._complete_translations(prerequisite_id, admin)
+        publish_admin_mission(prerequisite_id, request=None, admin=admin)
+
+        mission_id = self._mission_with_prerequisite(
+            ids, admin, prerequisite_id
+        )
+        self._complete_translations(mission_id, admin)
+        publish_admin_mission(mission_id, request=None, admin=admin)
+
+        with self.assertRaises(HTTPException) as context:
+            unpublish_admin_mission(
+                prerequisite_id, request=None, admin=admin
+            )
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("зависят", context.exception.detail)
+
+        # Предусловие осталось опубликованным — данные не повреждены.
+        from app.models import Mission
+
+        with self.SessionLocal.begin() as session:
+            self.assertEqual(
+                session.get(Mission, prerequisite_id).status, "published"
+            )
+
+    def test_unpublish_allowed_when_no_published_dependents(self) -> None:
+        """Без опубликованных зависимых снятие проходит как раньше."""
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+
+        prerequisite_id = self._publishable_mission(ids, admin)
+        self._complete_translations(prerequisite_id, admin)
+        publish_admin_mission(prerequisite_id, request=None, admin=admin)
+
+        # Зависимая миссия есть, но остаётся черновиком — она не мешает.
+        self._mission_with_prerequisite(ids, admin, prerequisite_id)
+
+        result = unpublish_admin_mission(
+            prerequisite_id, request=None, admin=admin
+        )
+
+        self.assertEqual(result["mission"]["status"], "draft")

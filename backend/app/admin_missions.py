@@ -694,6 +694,35 @@ def _validate_for_publish(
             detail="Для публикации миссии обязательна привязка AR-объекта (ar_object_id).",
         )
 
+    # Цепочка разблокировки: предусловие обязано быть опубликовано.
+    #
+    # Иначе получается тихий тупик: миссия видна игроку, но открыть её нельзя
+    # никогда, потому что предыдущая миссия в draft — её не показывают и
+    # пройти её невозможно. _validate_unlock_chain такие связи пропускает:
+    # она проверяет существование, сезон и циклы, но не статус, — так что
+    # черновик в поле «Разблокируется после» сохраняется без предупреждения.
+    unlock_after_id = getattr(mission, "unlock_after_mission_id", None)
+    if unlock_after_id:
+        prerequisite = session.get(Mission, unlock_after_id)
+        if prerequisite is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Миссия, после которой открывается эта, не найдена. "
+                    "Выберите другую в поле «Разблокируется после»."
+                ),
+            )
+        if prerequisite.status != "published":
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Нельзя опубликовать: миссия «{prerequisite.title}» "
+                    f"(предусловие) в статусе {prerequisite.status}. "
+                    "Сначала опубликуйте её — иначе эта миссия останется "
+                    "недоступной игрокам навсегда."
+                ),
+            )
+
     # Sprint 8.17.19 + Memory-2c: для cipher- и memory-миссии профиль мини-игры
     # обязателен. Legacy-published без профиля не ломаем задним числом, но любая
     # новая публикация / редактирование content или validation_config требует
@@ -1322,6 +1351,38 @@ def unpublish_admin_mission(
 
         if mission.status == "draft":
             return {"mission": _serialize_mission(session, mission)}
+
+        # Обратная сторона цепочки: снятие миссии с публикации делает
+        # недостижимыми все опубликованные миссии, которые после неё
+        # открываются. Игрок видит их в списке, но пройти не может —
+        # предусловие больше не показывается.
+        # Проверка публикации (см. _validate_for_publish) закрывает создание
+        # такой связи, эта — её появление через unpublish.
+        dependents = session.scalars(
+            select(Mission)
+            .where(
+                Mission.unlock_after_mission_id == mission.id,
+                Mission.status == "published",
+                Mission.id != mission.id,
+            )
+            .order_by(Mission.sort_order, Mission.id)
+        ).all()
+        if dependents:
+            titles = ", ".join(f"«{item.title}»" for item in dependents[:5])
+            suffix = (
+                f" и ещё {len(dependents) - 5}"
+                if len(dependents) > 5
+                else ""
+            )
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Нельзя снять с публикации: от этой миссии зависят "
+                    f"опубликованные {titles}{suffix}. Сначала снимите с "
+                    "публикации их или переключите их поле «Разблокируется "
+                    "после» на другую миссию."
+                ),
+            )
 
         previous_status = mission.status
         mission.status = "draft"

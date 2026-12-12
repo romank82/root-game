@@ -744,6 +744,28 @@ type MissionsSectionProps = {
   onDraftClear?: (id: string) => void
 }
 
+// Предупреждение о сломанной цепочке: предусловие ещё не опубликовано.
+//
+// Публикация такой миссии отклоняется сервером (admin_missions.py,
+// _validate_for_publish), но узнать об этом лучше сразу в форме, а не
+// при нажатии «Опубликовать». Черновик предусловия означает, что игроки
+// его не видят и пройти не могут — значит, эта миссия не откроется никогда.
+function unlockPrerequisiteWarning(
+  missions: AdminMission[],
+  prerequisiteId: string,
+) {
+  if (!prerequisiteId) return null
+  const prerequisite = missions.find((m) => m.id === prerequisiteId)
+  if (!prerequisite || prerequisite.status === 'published') return null
+  return (
+    <small className="admin-error">
+      ⚠ Миссия «{prerequisite.title}» в статусе {prerequisite.status}: игроки
+      её не видят, поэтому эта миссия не откроется. Опубликуйте
+      предусловие — иначе публикация будет отклонена.
+    </small>
+  )
+}
+
 export function MissionsSection({
   admin: _admin,
   canWrite,
@@ -1755,6 +1777,7 @@ export function MissionsSection({
               <small className="admin-muted">
                 Миссия станет доступной игроку только после выполнения выбранной.
               </small>
+              {unlockPrerequisiteWarning(missions, form.unlockAfterMissionId)}
             </label>
 
             {form.unlockAfterMissionId && (
