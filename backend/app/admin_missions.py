@@ -157,6 +157,10 @@ class AdminMissionCreatePayload(BaseModel):
         le=7 * 24 * 3600,
     )
     unlock_after_mission_id: str | None = Field(default=None, max_length=64)
+    unlock_condition: str = Field(
+        default="after_any_outcome",
+        pattern="^(after_any_outcome|after_completed)$",
+    )
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=20_000)
     content: dict[str, Any] = Field(default_factory=dict)
@@ -185,6 +189,10 @@ class AdminMissionUpdatePayload(BaseModel):
         le=7 * 24 * 3600,
     )
     unlock_after_mission_id: str | None = Field(default=None, max_length=64)
+    unlock_condition: str | None = Field(
+        default=None,
+        pattern="^(after_any_outcome|after_completed)$",
+    )
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=20_000)
     content: dict[str, Any] | None = None
@@ -247,6 +255,7 @@ def _serialize_mission(
         "executionTimeLimitSeconds": mission.execution_time_limit_seconds,
         "reentryCooldownSeconds": mission.reentry_cooldown_seconds,
         "unlockAfterMissionId": mission.unlock_after_mission_id,
+        "unlockCondition": mission.unlock_condition,
         "title": mission.title,
         "description": mission.description,
         "content": mission.content,
@@ -1016,6 +1025,7 @@ def create_admin_mission(
             ),
             reentry_cooldown_seconds=payload.reentry_cooldown_seconds,
             unlock_after_mission_id=payload.unlock_after_mission_id or None,
+            unlock_condition=payload.unlock_condition,
             title=title,
             description=payload.description.strip() if payload.description else None,
             content=payload.content,
@@ -1146,6 +1156,11 @@ def update_admin_mission(
             raw = updates["unlock_after_mission_id"]
             mission.unlock_after_mission_id = raw if raw else None
             changed_fields.append("unlockAfterMissionId")
+
+        if "unlock_condition" in updates:
+            raw = updates["unlock_condition"]
+            mission.unlock_condition = raw or "after_any_outcome"
+            changed_fields.append("unlockCondition")
 
         _validate_unlock_chain(
             session,

@@ -211,11 +211,26 @@ class Mission(TimestampMixin, Base):
     )
 
     # Цепочка разблокировки: эта миссия станет available только после того,
-    # как указанная миссия перейдёт в completed. None = нет зависимости.
+    # как указанная миссия будет ЗАВЕРШЕНА. Что считать завершением —
+    # определяет unlock_condition. None = нет зависимости.
     unlock_after_mission_id: Mapped[str | None] = mapped_column(
         ForeignKey("missions.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+
+    # Каким исходом предыдущей миссии открывается эта:
+    #   after_any_outcome  — любой окончательный исход: успех, провал,
+    #                        отмена админом. Цепочка не ломается, если
+    #                        игрок провалил одноразовую миссию.
+    #   after_completed    — только успешное выполнение (жёсткая проверка).
+    # По умолчанию after_any_outcome: иначе провал одноразовой миссии
+    # запирал игрока навсегда (см. docs/tech-debt.md, P1).
+    unlock_condition: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="after_any_outcome",
+        server_default="after_any_outcome",
     )
 
     __table_args__ = (
@@ -230,6 +245,10 @@ class Mission(TimestampMixin, Base):
         CheckConstraint(
             "execution_time_limit_seconds IS NULL OR execution_time_limit_seconds > 0",
             name="ck_missions_execution_time_limit_positive",
+        ),
+        CheckConstraint(
+            "unlock_condition IN ('after_any_outcome', 'after_completed')",
+            name="ck_missions_unlock_condition",
         ),
         CheckConstraint(
             "reentry_cooldown_seconds >= 0",

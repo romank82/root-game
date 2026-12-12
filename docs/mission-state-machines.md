@@ -1,7 +1,12 @@
 # Состояния миссий и заявок
 
 ## Текущие player mission states
-`locked`, `available`, `in_progress`, `completed`, `cancelled`.
+`locked`, `available`, `in_progress`, `completed`, `expired`, `cancelled`.
+
+Для разблокировки цепочки важен признак «завершена окончательно»:
+`completed`, `cancelled` и `expired` без `available_again_at` (провал
+одноразовой миссии). Многоразовая миссия после провала остаётся
+незавершённой — см. `docs/game-rules.md`, «Цепочка разблокировки миссий».
 
 `cancelled` — admin-only terminal status (шаг 5.6.a). Устанавливается через
 `POST /api/v1/admin/players/{id}/missions/{mission_id}/mission-cancel`.

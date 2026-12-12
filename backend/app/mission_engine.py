@@ -330,19 +330,79 @@ def _get_published_runtime_policy(
     )
 
 
+def _mission_finished(
+    player_mission: PlayerMission,
+    mission: Mission | None = None,
+) -> bool:
+    """Миссия завершена окончательно — повторно пройти её уже нельзя.
+
+    «Окончательно» значит, что игрок больше не вернётся в эту миссию:
+
+      * completed — успешно пройдена;
+      * cancelled — отменена администратором (терминальный статус);
+      * expired И available_again_at is None — провалена без возможности
+        повтора. Одноразовая миссия (reentry_cooldown_seconds == 0) уходит
+        именно в такое состояние.
+
+    Миссия с перерывом (reentry_cooldown_seconds > 0) после провала получает
+    available_again_at и вернётся в available — значит, она НЕ завершена:
+    игрок обязан её в итоге пройти.
+
+    Зачем: раньше разблокировка цепочки смотрела только на status ==
+    "completed". Провал одноразовой миссии запирал все следующие миссии
+    навсегда — игрок не мог двигаться по сюжету.
+    """
+    if player_mission.status == "completed":
+        return True
+    if player_mission.status == "cancelled":
+        return True
+    if player_mission.status == "expired":
+        # Многоразовая миссия (задан перерыв) после провала всегда возвращается
+        # в available — значит, она не завершена: игрок обязан её пройти.
+        # Проверяем по самой миссии, а не только по available_again_at:
+        # набор «завершённых» считается до нормализации статусов в
+        # _synchronize_player_missions, и поле может быть ещё не проставлено.
+        if mission is not None and mission.reentry_cooldown_seconds > 0:
+            return False
+        # Одноразовая: провал окончательный, если повтор не назначен.
+        return player_mission.available_again_at is None
+    return False
+
+
 def _requirements_met(
     mission_id: str,
     requirements_by_mission: dict[str, list[MissionRequirement]],
     completed_mission_ids: set[str],
+    finished_mission_ids: set[str] | None = None,
 ) -> bool:
-    """Все requirements работают по AND; неизвестный тип блокирует миссию."""
+    """Все requirements работают по AND; неизвестный тип блокирует миссию.
+
+    Два типа требования:
+
+      * mission_completed — предыдущая миссия пройдена успешно (строго);
+      * mission_finished  — предыдущая миссия завершена любым окончательным
+        исходом (успех, провал без повтора, отмена админом). Нужен, чтобы
+        провал не запирал сюжетную цепочку.
+    """
     for requirement in requirements_by_mission.get(mission_id, []):
-        if requirement.requirement_type != "mission_completed":
+        required_id = requirement.requirement_value.get("missionId")
+        if not required_id:
             return False
 
-        required_id = requirement.requirement_value.get("missionId")
-
-        if not required_id or required_id not in completed_mission_ids:
+        if requirement.requirement_type == "mission_completed":
+            if required_id not in completed_mission_ids:
+                return False
+        elif requirement.requirement_type == "mission_finished":
+            # Если набор не передан — ведём себя как для mission_completed
+            # (обратная совместимость для старых вызовов).
+            pool = (
+                finished_mission_ids
+                if finished_mission_ids is not None
+                else completed_mission_ids
+            )
+            if required_id not in pool:
+                return False
+        else:
             return False
 
     return True
@@ -373,6 +433,14 @@ def _synchronize_player_missions(
     completed = {
         row.mission_id for row in rows
         if row.status == "completed"
+    }
+    # Окончательно завершённые миссии (успех, провал без повтора, отмена).
+    # Отдельный набор нужен для unlock_condition=after_any_outcome: провал
+    # одноразовой миссии должен открывать следующую, а не запирать цепочку.
+    missions_by_id = {mission.id: mission for mission in missions}
+    finished = {
+        row.mission_id for row in rows
+        if _mission_finished(row, missions_by_id.get(row.mission_id))
     }
 
     for mission in missions:
@@ -592,14 +660,23 @@ def _synchronize_player_missions(
         if player_mission.status == "expired":
             continue
 
-        # Цепочка разблокировки: если задан unlock_after_mission_id и его
-        # PlayerMission ещё не в completed — миссия locked (независимо от
-        # MissionRequirement).
+        # Цепочка разблокировки: если задан unlock_after_mission_id, смотрим,
+        # завершена ли предыдущая миссия. Что считать завершением, решает
+        # unlock_condition миссии:
+        #   after_any_outcome — успех, провал без повтора или отмена;
+        #   after_completed   — только успешное прохождение.
         unlock_ok = True
         if mission.unlock_after_mission_id:
-            unlock_ok = mission.unlock_after_mission_id in completed
+            unlock_pool = (
+                finished
+                if mission.unlock_condition == "after_any_outcome"
+                else completed
+            )
+            unlock_ok = mission.unlock_after_mission_id in unlock_pool
 
-        if unlock_ok and _requirements_met(mission.id, requirements_by_mission, completed):
+        if unlock_ok and _requirements_met(
+            mission.id, requirements_by_mission, completed, finished
+        ):
             if player_mission.status == "locked":
                 player_mission.status = "available"
         else:
@@ -827,6 +904,32 @@ def _build_bootstrap(
         .order_by(Mission.sort_order, Mission.id)
     ).all()
 
+    # Подсказка игроку: миссия открылась не после успеха предыдущей, а после
+    # её провала или отмены. Без пояснения выглядит как ошибка игры.
+    missions_by_id_for_hint = {mission.id: mission for mission in missions}
+
+    def _unlock_hint(mission: Mission) -> dict | None:
+        prerequisite_id = mission.unlock_after_mission_id
+        if not prerequisite_id:
+            return None
+        if mission.unlock_condition != "after_any_outcome":
+            return None
+        prerequisite_progress = progress.get(prerequisite_id)
+        if prerequisite_progress is None:
+            return None
+        if prerequisite_progress.status not in {"expired", "cancelled"}:
+            return None
+        prerequisite = missions_by_id_for_hint.get(prerequisite_id)
+        if prerequisite is None:
+            return None
+        return {
+            "prerequisiteMissionId": prerequisite_id,
+            "prerequisiteTitle": _resolve_mission_translation(
+                prerequisite, lang
+            )["title"],
+            "prerequisiteStatus": prerequisite_progress.status,
+        }
+
     inventory_rows = session.execute(
         select(PlayerItem, Item)
         .join(Item, Item.id == PlayerItem.item_id)
@@ -1051,6 +1154,9 @@ def _build_bootstrap(
                     progress[mission.id],
                 ),
                 "status": progress[mission.id].status,
+                # Почему миссия открылась после провала предыдущей
+                # (None — открыта обычным путём или ещё заблокирована).
+                "unlockHint": _unlock_hint(mission),
                 "attemptCount": progress[mission.id].attempt_count,
                 "maxAttempts": max_attempts_by_mission[mission.id],
                 "attemptDeadlineAt": (

@@ -35,6 +35,7 @@ export type AdminMission = {
   executionTimeLimitSeconds: number | null
   reentryCooldownSeconds: number
   unlockAfterMissionId: string | null
+  unlockCondition: 'after_any_outcome' | 'after_completed'
   title: string
   description: string | null
   content: Record<string, unknown>
@@ -61,6 +62,7 @@ export type AdminMissionPayload = {
   execution_time_limit_seconds?: number | null
   reentry_cooldown_seconds?: number | null
   unlock_after_mission_id?: string | null
+  unlock_condition?: 'after_any_outcome' | 'after_completed'
   title: string
   description?: string | null
   content?: Record<string, unknown>

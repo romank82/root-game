@@ -41,6 +41,7 @@ export type MissionForm = {
   executionTimeLimitSeconds: string
   reentryCooldownSeconds: string
   unlockAfterMissionId: string
+  unlockCondition: 'after_any_outcome' | 'after_completed'
   title: string
   description: string
   content: string
@@ -96,6 +97,7 @@ const emptyForm = (): MissionForm => ({
   executionTimeLimitSeconds: '',
   reentryCooldownSeconds: '0',
   unlockAfterMissionId: '',
+  unlockCondition: 'after_any_outcome',
   title: '',
   description: '',
   content: '{}',
@@ -289,6 +291,7 @@ function formFromMission(mission: AdminMission): MissionForm {
         : String(mission.executionTimeLimitSeconds),
     reentryCooldownSeconds: String(mission.reentryCooldownSeconds ?? 0),
     unlockAfterMissionId: mission.unlockAfterMissionId ?? '',
+    unlockCondition: mission.unlockCondition ?? 'after_any_outcome',
     title: mission.title,
     description: mission.description ?? '',
     content:
@@ -671,6 +674,7 @@ function formToPayload(
       return n
     })(),
     unlock_after_mission_id: form.unlockAfterMissionId.trim() || null,
+    unlock_condition: form.unlockCondition,
     title: form.title.trim(),
     description: form.description.trim() || null,
     content,
@@ -1752,6 +1756,38 @@ export function MissionsSection({
                 Миссия станет доступной игроку только после выполнения выбранной.
               </small>
             </label>
+
+            {form.unlockAfterMissionId && (
+              <label className="admin-span-2">
+                Открывать следующую миссию
+                <select
+                  value={form.unlockCondition}
+                  disabled={!canWrite}
+                  onChange={(event) =>
+                    setDraftForm({
+                      ...form,
+                      unlockCondition: event.target.value as
+                        | 'after_any_outcome'
+                        | 'after_completed',
+                    })
+                  }
+                >
+                  <option value="after_any_outcome">
+                    После любого исхода (рекомендуется)
+                  </option>
+                  <option value="after_completed">Только после успеха</option>
+                </select>
+                <small className="admin-muted">
+                  {form.unlockCondition === 'after_any_outcome'
+                    ? 'Провал или отмена предыдущей миссии тоже откроет эту. '
+                      + 'Награды за проваленную миссию теряются, но игрок '
+                      + 'не застрянет навсегда.'
+                    : 'Эта миссия откроется только если предыдущую удалось '
+                      + 'пройти. ВНИМАНИЕ: если предыдущая одноразовая и игрок '
+                      + 'её провалит — путь будет закрыт навсегда.'}
+                </small>
+              </label>
+            )}
         </div>
         {form.missionType === 'team' ? (
             <>
