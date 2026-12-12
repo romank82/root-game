@@ -1,0 +1,148 @@
+"""Уведомления Telegram-бота о событиях игры.
+
+Что уведомляем: выплата ROOT и завершённая сделка. Это события, где игрок
+ждёт результат и не сидит в приложении — сообщение в чат экономит ему
+проверку вручную.
+
+Три принципа, которые определили устройство модуля:
+
+1. **Уведомление не ломает бизнес-операцию.** Выплата считается успешной,
+   даже если сообщение не дошло: ошибки Bot API только логируются.
+2. **HTTP не выполняется внутри транзакции.** Отправка идёт после коммита,
+   в отдельной короткой сессии: иначе сетевой вызов на 10 секунд держал бы
+   строки под блокировкой, а на денежных путях это недопустимо. Поэтому
+   каждая функция сначала читает `chat_id` и язык, закрывает сессию и
+   только потом отправляет.
+3. **Уважается согласие.** `/stop` отключает уведомления, `/start`
+   включает. Состояние — в `telegram_bot_chats`.
+
+Суммы форматируются из nanoROOT: ROOT дробный (1 ROOT = 10^8 nano), и
+«0 ROOT» вместо «0.5 ROOT» выглядел бы ошибкой.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import TelegramBotChat
+from app.telegram_bot import normalize_language, send_message, text
+
+logger = logging.getLogger(__name__)
+
+NANO_PER_ROOT = 100_000_000
+
+
+def format_root(amount_nano: int | None, fallback_root: int | None = None) -> str:
+    """Сумма ROOT для сообщения: 1.5 ROOT, 100 ROOT, 0.00000001 ROOT.
+
+    Источник истины — nano; fallback_root нужен для исторических записей,
+    где nano ещё не заполнен.
+    """
+    if amount_nano is None:
+        if fallback_root is None:
+            return "0"
+        return str(fallback_root)
+
+    if amount_nano % NANO_PER_ROOT == 0:
+        return str(amount_nano // NANO_PER_ROOT)
+
+    whole = amount_nano // NANO_PER_ROOT
+    fraction = f"{amount_nano % NANO_PER_ROOT:08d}".rstrip("0")
+    return f"{whole}.{fraction}" if fraction else str(whole)
+
+
+def _chat_for_player(session, player_id: str) -> TelegramBotChat | None:
+    """Чат игрока, если он писал боту и не отключил уведомления."""
+    return session.scalar(
+        select(TelegramBotChat)
+        .where(
+            TelegramBotChat.player_id == player_id,
+            TelegramBotChat.notifications_enabled.is_(True),
+        )
+        .order_by(TelegramBotChat.last_seen_at.desc())
+        .limit(1)
+    )
+
+
+def _deliver(player_id: str, key: str, **kwargs: object) -> bool:
+    """Прочитать чат, закрыть сессию, отправить сообщение.
+
+    True — отправлено (или попытка сделана). False — у игрока нет чата с
+    включёнными уведомлениями.
+
+    Вызывать ПОСЛЕ коммита бизнес-транзакции: функция открывает свою сессию
+    и делает сетевой вызов уже вне блокировок.
+    """
+    chat_id: int | None = None
+    language = "ru"
+
+    try:
+        with SessionLocal.begin() as session:
+            chat = _chat_for_player(session, player_id)
+            if chat is None:
+                return False
+            chat_id = chat.chat_id
+            language = normalize_language(chat.language)
+    except Exception as error:  # noqa: BLE001 — уведомление не критично
+        logger.warning("Не удалось прочитать чат игрока для уведомления: %s", error)
+        return False
+
+    if chat_id is None:
+        return False
+
+    body = text(language, key, **kwargs)
+    try:
+        send_message(chat_id, body, language=language)
+    except Exception as error:  # noqa: BLE001 — уведомление не критично
+        # send_message уже гасит ошибки Bot API; здесь страховка от всего
+        # остального. Вызывающий код (выплата, сделка) уже закоммитил
+        # операцию и не должен узнать о проблеме доставки исключением.
+        logger.warning("Уведомление не отправлено (chat_id=%s): %s", chat_id, error)
+        return False
+    return True
+
+
+def notify_withdrawal_sent(
+    player_id: str,
+    *,
+    amount_nano: int | None,
+    amount_root: int | None = None,
+) -> bool:
+    """Выплата ушла в сеть."""
+    return _deliver(
+        player_id,
+        "notification_withdrawal_sent",
+        amount=format_root(amount_nano, amount_root),
+    )
+
+
+def notify_withdrawal_failed(
+    player_id: str,
+    *,
+    amount_nano: int | None,
+    amount_root: int | None = None,
+) -> bool:
+    """Выплата не прошла, ROOT вернулись на баланс."""
+    return _deliver(
+        player_id,
+        "notification_withdrawal_failed",
+        amount=format_root(amount_nano, amount_root),
+    )
+
+
+def notify_trade_completed(
+    seller_id: str,
+    *,
+    amount_nano: int | None,
+    price_nano: int | None,
+) -> bool:
+    """Сделка завершена: продавец получил TON."""
+    return _deliver(
+        seller_id,
+        "notification_trade_completed",
+        amount=format_root(amount_nano),
+        price=format_root(price_nano),
+    )

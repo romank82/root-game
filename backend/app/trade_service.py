@@ -60,6 +60,7 @@ from app.models import (
     TRADE_RELEASE_REFERENCE_TYPE,
 )
 from app.player_restrictions_engine import get_active_restrictions
+from app.telegram_notifications import notify_trade_completed
 from app.system_settings_catalog import get_definition
 from app.trade_codes import generate_trade_code, normalize_trade_code, trade_link
 from app.trade_gas import (
@@ -608,6 +609,12 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
     if not normalized:
         raise MissionEngineError(404, "Заявка не найдена.")
 
+    # Заполняются только при успешном завершении сделки; None означает
+    # «уведомлять некого» (ранний выход, отказ, повтор платежа).
+    notify_seller_id: str | None = None
+    notify_amount_nano: int | None = None
+    notify_price_nano: int | None = None
+
     with SessionLocal() as session:
         offer = session.scalar(
             select(TradeOffer).where(TradeOffer.code == normalized)
@@ -823,11 +830,25 @@ def submit_payment(code: str, buyer_id: str, tx_hash: str | None) -> dict:
             buyer_stats = _add_stats(session, buyer_id)
             buyer_stats.bought_count += 1
 
+            # Данные для уведомления снимаем внутри транзакции; сама отправка
+            # ниже, после коммита, чтобы сетевой вызов не держал блокировки.
+            notify_seller_id = seller_id
+            notify_amount_nano = amount_nano
+            notify_price_nano = offer.price_nano
+
             session.flush()
     except IntegrityError:
         # Гонка на уникальном индексе tx_hash: этот перевод уже использован.
         logger.warning("Повторное предъявление платежа %s", result["txHash"])
         return {"status": "rejected", "reason": "already_used"}
+
+    # Сделка закоммичена — сообщаем продавцу, что TON пришёл.
+    if notify_seller_id:
+        notify_trade_completed(
+            notify_seller_id,
+            amount_nano=notify_amount_nano,
+            price_nano=notify_price_nano,
+        )
 
     return {"status": "completed", "reason": None, "txHash": result["txHash"]}
 

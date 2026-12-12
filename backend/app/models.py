@@ -1216,6 +1216,48 @@ class TeamMembershipHistory(TimestampMixin, Base):
     )
 
 
+class TelegramBotChat(TimestampMixin, Base):
+    """Чат Telegram-бота, привязанный к игроку.
+
+    Нужен для уведомлений: бот должен знать, куда писать и хочет ли игрок
+    получать сообщения. Отдельная таблица, а не поле в GamePlayer, потому
+    что /start может прийти до первого входа в игру — тогда игрока ещё нет
+    и player_id остаётся NULL, а привязка появится при следующем /start.
+
+    chat_id — идентификатор чата Telegram (int64), первичный ключ: один чат
+    хранится один раз. player_id — nullable: чат без игрока (ещё не играл
+    или писал боту другой человек).
+    """
+
+    __tablename__ = "telegram_bot_chats"
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=False,
+    )
+    player_id: Mapped[str | None] = mapped_column(
+        ForeignKey("game_players.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    # Согласие на уведомления. По умолчанию включено: игрок сам начал
+    # диалог с ботом, а /stop или кнопка в /settings выключают.
+    notifications_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+    # Язык интерфейса из Telegram (ru/en/zh); None — не определён, берём ru.
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Последнее обращение к боту: по нему видно, живой ли чат (Telegram
+    # отвечает 403, если пользователь заблокировал бота).
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+
 class PlayerMission(TimestampMixin, Base):
     __tablename__ = "player_missions"
 

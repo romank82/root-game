@@ -1,0 +1,411 @@
+"""Тесты Telegram-бота: команды, локализация, уведомления.
+
+Проверяем без сети: Bot API подменяется заглушкой, поэтому тесты не зависят
+от токена и не ходят в Telegram.
+
+Что покрыто:
+
+  * нормализация языка (Telegram присылает en-US, zh-hans и т.п.);
+  * полнота локалей — во всех трёх языках есть все ключи;
+  * /start без параметра, с реферальным параметром и с несуществующим
+    рефералом;
+  * /help, /settings, /stop, неизвестная команда;
+  * /stop отключает уведомления, /start включает обратно;
+  * форматирование сумм ROOT из nano (без потери точности);
+  * уведомления не отправляются, если чат не привязан или отключён.
+"""
+
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app import telegram_bot
+from app.db import Base
+from app.models import GamePlayer, TelegramBotChat
+from app.telegram_bot import (
+    SUPPORTED_LANGUAGES,
+    TEXTS,
+    normalize_language,
+    text,
+)
+from app.telegram_notifications import (
+    NANO_PER_ROOT,
+    format_root,
+    notify_trade_completed,
+    notify_withdrawal_sent,
+)
+
+CHAT_ID = 555000111
+TELEGRAM_USER_ID = 777000222
+
+
+def _message(
+    *,
+    text_value: str,
+    language_code: str = "ru",
+    chat_id: int = CHAT_ID,
+    user_id: int = TELEGRAM_USER_ID,
+    first_name: str = "Тестер",
+) -> dict:
+    return {
+        "message_id": 1,
+        "chat": {"id": chat_id, "type": "private"},
+        "from": {
+            "id": user_id,
+            "is_bot": False,
+            "first_name": first_name,
+            "language_code": language_code,
+        },
+        "text": text_value,
+    }
+
+
+class LanguageTests(unittest.TestCase):
+    def test_normalize_language(self) -> None:
+        self.assertEqual(normalize_language("ru"), "ru")
+        self.assertEqual(normalize_language("en-US"), "en")
+        self.assertEqual(normalize_language("zh-hans"), "zh")
+        self.assertEqual(normalize_language("EN"), "en")
+        # Неизвестный и пустой -> русский по умолчанию.
+        self.assertEqual(normalize_language("de"), "ru")
+        self.assertEqual(normalize_language(None), "ru")
+        self.assertEqual(normalize_language(""), "ru")
+
+    def test_all_languages_have_all_keys(self) -> None:
+        """Каждая локаль содержит тот же набор ключей, что русская.
+
+        Пропущенный ключ дал бы пустое сообщение вместо текста.
+        """
+        reference = set(TEXTS["ru"])
+        for language in SUPPORTED_LANGUAGES:
+            with self.subTest(language=language):
+                self.assertEqual(set(TEXTS[language]), reference)
+
+    def test_text_falls_back_to_russian(self) -> None:
+        # Неизвестный язык -> русский текст, не пустая строка.
+        self.assertEqual(
+            text("de", "open_game"), TEXTS["ru"]["open_game"]
+        )
+
+    def test_text_escapes_user_values(self) -> None:
+        """Имена приходят от пользователя и уходят в HTML-сообщение."""
+        body = text("ru", "greeting", name="<script>x</script>")
+        self.assertNotIn("<script>", body)
+        self.assertIn("&lt;script&gt;", body)
+
+
+class FormatRootTests(unittest.TestCase):
+    def test_whole_amounts(self) -> None:
+        self.assertEqual(format_root(100 * NANO_PER_ROOT), "100")
+        self.assertEqual(format_root(0), "0")
+
+    def test_fractional_amounts(self) -> None:
+        self.assertEqual(format_root(15 * 10_000_000), "1.5")
+        self.assertEqual(format_root(1), "0.00000001")
+        self.assertEqual(format_root(123_456_789), "1.23456789")
+
+    def test_fallback_to_legacy_field(self) -> None:
+        """Исторические записи без nano: берём целое поле."""
+        self.assertEqual(format_root(None, 42), "42")
+        self.assertEqual(format_root(None, None), "0")
+
+
+class BotCommandTests(unittest.TestCase):
+    """Обработчики команд: что именно уходит в Bot API."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        # Подменяем Bot API: тесты не должны ходить в сеть.
+        self.sent: list[dict] = []
+        self._send_patch = patch.object(
+            telegram_bot, "call_bot_api", self._fake_api
+        )
+        self._send_patch.start()
+
+    def tearDown(self) -> None:
+        self._send_patch.stop()
+        self.engine.dispose()
+
+    def _fake_api(self, method: str, payload: dict | None = None, **_kwargs):
+        self.sent.append({"method": method, "payload": payload or {}})
+        return {"message_id": len(self.sent)}
+
+    def _player(self, player_id: str = "player-bot-1") -> str:
+        with self.Session.begin() as session:
+            session.add(
+                GamePlayer(
+                    id=player_id,
+                    display_name="Пригласивший",
+                    auth_provider="telegram",
+                    external_id=str(TELEGRAM_USER_ID),
+                    status="active",
+                )
+            )
+        return player_id
+
+    def _last_text(self) -> str:
+        for item in reversed(self.sent):
+            if item["method"] == "sendMessage":
+                return item["payload"]["text"]
+        return ""
+
+    # ------------------------------------------------------------------
+    # /start
+    # ------------------------------------------------------------------
+    def test_start_sends_greeting_with_button(self) -> None:
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+
+        self.assertTrue(handled)
+        self.assertEqual(len(self.sent), 1)
+        payload = self.sent[0]["payload"]
+        self.assertEqual(payload["chat_id"], CHAT_ID)
+        self.assertIn("ROOT Game", payload["text"])
+        # Кнопка открывает игру.
+        button = payload["reply_markup"]["inline_keyboard"][0][0]
+        self.assertEqual(button["url"], telegram_bot.GAME_URL)
+
+    def test_start_remembers_chat_with_language(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start", language_code="en-US")
+            )
+
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertIsNotNone(chat)
+            self.assertEqual(chat.language, "en")
+            self.assertTrue(chat.notifications_enabled)
+
+    def test_start_with_referral_shows_referrer_name(self) -> None:
+        player_id = self._player()
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value=f"/start ref_{player_id}")
+            )
+
+        body = self._last_text()
+        self.assertIn("Пригласивший", body)
+
+    def test_start_with_unknown_referral_uses_generic_text(self) -> None:
+        """Несуществующий реферал не ломает /start."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start ref_player-does-not-exist")
+            )
+
+        body = self._last_text()
+        self.assertIn("по приглашению", body)
+        # Идентификатор реферера в сообщение не попадает.
+        self.assertNotIn("player-does-not-exist", body)
+
+    def test_start_links_chat_to_existing_player(self) -> None:
+        player_id = self._player()
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertEqual(chat.player_id, player_id)
+
+    def test_start_after_stop_reenables_notifications(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/stop")
+            )
+        with self.Session.begin() as session:
+            self.assertFalse(
+                session.get(TelegramBotChat, CHAT_ID).notifications_enabled
+            )
+
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/start")
+            )
+        with self.Session.begin() as session:
+            self.assertTrue(
+                session.get(TelegramBotChat, CHAT_ID).notifications_enabled
+            )
+
+    # ------------------------------------------------------------------
+    # Прочие команды
+    # ------------------------------------------------------------------
+    def test_help_lists_commands(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(session, _message(text_value="/help"))
+
+        body = self._last_text()
+        for command in ("/start", "/help", "/settings", "/stop"):
+            self.assertIn(command, body)
+
+    def test_settings_reports_state(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/settings")
+            )
+        # Чата ещё нет -> уведомления считаются включёнными по умолчанию.
+        self.assertIn("включены", self._last_text())
+
+    def test_stop_disables_and_explains(self) -> None:
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session, _message(text_value="/stop")
+            )
+
+        self.assertIn("отключены", self._last_text())
+        with self.Session.begin() as session:
+            self.assertFalse(
+                session.get(TelegramBotChat, CHAT_ID).notifications_enabled
+            )
+
+    def test_unknown_command_answers(self) -> None:
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session, _message(text_value="/balance")
+            )
+
+        self.assertTrue(handled)
+        self.assertIn("Не знаю", self._last_text())
+
+    def test_plain_text_is_not_handled(self) -> None:
+        """Обычный текст не команда: ответа нет, вебхук не падает."""
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session, _message(text_value="привет")
+            )
+
+        self.assertFalse(handled)
+        self.assertEqual(self.sent, [])
+
+    def test_command_with_bot_suffix(self) -> None:
+        """Telegram присылает '/start@BotName' в групповых чатах."""
+        with self.Session.begin() as session:
+            handled = telegram_bot.handle_text_message(
+                session,
+                _message(text_value="/start@HimeraProtocolBot"),
+            )
+
+        self.assertTrue(handled)
+        self.assertIn("ROOT Game", self._last_text())
+
+
+class NotificationTests(unittest.TestCase):
+    """Уведомления: отправляются только по согласию и только привязанному чату."""
+
+    def setUp(self) -> None:
+        self.engine = create_engine("sqlite://")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
+        # Модуль уведомлений открывает свою сессию через SessionLocal.
+        from app import telegram_notifications
+
+        self.module = telegram_notifications
+        self._session_patch = patch.object(
+            telegram_notifications, "SessionLocal", self.Session
+        )
+        self._session_patch.start()
+
+        self.sent: list[dict] = []
+        self._send_patch = patch.object(
+            telegram_notifications, "send_message", self._fake_send
+        )
+        self._send_patch.start()
+
+    def tearDown(self) -> None:
+        self._send_patch.stop()
+        self._session_patch.stop()
+        self.engine.dispose()
+
+    def _fake_send(self, chat_id, body, **_kwargs):
+        self.sent.append({"chat_id": chat_id, "body": body})
+
+    def _chat(
+        self,
+        player_id: str,
+        *,
+        enabled: bool = True,
+        language: str = "ru",
+    ) -> None:
+        with self.Session.begin() as session:
+            session.add(
+                TelegramBotChat(
+                    chat_id=CHAT_ID,
+                    player_id=player_id,
+                    notifications_enabled=enabled,
+                    language=language,
+                )
+            )
+
+    def test_withdrawal_sent_notifies(self) -> None:
+        self._chat("player-1")
+        sent = notify_withdrawal_sent(
+            "player-1", amount_nano=15 * 10_000_000
+        )
+
+        self.assertTrue(sent)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("1.5", self.sent[0]["body"])
+
+    def test_no_chat_means_no_notification(self) -> None:
+        sent = notify_withdrawal_sent("player-unknown", amount_nano=NANO_PER_ROOT)
+        self.assertFalse(sent)
+        self.assertEqual(self.sent, [])
+
+    def test_disabled_notifications_are_skipped(self) -> None:
+        """После /stop уведомления не приходят, даже если чат привязан."""
+        self._chat("player-2", enabled=False)
+        sent = notify_withdrawal_sent("player-2", amount_nano=NANO_PER_ROOT)
+        self.assertFalse(sent)
+        self.assertEqual(self.sent, [])
+
+    def test_notification_uses_chat_language(self) -> None:
+        self._chat("player-3", language="en")
+        notify_trade_completed(
+            "player-3",
+            amount_nano=50 * NANO_PER_ROOT,
+            price_nano=2 * NANO_PER_ROOT,
+        )
+
+        body = self.sent[0]["body"]
+        self.assertIn("Trade completed", body)
+
+    def test_trade_notification_contains_both_amounts(self) -> None:
+        self._chat("player-4")
+        notify_trade_completed(
+            "player-4",
+            amount_nano=50 * NANO_PER_ROOT,
+            price_nano=2 * NANO_PER_ROOT,
+        )
+
+        body = self.sent[0]["body"]
+        self.assertIn("50", body)
+        self.assertIn("2", body)
+
+    def test_send_error_does_not_raise(self) -> None:
+        """Падение Bot API не должно ломать бизнес-операцию."""
+        self._chat("player-5")
+
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("сеть недоступна")
+
+        with patch.object(self.module, "send_message", boom):
+            # Не исключение — просто False/None, вызывающий код продолжает.
+            notify_withdrawal_sent("player-5", amount_nano=NANO_PER_ROOT)
+
+
+if __name__ == "__main__":
+    unittest.main()

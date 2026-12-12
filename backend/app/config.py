@@ -42,6 +42,10 @@ class Settings:
     telegram_bot_username: str
     telegram_initdata_max_age_seconds: int
     telegram_webhook_secret: str
+    # Публичный адрес сайта: нужен для установки вебхука Telegram
+    # (https://<host>/webhook/telegram). Пусто — берётся значение по
+    # умолчанию в scripts/setup_telegram_bot.
+    site_url: str
     game_session_secret: str
     game_session_lifetime_seconds: int
     admin_session_lifetime_seconds: int
@@ -148,6 +152,7 @@ settings = Settings(
         os.getenv("TELEGRAM_INITDATA_MAX_AGE_SECONDS", "3600")
     ),
     telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", ""),
+    site_url=os.getenv("SITE_URL", ""),
     game_session_secret=os.getenv("GAME_SESSION_SECRET", ""),
     game_session_lifetime_seconds=int(
         os.getenv("GAME_SESSION_LIFETIME_SECONDS", "86400")

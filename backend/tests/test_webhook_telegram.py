@@ -18,7 +18,8 @@ FrozenInstanceError; вместо этого патчится сам объек�
   4. pre_checkout_query -> вызывается только handle_pre_checkout_query;
   5. message.successful_payment -> вызывается только
      handle_successful_payment;
-  6. неизвестный тип update (message.text) -> 200, оба хендлера молчат.
+  6. message.text -> команда бота: вызывается handle_text_message;
+  7. прочий тип update (callback_query) -> 200, ничего не вызывается.
 """
 from __future__ import annotations
 
@@ -77,8 +78,25 @@ class TelegramWebhookTests(unittest.TestCase):
 
     @staticmethod
     def _update_unknown() -> dict:
-        """Неизвестный тип update — должен игнорироваться."""
-        return {"message": {"text": "hello"}}
+        """Неизвестный тип update — должен игнорироваться.
+
+        Раньше здесь был message.text, но теперь он обрабатывается как
+        команда бота (см. _update_bot_command), поэтому для проверки
+        «игнорируем всё прочее» нужен действительно посторонний тип.
+        """
+        return {"callback_query": {"id": "cb-1", "data": "x"}}
+
+    @staticmethod
+    def _update_bot_command() -> dict:
+        """Текстовая команда бота: /start."""
+        return {
+            "message": {
+                "message_id": 1,
+                "chat": {"id": 555, "type": "private"},
+                "from": {"id": 777, "is_bot": False, "language_code": "ru"},
+                "text": "/start",
+            }
+        }
 
     @staticmethod
     def _call(request_headers: dict, update: dict) -> dict:
@@ -160,11 +178,57 @@ class TelegramWebhookTests(unittest.TestCase):
         self.mock_pre_checkout.assert_not_called()
 
     def test_webhook_unknown_update_ignored(self) -> None:
-        """Неизвестный update (message.text) -> 200, хендлеры не вызываются."""
+        """Посторонний update (callback_query) -> 200, ничего не вызывается."""
         update = self._update_unknown()
-        with patch("app.main.settings", _dev_settings()):
+        with (
+            patch("app.main.settings", _dev_settings()),
+            patch("app.main.handle_text_message") as bot_handler,
+            patch("app.main.SessionLocal") as session_local,
+        ):
             result = self._call(request_headers={}, update=update)
 
         self.assertEqual(result, {"ok": True})
         self.mock_pre_checkout.assert_not_called()
         self.mock_successful_payment.assert_not_called()
+        bot_handler.assert_not_called()
+        # Сессия БД не открывается для посторонних update.
+        session_local.begin.assert_not_called()
+
+    def test_webhook_message_text_routes_to_bot(self) -> None:
+        """message.text — команда бота: обработчик вызывается, ответ 200.
+
+        До этого изменения такой update молча отбрасывался, поэтому на
+        /start бот не отвечал вообще, а реферальные ссылки
+        t.me/<bot>?start=ref_<id> не работали.
+        """
+        update = self._update_bot_command()
+        with (
+            patch("app.main.settings", _dev_settings()),
+            patch("app.main.handle_text_message") as bot_handler,
+            patch("app.main.SessionLocal") as session_local,
+        ):
+            session_local.begin.return_value.__enter__.return_value = object()
+            result = self._call(request_headers={}, update=update)
+
+        self.assertEqual(result, {"ok": True})
+        bot_handler.assert_called_once()
+        # Передан именно message из update.
+        self.assertEqual(bot_handler.call_args[0][1], update["message"])
+        self.mock_pre_checkout.assert_not_called()
+        self.mock_successful_payment.assert_not_called()
+
+    def test_webhook_bot_error_does_not_break_response(self) -> None:
+        """Падение обработчика бота не роняет вебхук (иначе ретраи Telegram)."""
+        update = self._update_bot_command()
+        with (
+            patch("app.main.settings", _dev_settings()),
+            patch(
+                "app.main.handle_text_message",
+                side_effect=RuntimeError("boom"),
+            ),
+            patch("app.main.SessionLocal") as session_local,
+        ):
+            session_local.begin.return_value.__enter__.return_value = object()
+            result = self._call(request_headers={}, update=update)
+
+        self.assertEqual(result, {"ok": True})

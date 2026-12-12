@@ -32,6 +32,10 @@ from sqlalchemy.orm import Session
 
 from app.admin_player_wallet import ACTIVE_SETTING_STATUS
 from app.db import SessionLocal
+from app.telegram_notifications import (
+    notify_withdrawal_failed,
+    notify_withdrawal_sent,
+)
 from app.mission_engine import (
     MissionEngineError,
     ROOT_CURRENCY,
@@ -387,10 +391,28 @@ def _complete_payout_attempt(
             .where(WithdrawalRequest.id == withdrawal_id)
             .with_for_update()
         )
+        notify_player_id = None
+        notify_amount_nano = None
+        notify_amount_root = None
         if withdrawal is not None and withdrawal.status == "processing":
             withdrawal.status = "confirmed"
             withdrawal.ton_tx_hash = tx_hash
+            # Уведомляем только при РЕАЛЬНОМ переходе: повторный вызов с тем
+            # же tx_hash (идемпотентность) не должен слать второе сообщение.
+            # Данные снимаем до выхода из транзакции — после коммита сессия
+            # закрыта. Отправка ниже, вне блокировок.
+            notify_player_id = withdrawal.player_id
+            notify_amount_nano = withdrawal.amount_root_nano
+            notify_amount_root = withdrawal.amount_root
         session.flush()
+
+    if notify_player_id:
+        # После коммита: HTTP-вызов не должен держать строки под блокировкой.
+        notify_withdrawal_sent(
+            notify_player_id,
+            amount_nano=notify_amount_nano,
+            amount_root=notify_amount_root,
+        )
 
 
 def _fail_payout_attempt(
@@ -415,10 +437,23 @@ def _fail_payout_attempt(
             .where(WithdrawalRequest.id == withdrawal_id)
             .with_for_update()
         )
+        notify_player_id = None
+        notify_amount_nano = None
+        notify_amount_root = None
         if withdrawal is not None and withdrawal.status == "processing":
             withdrawal.status = "failed"
             _refund_withdrawal_hold(session, withdrawal)
+            notify_player_id = withdrawal.player_id
+            notify_amount_nano = withdrawal.amount_root_nano
+            notify_amount_root = withdrawal.amount_root
         session.flush()
+
+    if notify_player_id:
+        notify_withdrawal_failed(
+            notify_player_id,
+            amount_nano=notify_amount_nano,
+            amount_root=notify_amount_root,
+        )
 
 
 def process_withdrawal_batch(
