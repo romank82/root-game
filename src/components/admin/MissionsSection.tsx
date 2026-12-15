@@ -91,7 +91,9 @@ const emptyForm = (): MissionForm => ({
   arObjectId: '',
   minigameProfileId: '',
   slug: '',
-  missionType: 'text_answer',
+  // Новая миссия — мини-игра cipher (как старые заполненные миссии).
+  // text_answer/code_repair — тестовые типы, у игрока для них нет экрана.
+  missionType: 'cipher',
   missionCategory: 'solo',
   missionLayer: 'solo',
   executionTimeLimitSeconds: '',
@@ -118,7 +120,7 @@ const emptyForm = (): MissionForm => ({
   contentTimeLimitSeconds: '',
   validationConfig:
     '{"validator":"normalized_text_match","acceptedAnswers":[]}',
-  validationValidator: 'normalized_text_match',
+  validationValidator: 'cipher_match',
   validationAcceptedAnswers: [''],
   validationCorrectSequence: [''],
   validationCorrectCombination: [''],
@@ -1123,6 +1125,19 @@ export function MissionsSection({
       // Черновик относится к этому сезону (или без привязки) — накладываем
       // поверх базовой формы (seasonId оставляем из initialSeasonId).
       nextForm = { ...nextForm, ...restored, seasonId: initialSeasonId }
+      // Черновик мог сохраниться до фикса дефолта (missionType text_answer) —
+      // новая миссия всегда мини-игра, устаревший тип не возвращаем.
+      if (
+        nextForm.missionType !== 'cipher' &&
+        nextForm.missionType !== 'memory' &&
+        nextForm.missionType !== 'team'
+      ) {
+        nextForm = {
+          ...nextForm,
+          missionType: 'cipher',
+          validationValidator: 'cipher_match',
+        }
+      }
       setIsDirty(true)
       isDraftRestoredRef.current = true
     } else if (restored !== null) {
@@ -1634,6 +1649,13 @@ export function MissionsSection({
                   })
                 }}
               >
+                {form.missionType !== 'cipher' &&
+                  form.missionType !== 'memory' &&
+                  form.missionType !== 'team' && (
+                    <option value={form.missionType} disabled>
+                      {form.missionType} — устаревший тип
+                    </option>
+                  )}
                 <option value="cipher">cipher — кодовый замок</option>
                 <option value="memory">memory — память / пары карточек</option>
                 <option value="team">team — командная миссия</option>
