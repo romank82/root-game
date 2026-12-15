@@ -983,6 +983,15 @@ textarea:focus {
 .archive-list {
   margin-top: 10px;
 }
+
+/* В папке архива карточки идут сразу под заголовком. */
+.layer-folder-body .archive-list {
+  margin-top: 0;
+}
+
+.layer-folder-body .archive-card:first-child {
+  margin-top: 0;
+}
 /* ============================================================
    ЭКРАН «СКАНЕР» — AR-поиск, эхолокация, панели
    ============================================================ */

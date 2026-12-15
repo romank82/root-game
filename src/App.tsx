@@ -54,6 +54,16 @@ function App() {
     [applyEngineBootstrap],
   )
 
+  // Перечитать bootstrap по запросу дочерних экранов (например, после финала
+  // командной сессии, когда миссия перешла в completed).
+  const refreshBootstrap = useCallback(() => {
+    getEngineBootstrap()
+      .then((fresh) => applyBootstrap(fresh))
+      .catch(() => {
+        // Сеть недоступна — следующее обращение к серверу подтянет статус.
+      })
+  }, [applyBootstrap])
+
   const { authStatus, authError } = useAuth(applyBootstrap)
 
   const { position: geoPosition, error: geoError } = useGeoPosition()
@@ -313,15 +323,7 @@ function App() {
           onSubmitMission={submitMission}
           onAcceptMission={acceptMission}
           onExpireMission={expireMission}
-          onSyncState={() => {
-            // Счётчик перерыва/дедлайна дошёл до нуля: сервер снимает перерыв
-            // только по запросу клиента, поэтому просим свежий bootstrap.
-            getEngineBootstrap()
-              .then((fresh) => applyBootstrap(fresh))
-              .catch(() => {
-                // Сеть недоступна — следующий визит к серверу подтянет статус.
-              })
-          }}
+          onSyncState={refreshBootstrap}
         />
       )}
 
@@ -416,7 +418,7 @@ function App() {
       )}
 
       {screen === 'team-session' && (
-        <TeamSessionScreen onScreenChange={setScreen} missions={missions} />
+        <TeamSessionScreen onScreenChange={setScreen} missions={missions} onSyncState={refreshBootstrap} />
       )}
 
       {screen === 'transfer' && (

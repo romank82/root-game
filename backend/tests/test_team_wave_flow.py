@@ -487,6 +487,52 @@ class TeamWaveFlowTests(unittest.TestCase):
         self.assertIsNone(snap["current_cipher_session"])
         self.assertEqual(set(snap["wave_played_members"]), {player_a, player_b})
 
+    def test_team_success_marks_player_mission_completed(self) -> None:
+        """Успех командной сессии переводит PlayerMission в completed.
+
+        Раньше командный путь не обновлял проекцию PlayerMission: миссия
+        оставалась locked/available и навсегда висела в основном списке
+        (в том числе с подписью «НЕДОСТУПНО» после прохождения).
+        """
+        from app.geo_team_runtime_models import TeamSession
+        from app.models import PlayerMission
+
+        player_a = self._make_player()
+        player_b = self._make_player()
+        session_id, _ = self._make_wave_session([player_a, player_b])
+
+        with self.SessionLocal.begin() as session:
+            team_session = session.get(TeamSession, session_id)
+            mission_id = team_session.mission_id
+            for player_id in (player_a, player_b):
+                session.add(
+                    PlayerMission(
+                        id=f"player-mission-{uuid.uuid4().hex}",
+                        player_id=player_id,
+                        mission_id=mission_id,
+                        status="locked",
+                        attempt_count=0,
+                        progress={},
+                    )
+                )
+
+        code = self._correct_code(session_id)
+        submit_wave_answer_entrypoint(player_a, session_id, code)
+        result = submit_wave_answer_entrypoint(player_b, session_id, code)
+        self.assertEqual(result["sessionStatus"], "succeeded")
+
+        with self.SessionLocal() as session:
+            for player_id in (player_a, player_b):
+                player_mission = session.scalar(
+                    select(PlayerMission).where(
+                        PlayerMission.player_id == player_id,
+                        PlayerMission.mission_id == mission_id,
+                    )
+                )
+                self.assertIsNotNone(player_mission)
+                self.assertEqual(player_mission.status, "completed")
+                self.assertIsNotNone(player_mission.completed_at)
+
     def test_wave_stays_playing_when_not_all_played(self) -> None:
         player_a = self._make_player()
         player_b = self._make_player()

@@ -15,7 +15,7 @@
   },
   "empty": {
     "noTextPackages": "NO TEXT PACKAGES AVAILABLE",
-    "publishedPackageHint": "The published story package has not been received from the game bootstrap, or all available packages are already in the mission history.",
+    "publishedPackageHint": "The published story package has not been received from the game bootstrap, or all available packages are already in the archive.",
     "nothingYet": "Empty for now",
     "searchingSessions": "Searching for sessions nearby…",
     "noActiveSessions": "No active sessions nearby"

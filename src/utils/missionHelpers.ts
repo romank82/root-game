@@ -30,3 +30,16 @@ export function missionBlocks(
     ? blocks
     : fallback
 }
+
+/**
+ * Миссия ушла в архив навсегда: пройдена или провалена без перерыва,
+ * либо отменена администратором. Перерыв (availableAgainAt) — не архив:
+ * миссия вернётся в работу и остаётся в папке своего слоя.
+ */
+export function isArchivedMission(mission: EngineMission): boolean {
+  if (mission.status === 'cancelled') return true
+  return (
+    mission.availableAgainAt === null &&
+    (mission.status === 'completed' || mission.status === 'expired')
+  )
+}

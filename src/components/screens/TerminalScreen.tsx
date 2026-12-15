@@ -19,7 +19,7 @@ import { CooldownCountdown } from '../CooldownCountdown'
 import { MissionTimer } from '../MissionTimer'
 import { MissionModal } from '../MissionModal'
 import { ErrorWithCode } from '../ErrorWithCode'
-import { missionText } from '../../utils/missionHelpers'
+import { isArchivedMission, missionText } from '../../utils/missionHelpers'
 import { formatRootFromNano } from '../../utils/formatRoot'
 import { MISSION_LAYER_ORDER as LAYER_ORDER } from '../../constants/missionLayerColors'
 
@@ -79,6 +79,12 @@ function missionStatusLabel(
   return t(`terminal:missionStatus.${status}`, 'ДОСТУПНО')
 }
 
+// Папки Контура: три слоя + архив. Архив — не слой миссии, а отдельная
+// группа «больше никогда не доступна»; перерыв (availableAgainAt) туда не
+// попадает и остаётся в папке своего слоя.
+type FolderKey = 'story' | 'team' | 'solo' | 'archive'
+const FOLDER_ORDER: FolderKey[] = [...LAYER_ORDER, 'archive']
+
 export function TerminalScreen({
   echo,
   apiStatus,
@@ -105,8 +111,7 @@ export function TerminalScreen({
   const [presenceSending, setPresenceSending] = useState(false)
   const [selectedMission, setSelectedMission] =
     useState<EngineMission | null>(null)
-  const [showArchive, setShowArchive] = useState(false)
-  const [openLayer, setOpenLayer] = useState<'story' | 'team' | 'solo'>('story')
+  const [openLayer, setOpenLayer] = useState<FolderKey>('story')
   // Sprint 8.x-4-join-gps: подвкладка «Активные» в папке «Командные» —
   // чужие лобби в сборе (свободные места, та же страна, ≤50 км до команды).
   const [teamTab, setTeamTab] = useState<'mine' | 'active'>('mine')
@@ -131,7 +136,7 @@ export function TerminalScreen({
   const layerInitializedRef = useRef(false)
 
   useEffect(() => {
-    const order: Array<'story' | 'team' | 'solo'> = ['story', 'team', 'solo']
+    const order: FolderKey[] = ['story', 'team', 'solo', 'archive']
 
     // Первый показ: выбираем первую непустую папку.
     if (!layerInitializedRef.current) {
@@ -162,36 +167,32 @@ export function TerminalScreen({
   // группирует их по missionLayer === 'team' (как solo/story).
   const textMissions = missions
 
-  // Sprint 8.14 (fix): миссия с cooldown (availableAgainAt) — всегда
-  // в активном списке, независимо от статуса (completed или expired).
+  // Активные — всё, что ещё может пригодиться игроку в работе. Миссия с
+  // перерывом (availableAgainAt) остаётся здесь, в папке своего слоя.
   const activeMissions = textMissions.filter(
-    (mission) =>
-      mission.availableAgainAt !== null ||
-      (mission.status !== 'completed' &&
-        !(mission.status === 'expired' && mission.availableAgainAt === null)),
+    (mission) => !isArchivedMission(mission),
   )
 
-  const archivedMissions = textMissions.filter(
-    (mission) =>
-      mission.availableAgainAt === null &&
-      (mission.status === 'completed' ||
-        (mission.status === 'expired' && mission.availableAgainAt === null)),
-  )
+  // Архив — миссии, которые больше никогда не станут доступны:
+  // пройденные/проваленные без перерыва и отменённые администратором.
+  const archivedMissions = textMissions.filter(isArchivedMission)
 
-  // Группировка активных миссий по слоям.
-  const LAYER_LABEL: Record<typeof LAYER_ORDER[number], string> = {
+  // Папки Контура: три слоя + архив. Архив — не слой, а отдельная группа.
+  const LAYER_LABEL: Record<FolderKey, string> = {
     story: t('terminal:sections.story'),
     team: t('terminal:sections.team'),
     solo: t('terminal:sections.individual'),
+    archive: t('terminal:sections.archive'),
   }
-  const missionsByLayer = {
+  const missionsByLayer: Record<FolderKey, EngineMission[]> = {
     story: activeMissions.filter((m) => m.missionLayer === 'story'),
     team: activeMissions.filter((m) => m.missionLayer === 'team'),
     solo: activeMissions.filter((m) => m.missionLayer === 'solo'),
+    archive: archivedMissions,
   }
 
-  // Счётчик доступных/всего для заголовка секции.
-  const layerCounts = {
+  // Счётчик доступных/всего для заголовка папки.
+  const layerCounts: Record<FolderKey, { available: number; total: number }> = {
     story: {
       available: missionsByLayer.story.filter((m) => m.status === 'available' || m.status === 'in_progress').length,
       total: missionsByLayer.story.length,
@@ -203,6 +204,10 @@ export function TerminalScreen({
     solo: {
       available: missionsByLayer.solo.filter((m) => m.status === 'available' || m.status === 'in_progress').length,
       total: missionsByLayer.solo.length,
+    },
+    archive: {
+      available: 0,
+      total: archivedMissions.length,
     },
   }
 
@@ -771,6 +776,67 @@ export function TerminalScreen({
     )
   }
 
+  function renderArchiveMissions() {
+    return (
+      <div className="archive-list">
+        {archivedMissions.map((mission) => (
+          <article className="archive-card" key={mission.id}>
+            <span className="file-label">
+              {missionText(mission, 'label', mission.title)}
+            </span>
+            <small>
+              {t('terminal:archive.statusLabel')}{' '}
+              {missionStatusLabel(t, mission.status)}
+            </small>
+            <h3>{mission.title}</h3>
+            {mission.completedAt && (
+              <p className="archive-hint">
+                {t('terminal:archive.completedAtLabel')}{' '}
+                {new Date(mission.completedAt).toLocaleString()}
+              </p>
+            )}
+          </article>
+        ))}
+      </div>
+    )
+  }
+
+  function renderFolder(layer: FolderKey) {
+    const isOpen = openLayer === layer
+    const total = layerCounts[layer].total
+    const isEmpty = total === 0
+
+    return (
+      <section key={layer} className="layer-folder">
+        <button
+          type="button"
+          className={`layer-folder-toggle terminal-layer-label-${layer}${isOpen ? ' is-open' : ''}${isEmpty ? ' is-empty' : ''}`}
+          onClick={() => setOpenLayer(layer)}
+        >
+          <span className="layer-folder-icon">{isOpen ? '📂' : '📁'}</span>
+          <span className="layer-folder-name">{LAYER_LABEL[layer]}</span>
+          <span className="layer-folder-count">({total})</span>
+        </button>
+
+        {isOpen && (
+          <div className={`layer-folder-body terminal-layer-border terminal-layer-${layer}`}>
+            {layer === 'team' && renderTeamTabs()}
+
+            {layer === 'team' && teamTab === 'active' ? (
+              renderActiveSessions()
+            ) : isEmpty ? (
+              <p className="layer-empty">{t('terminal:empty.nothingYet')}</p>
+            ) : layer === 'archive' ? (
+              renderArchiveMissions()
+            ) : (
+              missionsByLayer[layer].map((mission) => renderMissionCard(mission))
+            )}
+          </div>
+        )}
+      </section>
+    )
+  }
+
   return (
     <section className="terminal-layout">
       <Sidebar
@@ -811,7 +877,8 @@ export function TerminalScreen({
 
             {/* «АКТИВНЫЕ» (чужие лобби) не зависят от наличия своих миссий:
                 при пустом activeMissions папки не рендерятся, поэтому
-                подвкладка вынесена отдельным блоком. */}
+                подвкладка вынесена отдельным блоком. Архив при этом остаётся
+                доступен отдельной папкой. */}
             <section className="layer-folder">
               <p className="eyebrow">{LAYER_LABEL.team}</p>
               <div className="layer-folder-body terminal-layer-border terminal-layer-team">
@@ -823,82 +890,10 @@ export function TerminalScreen({
                 )}
               </div>
             </section>
+            {renderFolder('archive')}
           </>
         ) : (
-          LAYER_ORDER.map((layer) => {
-            const isOpen = openLayer === layer
-            const total = layerCounts[layer].total
-            const isEmpty = total === 0
-
-            return (
-              <section key={layer} className="layer-folder">
-                <button
-                  type="button"
-                  className={`layer-folder-toggle terminal-layer-label-${layer}${isOpen ? ' is-open' : ''}${isEmpty ? ' is-empty' : ''}`}
-                  onClick={() => setOpenLayer(layer)}
-                >
-                  <span className="layer-folder-icon">{isOpen ? '📂' : '📁'}</span>
-                  <span className="layer-folder-name">{LAYER_LABEL[layer]}</span>
-                  <span className="layer-folder-count">({total})</span>
-                </button>
-
-                {isOpen && (
-                  <div className={`layer-folder-body terminal-layer-border terminal-layer-${layer}`}>
-                    {/* Sprint 8.x-4-join-gps: подвкладки папки «Командные» —
-                        свои сессии (как было) и чужие лобби рядом. */}
-                    {layer === 'team' && renderTeamTabs()}
-
-                    {layer === 'team' && teamTab === 'active' ? (
-                      renderActiveSessions()
-                    ) : isEmpty ? (
-                      <p className="layer-empty">{t('terminal:empty.nothingYet')}</p>
-                    ) : (
-                      missionsByLayer[layer].map((mission) =>
-                        renderMissionCard(mission),
-                      )
-                    )}
-                  </div>
-                )}
-              </section>
-            )
-          })
-        )}
-
-        {/* АРХИВ */}
-        {archivedMissions.length > 0 && (
-          <section className="archive-section">
-            <button
-              className="archive-toggle"
-              onClick={() => setShowArchive((v) => !v)}
-            >
-              {showArchive ? '▼' : '▶'} {t('terminal:sections.jobHistory')} ({archivedMissions.length})
-            </button>
-
-            {showArchive && (
-              <div className="archive-list">
-                {archivedMissions.map((mission) => (
-                  <article className="archive-card" key={mission.id}>
-                    <span className="file-label">
-                      {missionText(mission, 'label', mission.title)}
-                    </span>
-                    <small>
-                      {t('terminal:archive.statusLabel')}{' '}
-                      {mission.status === 'completed'
-                        ? t('terminal:missionStatus.completed')
-                        : t('terminal:missionStatus.expired')}
-                    </small>
-                    <h3>{mission.title}</h3>
-                    {mission.completedAt && (
-                      <p className="archive-hint">
-                        {t('terminal:archive.completedAtLabel')}{' '}
-                        {new Date(mission.completedAt).toLocaleString()}
-                      </p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
+          FOLDER_ORDER.map((layer) => renderFolder(layer))
         )}
       </div>
 

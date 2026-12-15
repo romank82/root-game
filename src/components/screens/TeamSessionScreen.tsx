@@ -26,6 +26,10 @@ interface TeamSessionScreenProps {
   missions?: EngineMission[]
   // Игрок пришёл с карты по клику на маркер миссии — предвыбор в форме.
   presetMissionId?: string | null
+  // Перечитать bootstrap после финализации сессии: миссия в PlayerMission
+  // переходит в completed, и Контур должен сразу показать её в архиве или
+  // на перерыве, а не со старым статусом.
+  onSyncState?: () => void
 }
 
 const TEAM_MISSION_LAYER = 'team'
@@ -59,6 +63,7 @@ export function TeamSessionScreen({
   onScreenChange,
   missions,
   presetMissionId,
+  onSyncState,
 }: TeamSessionScreenProps) {
   const { t } = useTranslation(['team', 'common'])
   // Активная сессия игрока (collecting/ready_to_start/active) или null.
@@ -95,6 +100,14 @@ export function TeamSessionScreen({
   const [finalStatus, setFinalStatus] = useState<'succeeded' | 'failed' | null>(
     null,
   )
+
+  // Финализация сессии меняет статус миссии в PlayerMission (completed).
+  // Просим App перечитать bootstrap, чтобы Контур сразу переложил миссию в
+  // архив (или показал перерыв), не дожидаясь возврата в приложение.
+  useEffect(() => {
+    if (finalStatus === null) return
+    onSyncState?.()
+  }, [finalStatus, onSyncState])
   // Награды из ответа submit-wave (для финального экрана «МИССИЯ ПРОЙДЕНА»).
   const [lastAwarded, setLastAwarded] = useState<EngineTeamAwarded | null>(null)
   // Была ли у игрока активная сессия, которую поллинг потерял: после

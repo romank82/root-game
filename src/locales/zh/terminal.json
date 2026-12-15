@@ -15,7 +15,7 @@
   },
   "empty": {
     "noTextPackages": "没有可用的文本包",
-    "publishedPackageHint": "已发布的剧情包尚未从游戏引导中接收，或者所有可用的包都已在任务历史中。",
+    "publishedPackageHint": "已发布的剧情包尚未从游戏引导中接收，或者所有可用的包都已在档案中。",
     "nothingYet": "暂时为空",
     "searchingSessions": "正在搜索附近的会话…",
     "noActiveSessions": "附近没有活跃的会话"

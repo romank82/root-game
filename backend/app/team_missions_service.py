@@ -1446,6 +1446,47 @@ def _activate_session(
     return _serialize_team_session(session, team_session, player_id)
 
 
+def _mark_team_members_mission_completed(
+    session: Session,
+    mission_id: str,
+    player_ids: list[str],
+    completed_at: datetime,
+) -> None:
+    """Зафиксировать успех командной миссии в проекции PlayerMission.
+
+    Командный путь (create/join/submit) не проходит через
+    _synchronize_player_missions и раньше не обновлял PlayerMission: после
+    успешной сессии миссия оставалась locked/available и навсегда висела в
+    основном списке (в том числе с подписью «НЕДОСТУПНО»). Перерыв и
+    одноразовость дальше применяет штатная синхронизация при bootstrap.
+    """
+    from app.models import PlayerMission
+
+    for member_player_id in player_ids:
+        player_mission = session.scalar(
+            select(PlayerMission).where(
+                PlayerMission.player_id == member_player_id,
+                PlayerMission.mission_id == mission_id,
+            )
+        )
+        if player_mission is None:
+            player_mission = PlayerMission(
+                id=_new_id("player-mission"),
+                player_id=member_player_id,
+                mission_id=mission_id,
+                status="completed",
+                attempt_count=0,
+                progress={},
+            )
+            session.add(player_mission)
+        elif player_mission.status == "cancelled":
+            # Админ-отмена терминальна: успех сессии её не перетирает.
+            continue
+        player_mission.status = "completed"
+        player_mission.completed_at = completed_at
+        player_mission.available_again_at = None
+
+
 def _submit_wave_answer(
     session: Session,
     player_id: str,
@@ -1641,6 +1682,12 @@ def _submit_wave_answer(
         team_session.status = "succeeded"
         team_session.terminal_at = now
         team_session.current_cipher_session = None
+        _mark_team_members_mission_completed(
+            session,
+            team_session.mission_id,
+            list(active_players),
+            now,
+        )
         # Финализация-страховка: игравшие уже succeeded (выше); если по какой-то
         # причине остались открытые MissionRun (active/reserved) — закрываем
         # failed, чтобы не осталось «идущих» прогрессов после финала сессии.
