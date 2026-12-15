@@ -67,7 +67,8 @@
   "errors": {
     "cmsUnavailableEyebrow": "СКАНЕР / CMS-ЧАСТЬ НЕДОСТУПНА",
     "noScanPointTitle": "НЕТ ДОСТУПНОЙ ТОЧКИ СКАНИРОВАНИЯ",
-    "noScanPointBody": "Опубликованная часть не получена из игрового bootstrap либо содержит некорректный public content."
+    "noScanPointBody": "Опубликованная часть не получена из игрового bootstrap либо содержит некорректный public content.",
+    "noActiveMissionInLayer": "В этом слое нет активной миссии. Выберите слой, где миссия взята."
   },
   "echo": {
     "title": "ЭХОЛОКАЦИЯ · КУРС ВВЕРХ",

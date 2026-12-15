@@ -67,7 +67,8 @@
   "errors": {
     "cmsUnavailableEyebrow": "扫描器 / CMS 段不可用",
     "noScanPointTitle": "没有可用的扫描点",
-    "noScanPointBody": "已发布的 Part 尚未从游戏引导中接收，或者包含无效的公共内容。"
+    "noScanPointBody": "已发布的 Part 尚未从游戏引导中接收，或者包含无效的公共内容。",
+    "noActiveMissionInLayer": "此层没有进行中的任务。请选择已接取任务所在的层。"
   },
   "echo": {
     "title": "回声定位 · 航向向上",

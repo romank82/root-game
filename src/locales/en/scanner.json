@@ -67,7 +67,8 @@
   "errors": {
     "cmsUnavailableEyebrow": "SCANNER / CMS PART UNAVAILABLE",
     "noScanPointTitle": "NO AVAILABLE SCAN POINT",
-    "noScanPointBody": "Published Part was not received from the game bootstrap or contains invalid public content."
+    "noScanPointBody": "Published Part was not received from the game bootstrap or contains invalid public content.",
+    "noActiveMissionInLayer": "No active mission in this layer. Pick the layer where the mission was accepted."
   },
   "echo": {
     "title": "ECHOLOCATION · COURSE UP",

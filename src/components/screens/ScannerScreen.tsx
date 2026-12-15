@@ -205,9 +205,47 @@ export function ScannerScreen({
   const [repairSequence, setRepairSequence] = useState<string[]>([])
   const [repairError, setRepairError] = useState('')
   const [confirmedAward, setConfirmedAward] = useState<string | null>(null)
-  const [selectedLayer, setSelectedLayer] = useState<MissionLayer>('solo')
+  // Слой, выбранный игроком вручную. null — слой ещё не выбран, берём слой
+  // фактически активной миссии (см. selectedLayer ниже).
+  const [layerOverride, setLayerOverride] = useState<MissionLayer | null>(null)
+
+  // Слой по умолчанию — слой реально активной миссии.
+  //
+  // Раньше selectedLayer жёстко стартовал с 'solo'. Если игрок взял сюжетную
+  // (или командную) миссию, useActiveMission фильтровал по чужому слою, ничего
+  // не находил, и сканер уходил в «Нет точки сканирования» — а переключатель
+  // слоёв был нарисован только ВНУТРИ ветки «миссия найдена». Итог: взятая
+  // миссия недоступна, переключиться нечем.
+  const activeMissionAnyLayer = useActiveMission(missions, geoPosition)
+  const derivedLayer: MissionLayer =
+    activeMissionAnyLayer?.missionLayer === 'story' ||
+    activeMissionAnyLayer?.missionLayer === 'team' ||
+    activeMissionAnyLayer?.missionLayer === 'solo'
+      ? activeMissionAnyLayer.missionLayer
+      : 'solo'
+  const selectedLayer: MissionLayer = layerOverride ?? derivedLayer
 
   const spawnMission = useActiveMission(missions, geoPosition, selectedLayer)
+
+  // Переключатель слоёв. Рендерится ВСЕГДА: без него экран «нет точки
+  // сканирования» становится ловушкой — выбрать нужный слой негде.
+  const renderLayerSwitch = () => (
+    <div className="layer-switch">
+      {(['solo', 'team', 'story'] as const).map((layer) => (
+        <button
+          key={layer}
+          className={`layer-switch-btn layer-switch-${layer}${selectedLayer === layer ? ' is-active' : ''}`}
+          onClick={() => setLayerOverride(layer)}
+        >
+          {layer === 'solo'
+            ? t('scanner:header.layers.solo')
+            : layer === 'team'
+              ? t('scanner:header.layers.team')
+              : t('scanner:header.layers.story')}
+        </button>
+      ))}
+    </div>
+  )
 
   const activeMission = missions.find(
     (mission) =>
@@ -245,17 +283,7 @@ export function ScannerScreen({
           </section>
         ) : (
           <>
-            <div className="layer-switch">
-              {(['solo', 'team', 'story'] as const).map((layer) => (
-                <button
-                  key={layer}
-                  className={`layer-switch-btn layer-switch-${layer}${selectedLayer === layer ? ' is-active' : ''}`}
-                  onClick={() => setSelectedLayer(layer)}
-                >
-                  {layer === 'solo' ? t('scanner:header.layers.solo') : layer === 'team' ? t('scanner:header.layers.team') : t('scanner:header.layers.story')}
-                </button>
-              ))}
-            </div>
+            {renderLayerSwitch()}
 
             {spawnMission.deadlineAt && (
               <MissionTimer
@@ -297,11 +325,16 @@ export function ScannerScreen({
     return (
       <section className="segment-screen">
         <p className="eyebrow">{t('scanner:errors.cmsUnavailableEyebrow')}</p>
+
+        {/* Переключатель обязателен и здесь: иначе игрок с активной миссией в
+            другом слое видит тупик «нет точки сканирования». */}
+        {renderLayerSwitch()}
+
         <section className="location-status">
           <span className="location-status-icon">⌖</span>
           <div>
             <strong>{t('scanner:errors.noScanPointTitle')}</strong>
-            <p>{t('scanner:errors.noScanPointBody')}</p>
+            <p>{t('scanner:errors.noActiveMissionInLayer')}</p>
           </div>
         </section>
         <button className="back-button" onClick={() => onScreenChange('terminal')}>
