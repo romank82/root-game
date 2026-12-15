@@ -3,6 +3,7 @@ import {
   acceptEngineMission,
   expireEngineMission,
   getEngineBootstrap,
+  startEngineMissionAttempt,
   submitEngineMission,
   type EngineBootstrap,
   type EngineInventoryItem,
@@ -106,6 +107,30 @@ export function useGameState() {
     }
   }, [applyEngineBootstrap])
 
+  // Старт таймера текущей попытки мини-игры (вход в cipher/memory).
+  // Сервер ставит абсолютный дедлайн попытки и возвращает свежий bootstrap.
+  const startMissionAttempt = useCallback(
+    async (missionId: string) => {
+      try {
+        const response = await startEngineMissionAttempt(missionId)
+        applyEngineBootstrap(response.bootstrap)
+        return response
+      } catch {
+        setApiStatus('offline')
+        // Старт мог не пройти потому, что миссия уже истекла/закрыта —
+        // подтягиваем актуальный статус, чтобы экран не показывал игру.
+        try {
+          const fresh = await getEngineBootstrap()
+          applyEngineBootstrap(fresh)
+        } catch {
+          // Сети нет — останется текущее состояние.
+        }
+        return null
+      }
+    },
+    [applyEngineBootstrap],
+  )
+
   const acceptMission = useCallback(
     async (missionId: string): Promise<{ accepted: boolean; error?: string }> => {
       // 1. Запрос GPS
@@ -201,6 +226,7 @@ export function useGameState() {
     setApiStatus,
     applyEngineBootstrap,
     submitMission,
+    startMissionAttempt,
     acceptMission,
     expireMission,
     resetProgress,

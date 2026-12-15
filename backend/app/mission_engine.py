@@ -573,7 +573,8 @@ def _synchronize_player_missions(
                 player_mission.deadline_at = None
                 player_mission.attempt_deadline_at = None
                 continue
-            # Новая попытка: свежая сессия + новый дедлайн.
+            # Новая попытка: свежая сессия. Таймер новой попытки стартует
+            # только при следующем открытии мини-игры (start-attempt).
             _sync_handler = get_handler(mission.mission_type)
             _sync_session_key = _minigame_session_progress_key(mission.mission_type)
             if _sync_handler is not None and _sync_session_key is not None:
@@ -582,14 +583,7 @@ def _synchronize_player_missions(
                 _sync_progress = dict(player_mission.progress or {})
                 _sync_progress[_sync_session_key] = _sync_new_session
                 player_mission.progress = _sync_progress
-            _sync_next_limit = _attempt_time_limit_seconds(
-                mission, player_mission.progress
-            )
-            player_mission.attempt_deadline_at = (
-                now + timedelta(seconds=_sync_next_limit)
-                if _sync_next_limit
-                else None
-            )
+            player_mission.attempt_deadline_at = None
 
         # Sprint 8.15 (fix): expired + cooldown, консистентно с completed-веткой.
         # - one_time → остаётся expired (архив).
@@ -2118,6 +2112,16 @@ def _submit_mission_once(
             + timedelta(seconds=ATTEMPT_DEADLINE_GRACE_SECONDS)
             < _utcnow()
         )
+        # Таймер 2 (общий дедлайн миссии): если время вышло ДО sync, sync
+        # мог перевести миссию в expired (или сразу в available после
+        # перерыва). Запоминаем это, чтобы поздний submit не «воскресил»
+        # миссию и не принял ответ после дедлайна.
+        mission_deadline_expired_in_sync = bool(
+            _pm_before_sync is not None
+            and _pm_before_sync.status == "in_progress"
+            and _pm_before_sync.deadline_at is not None
+            and ensure_utc(_pm_before_sync.deadline_at) < _utcnow()
+        )
 
         progress = _synchronize_player_missions(session, player_id)
         player_mission = progress[mission.id]
@@ -2152,12 +2156,31 @@ def _submit_mission_once(
                 "bootstrap": _build_bootstrap(session, player_id),
             }
 
+        # Таймер 2: общий дедлайн миссии сильнее мини-игры. Время вышло —
+        # поздний ответ не принимаем, даже если он верный (мини-игра — часть
+        # миссии). Миссия уже переведена sync'ом в expired/available.
+        if mission_deadline_expired_in_sync:
+            _record_submit_failed(
+                "deadline_expired",
+                player_mission.attempt_count,
+            )
+            return {
+                "accepted": False,
+                "alreadyCompleted": False,
+                "missionId": mission.id,
+                "missionStatus": player_mission.status,
+                "timedOut": True,
+                "message": "Время на выполнение миссии истекло.",
+                "awarded": {"root": 0, "items": []},
+                "bootstrap": _build_bootstrap(session, player_id),
+            }
+
         # Sprint 8.x-attempt-deadline-fix: sync уже сжёг РОВНО одну попытку
-        # (строка 333) и выдал новую сессию + новый attempt_deadline_at
-        # (349-365); при исчерпанном лимите — перевёл в expired. Второй
-        # инкремент (1756) и валидация старого ответа не нужны.
-        # _consume_entry_resources не вызывается: attempt_deadline_at != NULL
-        # бывает только после accept/reissue, а accept уже выставил entry_count >= 1.
+        # и выдал новую сессию (без запуска нового таймера — он стартует при
+        # следующем открытии мини-игры); при исчерпанном лимите — перевёл в
+        # expired. Второй инкремент и валидация старого ответа не нужны.
+        # _consume_entry_resources не вызывается: accept уже выставил
+        # entry_count >= 1.
         if attempt_overdue_in_sync:
             _record_submit_failed(
                 "deadline_expired",
@@ -2203,6 +2226,19 @@ def _submit_mission_once(
             )
 
         player_mission.attempt_count += 1
+
+        # Таймер попытки запускается клиентом при открытии мини-игры
+        # (start-attempt). Если ответ пришёл без запущенного таймера (старый
+        # клиент или сбой старта), запускаем его сейчас — иначе сервер не смог
+        # бы отличить «играл без таймера» от «таймер не был запущен».
+        if player_mission.attempt_deadline_at is None:
+            _submit_limit = _attempt_time_limit_seconds(
+                mission, player_mission.progress
+            )
+            if _submit_limit:
+                player_mission.attempt_deadline_at = _utcnow() + timedelta(
+                    seconds=_submit_limit
+                )
 
         # Sprint 8.x-attempt-deadline: проверка серверного дедлайна попытки.
         # Grace покрывает сетевую задержку. attempt_expired=True принудительно
@@ -2265,16 +2301,10 @@ def _submit_mission_once(
                 progress = dict(player_mission.progress or {})
                 progress[session_key] = new_session
                 player_mission.progress = progress
-            # Sprint 8.x-attempt-deadline: новая попытка — новый дедлайн из
-            # обновлённой сессии (или None, если лимита нет).
-            _next_limit = _attempt_time_limit_seconds(
-                mission, player_mission.progress
-            )
-            player_mission.attempt_deadline_at = (
-                _utcnow() + timedelta(seconds=_next_limit)
-                if _next_limit
-                else None
-            )
+            # Новая попытка: таймер не запускаем здесь. Он стартует при
+            # открытии мини-игры (start-attempt). Если игрок уже на экране
+            # игры, клиент сразу запросит старт новой попытки.
+            player_mission.attempt_deadline_at = None
             return {
                 "accepted": False,
                 "alreadyCompleted": False,
@@ -2565,17 +2595,11 @@ def _accept_mission_once(
             player_mission.cancel_deadline_at = started + timedelta(
                 seconds=CANCEL_DEADLINE_SECONDS,
             )
-            # Sprint 8.x-attempt-deadline: серверный дедлайн на ТЕКУЩУЮ попытку.
-            # Лимит — из только что выданной сессии (MinigameProfile.settings).
-            # NULL, если лимит не задан → поведение как раньше (без таймера).
-            _attempt_limit = _attempt_time_limit_seconds(
-                mission, player_mission.progress
-            )
-            player_mission.attempt_deadline_at = (
-                started + timedelta(seconds=_attempt_limit)
-                if _attempt_limit
-                else None
-            )
+            # Таймер попытки мини-игры стартует НЕ при взятии миссии, а в
+            # момент открытия мини-игры (POST .../start-attempt). На accept
+            # дедлайн попытки всегда пустой: иначе он тикал бы, пока игрок
+            # идёт к точке по радару, и в мини-игре оставались бы секунды.
+            player_mission.attempt_deadline_at = None
         # Sprint 8.14 (fix): новый заход (НЕ идемпотентный повторный accept)
         # инкрементирует entry_count → per-run reference_id входа
         # "_entry_<entry_count>" будет уникальным для каждого взятия миссии.
@@ -2697,6 +2721,78 @@ def submit_mission(
         409,
         "Запрос конкурирует с другой операцией. Повторите отправку миссии.",
     ) from last_error
+
+
+def start_mission_attempt(player_id: str, mission_id: str) -> dict:
+    """Запустить серверный таймер ТЕКУЩЕЙ попытки мини-игры.
+
+    Таймер попытки больше не ставится при взятии миссии: он стартует в момент,
+    когда игрок фактически открыл мини-игру (экран cipher/memory вызывает этот
+    эндпоинт при входе). Вызов идемпотентный: если таймер уже идёт, возвращается
+    тот же абсолютный дедлайн и он НЕ продлевается. Повторный вход на экран
+    время попытки не увеличивает.
+
+    Лимит берётся из уже выданной серверной сессии
+    (``cipher_session.timeLimitSeconds`` / ``memory_session.time_limit_seconds``).
+    Если лимита нет (legacy-миссия или профиль без лимита) —
+    ``attemptDeadlineAt = null``, таймера нет.
+
+    Ответ содержит свежий публичный bootstrap: синхронизация внутри могла
+    лениво закрыть общий дедлайн миссии или сжечь просроченную попытку и
+    выдать новую сессию.
+    """
+    with SessionLocal() as session:
+        with session.begin():
+            _ensure_player(session, player_id)
+
+            mission = session.get(Mission, mission_id)
+            if mission is None or mission.status != "published":
+                raise MissionEngineError(
+                    404,
+                    "Опубликованная миссия не найдена.",
+                )
+            if mission.mission_type == "team":
+                raise MissionEngineError(
+                    409,
+                    "Team Mission требует отдельного geo/team runtime API.",
+                )
+
+            # Синхронизация лениво закрывает просроченный общий дедлайн и
+            # просроченную попытку (сжигает её и выдаёт новую сессию).
+            _synchronize_player_missions(session, player_id)
+
+            player_mission = session.scalars(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == player_id,
+                    PlayerMission.mission_id == mission_id,
+                )
+            ).first()
+            if player_mission is None:
+                raise MissionEngineError(404, "Прогресс миссии не найден.")
+
+            if player_mission.status == "in_progress":
+                _lock_player_mission_for_update(session, player_mission)
+                if player_mission.attempt_deadline_at is None:
+                    limit = _attempt_time_limit_seconds(
+                        mission, player_mission.progress
+                    )
+                    if limit:
+                        player_mission.attempt_deadline_at = (
+                            _utcnow() + timedelta(seconds=limit)
+                        )
+
+            attempt_deadline_at = None
+            if player_mission.attempt_deadline_at is not None:
+                attempt_deadline_at = ensure_utc(
+                    player_mission.attempt_deadline_at
+                ).isoformat()
+
+            return {
+                "missionId": mission_id,
+                "attemptDeadlineAt": attempt_deadline_at,
+                "missionStatus": player_mission.status,
+                "bootstrap": _build_bootstrap(session, player_id),
+            }
 
 
 def _solo_proof_freshness_seconds() -> int:

@@ -8,6 +8,11 @@
 submit с grace 3 сек и авто-истекает попытку в
 _synchronize_player_missions.
 
+Таймер стартует не при взятии миссии, а при фактическом открытии мини-игры:
+accept и выдача новой попытки оставляют attempt_deadline_at = NULL, а
+POST /missions/{id}/start-attempt (start_mission_attempt) ставит дедлайн.
+Повторный вход/start-attempt не продлевает уже идущий таймер.
+
 Фикстуры (изолированная SQLite-база через Alembic, игрок/миссии/политика)
 переиспользуются из test_mission_engine_integration, но БЕЗ наследования
 класса: иначе вместе с этими тестами прогонялись бы все тесты родителя.
@@ -251,6 +256,10 @@ class AttemptDeadlineTests(unittest.TestCase):
             longitude=37.618423,
         )
 
+    def _start_attempt(self, player_id: str, mission_id: str) -> dict:
+        """Открыть мини-игру: сервер запускает таймер текущей попытки."""
+        return self.mission_engine.start_mission_attempt(player_id, mission_id)
+
     # @deprecated: после фикса 8.x-attempt-deadline-fix тесты переведены на
     # обычный submit_mission (реальный sync). Оставлен как legacy-хелпер на
     # случай, если понадобится изолировать ветку attempt_expired без sync.
@@ -294,8 +303,12 @@ class AttemptDeadlineTests(unittest.TestCase):
 
     # ---- Тесты ----------------------------------------------------------
 
-    def test_attempt_deadline_set_on_accept(self) -> None:
-        """Accept с timeLimitSeconds=60 → attempt_deadline_at = start + 60."""
+    def test_attempt_deadline_starts_on_minigame_open(self) -> None:
+        """Accept НЕ запускает таймер попытки — он стартует при открытии игры.
+
+        Игрок берёт миссию и идёт к точке: время попытки ещё не тикает.
+        Таймер появляется только после start-attempt (вход в cipher/memory).
+        """
         ids = self._fixture()
         mission_id = self._create_cipher_mission_with_limit(
             ids, time_limit_seconds=60
@@ -305,18 +318,48 @@ class AttemptDeadlineTests(unittest.TestCase):
         self.assertTrue(accepted["accepted"])
 
         player_mission = self._read_player_mission(ids["player"], mission_id)
-        self.assertIsNotNone(player_mission.attempt_deadline_at)
+        self.assertIsNone(player_mission.attempt_deadline_at)
 
-        delta = (
-            self._as_naive_utc(player_mission.attempt_deadline_at)
-            - self._as_naive_utc(player_mission.started_at)
-        ).total_seconds()
-        self.assertAlmostEqual(delta, 60, delta=5)
+        bootstrap = self.mission_engine.get_bootstrap(ids["player"])
+        self.assertIsNone(
+            self._mission_by_id(bootstrap, mission_id)["attemptDeadlineAt"]
+        )
+
+        before = self._as_naive_utc(self.mission_engine._utcnow())
+        started = self._start_attempt(ids["player"], mission_id)
+        after = self._as_naive_utc(self.mission_engine._utcnow())
+
+        self.assertEqual(started["missionStatus"], "in_progress")
+        self.assertIsNotNone(started["attemptDeadlineAt"])
+        self.assertIn("bootstrap", started)
+
+        player_mission = self._read_player_mission(ids["player"], mission_id)
+        self.assertIsNotNone(player_mission.attempt_deadline_at)
+        deadline = self._as_naive_utc(player_mission.attempt_deadline_at)
+        self.assertGreaterEqual(deadline, before + timedelta(seconds=55))
+        self.assertLessEqual(deadline, after + timedelta(seconds=65))
 
         # Публичный bootstrap отдаёт абсолютный дедлайн попытки фронту.
         bootstrap = self.mission_engine.get_bootstrap(ids["player"])
         self.assertIsNotNone(
             self._mission_by_id(bootstrap, mission_id)["attemptDeadlineAt"]
+        )
+
+    def test_start_attempt_is_idempotent(self) -> None:
+        """Повторный вход в мини-игру не продлевает уже идущий таймер."""
+        ids = self._fixture()
+        mission_id = self._create_cipher_mission_with_limit(
+            ids, time_limit_seconds=60
+        )
+        self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+
+        first = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNotNone(first["attemptDeadlineAt"])
+
+        second = self._start_attempt(ids["player"], mission_id)
+        self.assertEqual(
+            second["attemptDeadlineAt"],
+            first["attemptDeadlineAt"],
         )
 
     def test_attempt_deadline_null_without_limit(self) -> None:
@@ -332,6 +375,10 @@ class AttemptDeadlineTests(unittest.TestCase):
             (player_mission.progress or {}).get("cipher_session")
         )
 
+        # Даже после открытия мини-игры лимита нет → дедлайн остаётся NULL.
+        started = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNone(started["attemptDeadlineAt"])
+
         bootstrap = self.mission_engine.get_bootstrap(ids["player"])
         self.assertIsNone(
             self._mission_by_id(bootstrap, mission_id)["attemptDeadlineAt"]
@@ -346,6 +393,8 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60
         )
         self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        # Таймер стартует при открытии мини-игры, а не при accept.
+        self._start_attempt(ids["player"], mission_id)
         before = self._read_cipher_session(ids["player"], mission_id)
 
         # «Время вышло»: дедлайн попытки в прошлом (за пределами grace).
@@ -363,15 +412,16 @@ class AttemptDeadlineTests(unittest.TestCase):
         player_mission = self._read_player_mission(ids["player"], mission_id)
         self.assertEqual(player_mission.attempt_count, 1)
         self.assertEqual(player_mission.status, "in_progress")
-        self.assertIsNotNone(player_mission.attempt_deadline_at)
-        self.assertGreater(
-            self._as_naive_utc(player_mission.attempt_deadline_at),
-            self._as_naive_utc(mission_engine._utcnow()),
-        )
+        # Новая попытка ещё не открыта игроком → таймер не запущен.
+        self.assertIsNone(player_mission.attempt_deadline_at)
 
         # Новая сессия: код перегенерирован, старый ответ уже не подходит.
         after = self._read_cipher_session(ids["player"], mission_id)
         self.assertNotEqual(after["correct_code"], before["correct_code"])
+
+        # Повторное открытие мини-игры запускает таймер новой попытки.
+        restarted = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNotNone(restarted["attemptDeadlineAt"])
 
     def test_submit_after_attempt_deadline_on_last_attempt_expires(self) -> None:
         """max_attempts=1: просрочка сжигает последнюю попытку → 409 + expired.
@@ -386,6 +436,7 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60, max_attempts=1
         )
         self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        self._start_attempt(ids["player"], mission_id)
         before = self._read_cipher_session(ids["player"], mission_id)
         self._expire_attempt_deadline(ids["player"], mission_id, seconds_ago=10)
 
@@ -427,6 +478,7 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60
         )
         self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        self._start_attempt(ids["player"], mission_id)
         before = self._read_cipher_session(ids["player"], mission_id)
         # Убедимся, что попыток ещё не было.
         self.assertEqual(
@@ -446,7 +498,8 @@ class AttemptDeadlineTests(unittest.TestCase):
         player_mission = self._read_player_mission(ids["player"], mission_id)
         self.assertEqual(player_mission.attempt_count, 1)
         self.assertEqual(player_mission.status, "in_progress")
-        self.assertIsNotNone(player_mission.attempt_deadline_at)
+        # Новая попытка не открыта → таймер снова не запущен.
+        self.assertIsNone(player_mission.attempt_deadline_at)
         # Новая сессия: код перегенерирован.
         after = self._read_cipher_session(ids["player"], mission_id)
         self.assertNotEqual(after["correct_code"], before["correct_code"])
@@ -463,6 +516,7 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60
         )
         self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        self._start_attempt(ids["player"], mission_id)
 
         deadline_before = self._as_naive_utc(
             self._read_player_mission(ids["player"], mission_id).attempt_deadline_at
@@ -473,6 +527,10 @@ class AttemptDeadlineTests(unittest.TestCase):
         self.mission_engine.get_bootstrap(ids["player"])
         self.mission_engine.get_bootstrap(ids["player"])
         self._synchronize(ids["player"])
+
+        # Повторный start-attempt (вход на экран) тоже не продлевает таймер.
+        restarted = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNotNone(restarted["attemptDeadlineAt"])
 
         player_mission = self._read_player_mission(ids["player"], mission_id)
         self.assertEqual(
@@ -490,6 +548,7 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60
         )
         self.assertTrue(self._accept(ids["player"], completed_mission)["accepted"])
+        self._start_attempt(ids["player"], completed_mission)
         session_data = self._read_cipher_session(ids["player"], completed_mission)
         accepted = self.mission_engine.submit_mission(
             ids["player"],
@@ -511,6 +570,7 @@ class AttemptDeadlineTests(unittest.TestCase):
         self.assertTrue(
             self._accept(expired_ids["player"], expired_mission)["accepted"]
         )
+        self._start_attempt(expired_ids["player"], expired_mission)
         # Провал (окно отказа закрыто), а не добровольная отмена.
         self._close_cancel_window(expired_ids["player"], expired_mission)
         expired_result = self.mission_engine.expire_mission(
@@ -532,6 +592,7 @@ class AttemptDeadlineTests(unittest.TestCase):
             ids, time_limit_seconds=60
         )
         self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        self._start_attempt(ids["player"], mission_id)
         before = self._read_cipher_session(ids["player"], mission_id)
         self._expire_attempt_deadline(ids["player"], mission_id, seconds_ago=10)
 
@@ -540,9 +601,14 @@ class AttemptDeadlineTests(unittest.TestCase):
         player_mission = self._read_player_mission(ids["player"], mission_id)
         self.assertEqual(player_mission.attempt_count, 1)
         self.assertEqual(player_mission.status, "in_progress")
-        self.assertIsNotNone(player_mission.attempt_deadline_at)
+        # Новая попытка выдана, но таймер ещё не запущен.
+        self.assertIsNone(player_mission.attempt_deadline_at)
         after = self._read_cipher_session(ids["player"], mission_id)
         self.assertNotEqual(after["correct_code"], before["correct_code"])
+
+        # Открытие мини-игры запускает таймер новой попытки.
+        restarted = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNotNone(restarted["attemptDeadlineAt"])
 
         # (б) max_attempts=1 → статус expired, дедлайн очищен. Отдельный игрок:
         # движок разрешает только одну активную solo-миссию одновременно.
@@ -553,6 +619,7 @@ class AttemptDeadlineTests(unittest.TestCase):
         self.assertTrue(
             self._accept(single_ids["player"], single_attempt_mission)["accepted"]
         )
+        self._start_attempt(single_ids["player"], single_attempt_mission)
         self._expire_attempt_deadline(
             single_ids["player"], single_attempt_mission, seconds_ago=10
         )
@@ -565,6 +632,50 @@ class AttemptDeadlineTests(unittest.TestCase):
         self.assertEqual(expired_pm.attempt_count, 1)
         self.assertEqual(expired_pm.status, "expired")
         self.assertIsNone(expired_pm.attempt_deadline_at)
+
+    def test_mission_deadline_expired_in_minigame_rejects_submit(self) -> None:
+        """Таймер 2 (общий дедлайн миссии) сильнее мини-игры: истёк — проигрыш.
+
+        Игрок добежал до зоны, открыл мини-игру, но общее время миссии
+        закончилось. Верный ответ после дедлайна не должен приниматься.
+        """
+        from app import mission_engine
+        from app.models import PlayerMission
+
+        ids = self._fixture()
+        mission_id = self._create_cipher_mission_with_limit(
+            ids, time_limit_seconds=60
+        )
+        self.assertTrue(self._accept(ids["player"], mission_id)["accepted"])
+        self._start_attempt(ids["player"], mission_id)
+        before = self._read_cipher_session(ids["player"], mission_id)
+
+        # Общий дедлайн миссии в прошлом.
+        with self.SessionLocal.begin() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            player_mission.deadline_at = mission_engine._utcnow() - timedelta(
+                seconds=10
+            )
+
+        rejected = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            sequence=before["correct_code"],
+        )
+        self.assertFalse(rejected["accepted"])
+        self.assertTrue(rejected["timedOut"])
+        self.assertEqual(rejected["missionStatus"], "expired")
+        self.assertIn("bootstrap", rejected)
+
+        player_mission = self._read_player_mission(ids["player"], mission_id)
+        self.assertEqual(player_mission.status, "expired")
+        self.assertEqual(player_mission.attempt_count, 0)
 
     def test_team_mission_not_affected(self) -> None:
         """Миссии без сессии мини-игры не получают дедлайн попытки.
@@ -581,6 +692,15 @@ class AttemptDeadlineTests(unittest.TestCase):
         player_mission = self._read_player_mission(ids["player"], mission_id)
         self.assertEqual(player_mission.status, "in_progress")
         self.assertIsNone(player_mission.attempt_deadline_at)
+
+        # Для миссии без мини-сессии start-attempt — безопасный no-op.
+        started = self._start_attempt(ids["player"], mission_id)
+        self.assertIsNone(started["attemptDeadlineAt"])
+        self.assertIsNone(
+            self._read_player_mission(
+                ids["player"], mission_id
+            ).attempt_deadline_at
+        )
 
         submitted = self.mission_engine.submit_mission(
             ids["player"],

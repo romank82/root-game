@@ -6,6 +6,7 @@
 - `GET /api/v1/engine/bootstrap`
 - `GET /api/v1/engine/me/referral` — карточка рефералки игрока (Sprint Referral R-5), read-only
 - `POST /api/v1/engine/missions/{mission_id}/submit`
+- `POST /api/v1/engine/missions/{mission_id}/start-attempt` — старт серверного таймера текущей попытки мини-игры (cipher/memory); идемпотентно; ответ: `missionId`, `attemptDeadlineAt` (ISO или null), `missionStatus`, `bootstrap`
 - `GET /api/v1/engine/missions/{mission_id}/qr-payload` — подписанный QR-payload для миссии в `in_progress`
 - `GET /api/v1/engine/fallback-offers`
 - `POST /api/v1/engine/fallback-offers/{offer_id}/purchases`

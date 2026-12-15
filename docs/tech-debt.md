@@ -170,6 +170,71 @@ if len(multipliers) != attempts:
 `value_type`, границы). Генерация предпочтительнее: расхождение станет
 невозможным.
 
+### P2-5. Командные миссии: таймеры 2 и 3 не работают как в solo
+
+**Что есть.** Командный цикл: `create/join` → `collecting` → все `ready` →
+`ready_to_start` → `active` (волны cipher) → `succeeded/failed`. Попытка —
+волна: на каждую волну заново генерируется cipher-сессия (код, барабаны,
+лимит из cipher-профиля). Волн максимум 3 (в админке жёстко
+`attempts.maxAttempts = 3`), ошибка любого участника проваливает волну всей
+команде.
+
+**Таймер 1 (окно отказа) работает.** `TEAM_CANCEL_REFUND_SECONDS = 180` от
+`TeamSession.created_at`; возврат платы при выходе в окне, фронт рисует
+отсчёт от `sessionCreatedAt`.
+
+**Таймер 2 (время на выполнение миссии) отсутствует.**
+
+- `Mission.execution_time_limit_seconds` командным сервисом не читается;
+- `validationConfig.activation.deadlineSeconds` (в админке жёстко 300,
+  `MissionsSection.tsx:578`) только валидируется контрактом и нигде в
+  runtime не используется;
+- у `TeamSession` нет `deadline_at`; статус `expired` никто не выставляет;
+  `collecting/ready_to_start/active` не истекают.
+
+**Таймер 3 (лимит попытки) только клиентский.**
+
+- в волне есть `cipherSession.timeLimitSeconds` из профиля cipher, но
+  `TeamSessionScreen` передаёт в `CipherGame` только `timeLimitSeconds`, без
+  серверного `attemptDeadlineAt`;
+- сервер в `submit-wave` время не проверяет;
+- перезаход в экран/«ЗАНОВО» перезапускает отсчёт с полного лимита;
+- по нулю `CipherGame` сам отправляет пустой ответ → волна проваливается;
+- на каждую новую волну — новый лимит.
+
+**Дополнительно найдено при разведке.**
+
+1. Фронтенд нигде не вызывает `POST /team-missions/sessions/{id}/activate`.
+   Авто-старт в `_mark_ready` срабатывает, только если у всех уже есть
+   свежие geo-proof в момент последнего `ready`, а фронт отправляет proof
+   только после перехода в `ready_to_start`. В штатном UI сессия может
+   навсегда остаться в `ready_to_start`.
+2. Авто-старт в `_mark_ready` ставит `active`/`started_at`, но не
+   инициализирует волну (`current_wave`, `max_waves`, `wave_status`,
+   `current_cipher_session`). Инициализация есть только в
+   `_activate_session`; при авто-старте мини-игра не появится.
+3. В `ready_to_start` экран не поллит (polling включается только в
+   `active`), поэтому даже при активации сервером остальные участники не
+   увидят старт без перезахода.
+
+**Что сделать.**
+
+- Таймер 2: добавить `deadline_at` в `TeamSession` (миграция), ставить при
+  активации от `started_at + execution_time_limit_seconds` (пусто — бессрочно),
+  проверять на чтении/сабмите; истечение → сессия `failed`, открытые
+  `MissionRun` закрываются, как при исчерпании волн; показать таймер на
+  экране сессии. Решить, какое поле источник: `execution_time_limit_seconds`
+  (единое с solo) или `activation.deadlineSeconds`.
+- Таймер 3: серверный дедлайн волны. При генерации каждой волны фиксировать
+  `wave_deadline_at = now + timeLimitSeconds` из cipher-профиля, отдавать
+  фронту как `attemptDeadlineAt`, проверять в `submit-wave` (+grace).
+- Починить запуск: авто-активация при получении последнего свежего proof с
+  инициализацией волны 1 той же логикой, что в `_activate_session`; помимо
+  этого — polling в `ready_to_start`, чтобы все видели старт.
+
+**Объём.** Миграция + изменения в `team_missions_service.py`, `main.py`,
+`TeamSessionScreen.tsx`, тесты. Отложено по решению заказчика.
+
 ---
 
 ## P3

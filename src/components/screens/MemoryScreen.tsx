@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { EngineMission, MissionSubmission } from '../../api/engineApi'
@@ -37,6 +37,8 @@ interface MemoryScreenProps {
     missionId: string,
     payload: { sequence?: string[] },
   ) => Promise<MissionSubmission | null>
+  // Запуск серверного таймера текущей попытки (вход в мини-игру).
+  onStartAttempt: (missionId: string) => Promise<unknown>
   onExpireMission: (missionId: string) => void
 }
 
@@ -138,6 +140,7 @@ export function MemoryScreen({
   missions,
   onScreenChange,
   onSubmitMission,
+  onStartAttempt,
   onExpireMission,
 }: MemoryScreenProps) {
   const { t } = useTranslation(['memory', 'common'])
@@ -148,6 +151,11 @@ export function MemoryScreen({
   const [successTitle, setSuccessTitle] = useState<string | null>(null)
   const [successText, setSuccessText] = useState<string | null>(null)
   const [timedOut, setTimedOut] = useState(false)
+  // Готовность таймера текущей попытки: пока сервер не поставил дедлайн,
+  // поле не показываем, чтобы клиентский отсчёт не стартовал раньше сервера.
+  const [attemptReady, setAttemptReady] = useState(false)
+  const startedAttemptKeyRef = useRef<string | null>(null)
+  const lastSessionKeyRef = useRef<string | null>(null)
 
   // Единый выбор активной миссии (ближайшая in_progress со spawn) среди миссий
   // именно типа memory — фильтруем ДО выбора.
@@ -155,12 +163,28 @@ export function MemoryScreen({
   const mission = useActiveMission(memoryMissions, null)
   const content = mission ? parseMemoryContent(mission) : null
 
+  // Стабильный ключ сессии: повторный bootstrap при старте таймера (то же
+  // поле) не должен пересобирать игру.
+  const memorySessionKey = mission
+    ? `${mission.id}:${
+        mission.memorySession
+          ? `${mission.memorySession.gridSize}:${mission.memorySession.pairs.join(',')}`
+          : 'legacy'
+      }`
+    : null
+  const attemptKey = mission ? `${mission.id}:${mission.attemptCount}` : null
+
   // Пересборка поля при смене миссии и при новой серверной сессии: после
-  // промаха сервер пересоздаёт memorySession → deps перезапускают эффект, поле
-  // и таймер начинаются заново (MemoryGame пересобирается по resetSignal).
+  // промаха сервер пересоздаёт memorySession → ключ меняется, поле и таймер
+  // начинаются заново (MemoryGame пересобирается по resetSignal).
   useEffect(() => {
     const active = mission ? parseMemoryContent(mission) : null
-    if (!active) return
+    if (!active) {
+      lastSessionKeyRef.current = null
+      return
+    }
+    if (lastSessionKeyRef.current === memorySessionKey) return
+    lastSessionKeyRef.current = memorySessionKey
     setResetSignal((value) => value + 1)
     setError(null)
     setSuccessAward(null)
@@ -168,7 +192,29 @@ export function MemoryScreen({
     setSuccessText(null)
     setSubmitting(false)
     setTimedOut(false)
-  }, [mission?.id, mission?.memorySession])
+  }, [mission, memorySessionKey])
+
+  // Таймер попытки стартует в момент открытия мини-игры, а не при взятии
+  // миссии. Если сервер уже отдал дедлайн (повторный вход в идущую попытку),
+  // поле показывается сразу. Если дедлайна нет — просим сервер его поставить.
+  useEffect(() => {
+    if (!mission || timedOut || successAward) return
+    if (mission.attemptDeadlineAt) {
+      setAttemptReady(true)
+      return
+    }
+    if (!attemptKey) return
+    if (startedAttemptKeyRef.current === attemptKey) return
+    startedAttemptKeyRef.current = attemptKey
+    setAttemptReady(false)
+    let active = true
+    void onStartAttempt(mission.id).finally(() => {
+      if (active) setAttemptReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [attemptKey, mission, timedOut, successAward, onStartAttempt])
 
   // Таймаут попытки обрабатывает MemoryGame (внутренний таймер): при
   // timeLeft <= 0 он вызывает onSubmit([]) — пустая последовательность
@@ -270,6 +316,23 @@ export function MemoryScreen({
           </div>
         </section>
         <button className="back-button" onClick={() => onScreenChange('terminal')}>
+          {t('common:backToContour')}
+        </button>
+      </section>
+    )
+  }
+
+  // Пока сервер не запустил таймер текущей попытки, поле не показываем —
+  // иначе клиентский отсчёт стартовал бы раньше серверного дедлайна.
+  if (!attemptReady) {
+    return (
+      <section className="segment-screen">
+        <p className="eyebrow">{t('memory:header.activeMissionEyebrow')}</p>
+        <p>{t('common:loading')}</p>
+        <button
+          className="back-button"
+          onClick={() => onScreenChange('terminal')}
+        >
           {t('common:backToContour')}
         </button>
       </section>

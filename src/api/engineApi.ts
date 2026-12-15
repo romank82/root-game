@@ -389,6 +389,31 @@ export type EngineExpireMissionResponse = {
   availableAgainAt: string | null
 }
 
+export type EngineStartAttemptResponse = {
+  missionId: string
+  attemptDeadlineAt: string | null
+  missionStatus: EngineMissionStatus
+  bootstrap: EngineBootstrap
+}
+
+// Запуск серверного таймера ТЕКУЩЕЙ попытки мини-игры. Клиент вызывает при
+// входе в экран cipher/memory. Идемпотентно: повторный вход не продлевает
+// уже идущий таймер. Для миссий без лимита attemptDeadlineAt = null.
+export async function startEngineMissionAttempt(
+  missionId: string,
+): Promise<EngineStartAttemptResponse> {
+  const response = await apiFetch(
+    `/api/v1/engine/missions/${missionId}/start-attempt`,
+    { method: 'POST' },
+  )
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  return response.json() as Promise<EngineStartAttemptResponse>
+}
+
 export async function expireEngineMission(
   missionId: string,
 ): Promise<EngineExpireMissionResponse> {

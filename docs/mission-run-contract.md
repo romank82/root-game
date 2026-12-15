@@ -133,17 +133,24 @@ a single attempt, without losing attempts.
 
 Now the server stores an absolute end moment for the CURRENT attempt:
 
-- `player_missions.attempt_deadline_at` (DateTime tz, nullable) — set on
-  `accept` and when a new session is issued after a failure; `NULL` = no limit
-  (legacy mission / `MinigameProfile` without a limit / missions without a
-  server-side session: `text_answer`, `team`).
+- `player_missions.attempt_deadline_at` (DateTime tz, nullable) — starts when
+  the player opens the minigame
+  (`POST /api/v1/engine/missions/{mission_id}/start-attempt`), NOT on `accept`.
+  `accept` and issuing a new session after a failure leave it `NULL`; `NULL` =
+  no limit (legacy mission / `MinigameProfile` without a limit / missions
+  without a server-side session: `text_answer`, `team`).
 - The duration comes from the already issued server-side session
   (`cipher_session.timeLimitSeconds` / `memory_session.time_limit_seconds`,
   sourced from the published `MinigameProfile.settings`).
+- `start-attempt` is idempotent: when the timer is already running, it returns
+  the same deadline and does NOT extend it. Re-entering the minigame gives no
+  extra time.
 - Submit check: if `now > attempt_deadline_at + grace (3 s)` — the answer is
   forcibly rejected (`accepted: false`, `timedOut: true`), the attempt is
-  consumed, and a new session + new deadline is issued. On the last attempt →
-  409 + `expired`.
+  consumed, and a new session is issued (its timer starts on the next minigame
+  open). On the last attempt → 409 + `expired`. If a submit arrives without a
+  started timer, the server starts the timer at submit as a fallback, so old
+  clients are not rejected.
 - Auto-expire: `_synchronize_player_missions` consumes an overdue attempt
   without submit (e.g. the player closed the app) — same semantics as an
   overdue submit.
@@ -151,6 +158,15 @@ Now the server stores an absolute end moment for the CURRENT attempt:
   (`expire_mission`), and return to `available`.
 - `attemptDeadlineAt` (ISO string) is returned in `bootstrap` next to
   `attemptCount` / `maxAttempts`.
+
+The overall mission deadline (`deadline_at`, from
+`Mission.execution_time_limit_seconds`) is unchanged: it starts at `accept` and
+keeps running through the minigame. If it expires while the player is inside
+the minigame, the mission is lost — the minigame is part of the mission. A
+late `submit` after `deadline_at` is rejected even when the submitted answer is
+correct; the response is `accepted: false`, `timedOut: true`, and the mission
+is `expired` (or `available` after a cooldown, if the repeatability policy
+allows it).
 
 ## Public API requirements
 

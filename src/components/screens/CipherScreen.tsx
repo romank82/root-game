@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { EngineMission, MissionSubmission } from '../../api/engineApi'
@@ -44,6 +44,8 @@ interface CipherScreenProps {
     missionId: string,
     payload: { sequence?: string[] },
   ) => Promise<MissionSubmission | null>
+  // Запуск серверного таймера текущей попытки (вход в мини-игру).
+  onStartAttempt: (missionId: string) => Promise<unknown>
   onExpireMission: (missionId: string) => void
 }
 
@@ -240,6 +242,7 @@ export function CipherScreen({
   missions,
   onScreenChange,
   onSubmitMission,
+  onStartAttempt,
   onExpireMission,
 }: CipherScreenProps) {
   const { t } = useTranslation(['cipher', 'common'])
@@ -252,6 +255,11 @@ export function CipherScreen({
   const [successTitle, setSuccessTitle] = useState<string | null>(null)
   const [successText, setSuccessText] = useState<string | null>(null)
   const [timedOut, setTimedOut] = useState(false)
+  // Готовность таймера текущей попытки. Пока сервер не поставил дедлайн,
+  // игру не показываем: иначе клиентский отсчёт стартовал бы раньше сервера.
+  const [attemptReady, setAttemptReady] = useState(false)
+  const startedAttemptKeyRef = useRef<string | null>(null)
+  const lastSessionKeyRef = useRef<string | null>(null)
 
   // Единый выбор активной миссии (ближайшая in_progress со spawn)
   // среди миссий именно типа cipher — фильтруем ДО выбора.
@@ -265,17 +273,33 @@ export function CipherScreen({
   const correctCodeChars =
     cipherSession?.correctCode ?? Array.from(content?.combination ?? '')
 
+  // Стабильный ключ сессии: повторный bootstrap при старте таймера (тот же
+  // код и барабаны) не должен пересобирать игру и сбрасывать позиции.
+  const cipherSessionKey = mission
+    ? `${mission.id}:${
+        cipherSession
+          ? `${cipherSession.correctCode.join('')}:${cipherSession.drums
+              .map((drum) => drum.join(''))
+              .join('|')}`
+          : 'legacy'
+      }`
+    : null
+  const attemptKey = mission ? `${mission.id}:${mission.attemptCount}` : null
+
   // Инициализация барабанов при смене миссии И при новой backend-сессии:
-  // после промаха сервер пересоздаёт cipherSession → deps перезапускают
-  // эффект и игра пересобирается заново (Sprint 8.17, шаг 7). Сами барабаны
-  // и позиции передаются в CipherGame; здесь пересобираем их из buildDrums.
+  // после промаха сервер пересоздаёт cipherSession → ключ меняется, игра
+  // пересобирается заново (Sprint 8.17, шаг 7). Сами барабаны и позиции
+  // передаются в CipherGame; здесь пересобираем их из buildDrums.
   useEffect(() => {
     const active = mission ? parseCipherContent(mission) : null
     if (!active) {
       setGameDrums([])
       setGameIndices([])
+      lastSessionKeyRef.current = null
       return
     }
+    if (lastSessionKeyRef.current === cipherSessionKey) return
+    lastSessionKeyRef.current = cipherSessionKey
     const built = buildDrums(active, mission?.cipherSession ?? null)
     setGameDrums(built?.map((drum) => drum.symbols) ?? [])
     setGameIndices(built?.map((drum) => drum.currentIndex) ?? [])
@@ -286,7 +310,29 @@ export function CipherScreen({
     setSuccessText(null)
     setSubmitting(false)
     setTimedOut(false)
-  }, [mission?.id, mission?.cipherSession])
+  }, [mission, cipherSessionKey])
+
+  // Таймер попытки стартует в момент открытия мини-игры, а не при взятии
+  // миссии. Если сервер уже отдал дедлайн (повторный вход в идущую попытку),
+  // игра показывается сразу. Если дедлайна нет — просим сервер его поставить.
+  useEffect(() => {
+    if (!mission || timedOut || successAward) return
+    if (mission.attemptDeadlineAt) {
+      setAttemptReady(true)
+      return
+    }
+    if (!attemptKey) return
+    if (startedAttemptKeyRef.current === attemptKey) return
+    startedAttemptKeyRef.current = attemptKey
+    setAttemptReady(false)
+    let active = true
+    void onStartAttempt(mission.id).finally(() => {
+      if (active) setAttemptReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [attemptKey, mission, timedOut, successAward, onStartAttempt])
 
   // Тайм-аут попытки обрабатывает CipherGame (внутренний таймер): при
   // timeLeft <= 0 он вызывает onSubmit([]) — пустая последовательность
@@ -386,6 +432,23 @@ export function CipherScreen({
           </div>
         </section>
         <button className="back-button" onClick={() => onScreenChange('terminal')}>
+          {t('common:backToContour')}
+        </button>
+      </section>
+    )
+  }
+
+  // Пока сервер не запустил таймер текущей попытки, игру не показываем —
+  // иначе клиентский отсчёт стартовал бы раньше серверного дедлайна.
+  if (!attemptReady) {
+    return (
+      <section className="segment-screen">
+        <p className="eyebrow">{t('cipher:header.activeMissionEyebrow')}</p>
+        <p>{t('common:loading')}</p>
+        <button
+          className="back-button"
+          onClick={() => onScreenChange('terminal')}
+        >
           {t('common:backToContour')}
         </button>
       </section>

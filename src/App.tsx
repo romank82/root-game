@@ -39,6 +39,7 @@ function App() {
     
     applyEngineBootstrap,
     submitMission,
+    startMissionAttempt,
     acceptMission,
     expireMission,
     resetProgress,
@@ -365,6 +366,7 @@ function App() {
           missions={missions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
+          onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
         />
       )}
@@ -393,6 +395,7 @@ function App() {
           missions={missions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
+          onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
         />
       )}
