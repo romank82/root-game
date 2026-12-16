@@ -175,6 +175,7 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         mission = SimpleNamespace(
             mission_type="team",
             mission_layer="team",
+            mission_category="team",
             content={
                 "schemaVersion": 1,
                 "ui": {"label": "TEAM", "instruction": "Join nearby players."},
@@ -219,6 +220,7 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         mission = SimpleNamespace(
             mission_type="team",
             mission_layer="team",
+            mission_category="team",
             content={
                 "schemaVersion": 1,
                 "ui": {"label": "TEAM", "instruction": "Join nearby players."},
@@ -245,6 +247,7 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         return SimpleNamespace(
             mission_type="cipher",
             mission_layer="solo",
+            mission_category="solo",
             content=valid_cipher_content(),
             validation_config=validation_config,
             season_id="season-test",
@@ -259,6 +262,7 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         return SimpleNamespace(
             mission_type="text_answer",
             mission_layer="solo",
+            mission_category="solo",
             content=valid_mission_content(),
             validation_config=validation_config,
             season_id="season-test",
@@ -272,6 +276,7 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         return SimpleNamespace(
             mission_type="code_repair",
             mission_layer="solo",
+            mission_category="solo",
             content=valid_code_repair_content(),
             validation_config=validation_config,
             season_id="season-test",
@@ -382,56 +387,21 @@ class AdminPublicContentValidationTests(unittest.TestCase):
         self.assertEqual(captured.exception.status_code, 422)
         self.assertIn("cipher_match", captured.exception.detail)
 
-    def test_publish_rejects_code_repair_with_wrong_validator(self) -> None:
-        mission = self._code_repair_mission(
-            {"validator": "normalized_text_match", "acceptedAnswers": ["test"]}
-        )
-        session = SimpleNamespace()
-
-        with patch("app.admin_missions._validate_references"):
-            with self.assertRaises(HTTPException) as captured:
-                _validate_for_publish(session, mission)
-
-        self.assertEqual(captured.exception.status_code, 422)
-        self.assertIn("ordered_blocks_match", captured.exception.detail)
-
-    def test_publish_rejects_text_answer_with_wrong_validator(self) -> None:
-        mission = self._text_answer_mission(
-            {"validator": "cipher_match", "correctCombination": ["R"]}
-        )
-        session = SimpleNamespace()
-
-        with patch("app.admin_missions._validate_references"):
-            with self.assertRaises(HTTPException) as captured:
-                _validate_for_publish(session, mission)
-
-        self.assertEqual(captured.exception.status_code, 422)
-        self.assertIn("normalized_text_match", captured.exception.detail)
-
-    def test_publish_accepts_text_answer_with_normalized_text_match(self) -> None:
-        mission = self._text_answer_mission(
-            {"validator": "normalized_text_match", "acceptedAnswers": ["16"]}
-        )
-        session = SimpleNamespace(
-            scalars=lambda _statement: SimpleNamespace(all=lambda: []),
-        )
-
-        with (
-            patch("app.admin_missions._validate_references") as validate_references,
-            patch("app.admin_missions._validate_rewards") as validate_rewards,
+    def test_publish_rejects_legacy_types(self) -> None:
+        """text_answer/code_repair больше не публикуются: у игрока нет экрана."""
+        for mission in (
+            self._code_repair_mission(
+                {"validator": "ordered_blocks_match", "correctSequence": ["a"]}
+            ),
+            self._text_answer_mission(
+                {"validator": "normalized_text_match", "acceptedAnswers": ["16"]}
+            ),
         ):
-            _validate_for_publish(session, mission)
-
-        validate_references.assert_called_once_with(
-            session,
-            season_id="season-test",
-            geo_zone_id="zone-test",
-            ar_object_id="ar-test",
-        )
-        validate_rewards.assert_called_once_with(
-            session,
-            rewards=[],
-        )
+            with self.subTest(mission_type=mission.mission_type):
+                with self.assertRaises(HTTPException) as captured:
+                    _validate_for_publish(SimpleNamespace(), mission)
+                self.assertEqual(captured.exception.status_code, 422)
+                self.assertIn("не поддерживаются", captured.exception.detail)
 
 
 if __name__ == "__main__":

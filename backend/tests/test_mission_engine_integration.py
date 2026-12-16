@@ -2966,8 +2966,8 @@ class MissionEngineIntegrationTests(unittest.TestCase):
             self.assertEqual(player_mission.status, "expired")
             self.assertIsNone(player_mission.available_again_at)
 
-    def test_zz_one_time_expired_with_cooldown_stays(self) -> None:
-        """Sprint 8.15: one_time → expired остаётся (архив), даже если cooldown прошёл."""
+    def test_zz_one_time_policy_expired_with_cooldown_repeats(self) -> None:
+        """Политика one_time больше не сужает повтор: cooldown>0 → available."""
         from datetime import datetime, timedelta, timezone
 
         from app.models import Mission, PlayerMission
@@ -3003,7 +3003,7 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 )
             )
             self.assertIsNotNone(player_mission)
-            self.assertEqual(player_mission.status, "expired")
+            self.assertEqual(player_mission.status, "available")
 
     def test_zz_invariant_in_progress_below_limit_stays(self) -> None:
         """Sprint 8.14 (шаг 7): attempt_count < max_attempts — статус не меняется."""

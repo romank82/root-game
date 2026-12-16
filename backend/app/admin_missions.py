@@ -183,6 +183,28 @@ def _validate_mission_category(value: str) -> None:
         )
 
 
+def _validate_mission_category_consistency(
+    mission_type: str,
+    mission_category: str,
+) -> None:
+    """Формат миссии определяет категорию участия.
+
+    team-миссия — только team; cipher/memory (и legacy-типы) — solo.
+    Категории race/co-op зарезервированы в справочнике, но рантаймом не
+    реализованы, поэтому публиковать с ними миссию нельзя.
+    """
+    normalized_type = (mission_type or "").strip()
+    expected = "team" if normalized_type == "team" else "solo"
+    if mission_category != expected:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Категория миссии должна быть '{expected}': она определяется "
+                f"форматом mission_type={normalized_type}."
+            ),
+        )
+
+
 class AdminMissionRewardPayload(BaseModel):
     reward_type: str = Field(min_length=1, max_length=64)
     amount: int | None = Field(default=None, ge=1, le=1_000_000)
@@ -718,6 +740,18 @@ def _validate_for_publish(
     test_minigame_profile_cipher_publish) оставались про контент, а не про
     переводы.
     """
+    # Legacy-типы больше не имеют игрового экрана: text_answer не поддерживается
+    # UI, code_repair остался только в старой ветке сканера. Публиковать их
+    # заново нельзя; уже опубликованные остаются как есть.
+    if mission.mission_type in ("text_answer", "code_repair"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Миссии типов text_answer и code_repair больше не поддерживаются "
+                "игровым интерфейсом и не могут быть опубликованы."
+            ),
+        )
+
     if require_complete_translations:
         _ensure_translations_complete(session, mission)
 
@@ -807,6 +841,10 @@ def _validate_for_publish(
             status_code=422,
             detail="mission_type=team требует mission_layer=team.",
         )
+
+    _validate_mission_category_consistency(
+        mission.mission_type, mission.mission_category
+    )
 
     if mission.mission_type == "team":
         _validate_team_mission_config(mission.validation_config)
@@ -1083,6 +1121,9 @@ def create_admin_mission(
             rewards=payload.rewards,
         )
         _validate_mission_category(payload.mission_category)
+        _validate_mission_category_consistency(
+            payload.mission_type, payload.mission_category
+        )
 
         mission = Mission(
             id=_new_id("mission"),
@@ -1265,6 +1306,10 @@ def update_admin_mission(
         # Проверяем связь только при изменении формата/профиля: иначе
         # правка title у старой миссии с унаследованной несовместимой
         # связью была бы заблокирована.
+        if {"mission_type", "mission_layer", "mission_category"} & set(updates):
+            _validate_mission_category_consistency(
+                mission.mission_type, mission.mission_category
+            )
         if {"mission_type", "minigame_profile_id"} & set(updates):
             _validate_mission_profile_link(
                 session, mission.mission_type, mission.minigame_profile_id

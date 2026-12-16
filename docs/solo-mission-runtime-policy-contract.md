@@ -71,13 +71,14 @@ feature_flags_json: только валидированная не-секрет�
   (`expired`) она окончательно закрывается и в `available` не возвращается,
   независимо от `repeatability_policy`. Runtime policy не может открыть её
   заново.
-* `> 0` — миссия повторяемая с перерывом. После терминального исхода повтор
-  разрешён только если это допускает `repeatability_policy`:
-  * `one_time`: новый run запрещён после любого terminal run этой Mission;
-  * `after_terminal`: новый run разрешён после любого terminal run;
-  * `after_failure_only`: новый run разрешён после failed/timeout/abandoned,
-    но запрещён после succeeded.
-  Новый run становится доступен после `reentry_cooldown_seconds`.
+* `> 0` — миссия повторяемая с перерывом. Новый заход становится доступен
+  после `reentry_cooldown_seconds` независимо от `repeatability_policy`.
+
+`repeatability_policy` остаётся в схеме policy и валидируется (one_time,
+after_terminal, after_failure_only), но текущий solo-исполнитель его не
+читает: повторяемость определяется только полем миссии. Это убирает конфликт
+двух источников истины (панель «Правила входа» не показывает
+repeatability_policy, а форма миссии — показывает).
 
 Отказ игрока в окне отказа (`abandoned`) не является успехом или провалом:
 миссия сразу возвращается в `available` без перерыва, в том числе

@@ -284,7 +284,9 @@ function formFromMission(mission: AdminMission): MissionForm {
     minigameProfileId: mission.minigameProfileId ?? '',
     slug: mission.slug,
     missionType: mission.missionType,
-    missionCategory: mission.missionCategory ?? 'solo',
+    // Категория участия определяется форматом миссии (backend проверяет
+    // то же правило): team-формат — команда, остальные — один игрок.
+    missionCategory: mission.missionType === 'team' ? 'team' : 'solo',
     missionLayer: mission.missionLayer ?? 'solo',
     executionTimeLimitSeconds:
       mission.executionTimeLimitSeconds === null ||
@@ -1654,6 +1656,7 @@ export function MissionsSection({
                     missionType: nextType,
                     missionLayer:
                       nextType === 'team' ? 'team' : form.missionLayer,
+                    missionCategory: nextType === 'team' ? 'team' : 'solo',
                     // Профиль другого типа/статуса backend отклонит при
                     // сохранении — сбрасываем выбор, чтобы админ выбрал новый.
                     minigameProfileId: profileMatches
@@ -1677,17 +1680,14 @@ export function MissionsSection({
             </label>
 
             <label>
-              Категория (кто участвует)
-              <select
-                value={form.missionCategory}
-                disabled={!canWrite}
-                onChange={(event) =>
-                  setDraftForm({ ...form, missionCategory: event.target.value })
-                }
-              >
+              Категория (определяется форматом)
+              <select value={form.missionCategory} disabled>
                 <option value="solo">solo — один игрок</option>
                 <option value="team">team — команда</option>
               </select>
+              <small className="admin-muted">
+                team-формат — команда, остальные — один игрок.
+              </small>
             </label>
 
             <label>
@@ -1697,14 +1697,37 @@ export function MissionsSection({
                 disabled={!canWrite}
                 onChange={(event) => {
                   const nextLayer = event.target.value
-                  // Бэкенд требует согласованность: слой team ⟺ тип team
-                  // (admin_missions.py). При выборе командного слоя
-                  // синхронизируем тип.
+                  // Бэкенд требует согласованность: слой team ⟺ тип team,
+                  // а категория следует за форматом (admin_missions.py).
+                  // Уходя с командного слоя, возвращаем поддерживаемый cipher.
+                  const nextType =
+                    nextLayer === 'team'
+                      ? 'team'
+                      : form.missionType === 'team'
+                        ? 'cipher'
+                        : form.missionType
+                  const currentProfile = minigameProfiles.find(
+                    (p) => p.id === form.minigameProfileId,
+                  )
+                  const expectedProfileType =
+                    nextType === 'team' ? 'cipher' : nextType
+                  const profileMatches =
+                    currentProfile !== undefined &&
+                    currentProfile.status === 'published' &&
+                    currentProfile.gameType === expectedProfileType
                   setDraftForm({
                     ...form,
                     missionLayer: nextLayer,
-                    missionType:
-                      nextLayer === 'team' ? 'team' : form.missionType,
+                    missionType: nextType,
+                    missionCategory: nextType === 'team' ? 'team' : 'solo',
+                    validationValidator:
+                      nextType === 'cipher' &&
+                      form.missionType === 'team'
+                        ? 'cipher_match'
+                        : form.validationValidator,
+                    minigameProfileId: profileMatches
+                      ? form.minigameProfileId
+                      : '',
                   })
                 }}
               >

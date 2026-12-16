@@ -70,8 +70,8 @@ id/slug/title, `entitlementId` (уникальный адрес предложе
 `run_entry_count` — номер захода, server-only, в ответ не экспонируется).
 
 Примечание (Sprint 8.17, шаги 8/8b): для многоразовой миссии
-(`reentry_cooldown_seconds > 0` и repeatability policy разрешает повтор)
-каждый новый заход переармирует fallback-entitlement: при провале
+(`reentry_cooldown_seconds > 0`) каждый новый заход переармирует
+fallback-entitlement: при провале
 1-й попытки в новом заходе `status` → `available` (выводится из остатка
 `consumed_count < quota_limit`), `run_entry_count` → номер текущего захода.
 Оффер снова доступен к покупке; `reference_id` покупки учитывает
@@ -407,6 +407,12 @@ Response (additive; *Nano — точные значения):
     мини-игры (`_validate_mission_profile_link`) только когда меняются
     `mission_type` или `minigame_profile_id`: правка прочих полей старой
     миссии не блокируется.
+  - Категория участия (`mission_category`) определяется форматом:
+    `mission_type=team` → `team`, остальные → `solo`. Несовпадение — 422;
+    `race`/`co-op` зарезервированы, но рантаймом не реализованы.
+  - Публикация legacy-типов `text_answer` и `code_repair` запрещена (422):
+    у игрока для них нет экрана. Уже опубликованные legacy-миссии остаются
+    как есть; снять их с публикации можно, опубликовать заново — нельзя.
   - `POST /api/v1/admin/missions/{mission_id}/publish` требует
     `translationStatus == 'complete'` (иначе 422 «Перевод не завершён…»).
     Правка `content`/`validation_config` уже опубликованной миссии через

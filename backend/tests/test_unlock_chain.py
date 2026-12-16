@@ -217,8 +217,9 @@ class UnlockChainTests(unittest.TestCase):
 
         self.assertEqual(self._statuses()["m-b"], "locked")
 
-    def test_failed_mission_with_one_time_policy_and_cooldown_unlocks_next(self) -> None:
-        """one_time закрывает провал даже при cooldown>0 → цепочка идёт дальше."""
+    def test_failed_mission_with_one_time_policy_and_cooldown_repeats(self) -> None:
+        """Политика one_time больше не сужает повтор: cooldown>0 → повтор и
+        цепочка ждёт, пока миссия не будет пройдена."""
         self._seed(
             _mission("m-a", sort_order=1, cooldown=3600),
             _mission("m-b", sort_order=2, unlock_after="m-a"),
@@ -233,8 +234,8 @@ class UnlockChainTests(unittest.TestCase):
         )
 
         statuses = self._statuses()
-        self.assertEqual(statuses["m-a"], "expired")
-        self.assertEqual(statuses["m-b"], "available")
+        self.assertEqual(statuses["m-a"], "available")
+        self.assertEqual(statuses["m-b"], "locked")
 
     def test_failed_mission_with_after_failure_only_policy_keeps_next_locked(self) -> None:
         """after_failure_only + cooldown>0: провал можно повторить → цепочка ждёт."""
@@ -282,30 +283,18 @@ class UnlockChainTests(unittest.TestCase):
         self.assertTrue(
             _mission_finished(pm("expired", available_again_at=None), one_time)
         )
-        # Провал многоразовой — ещё не завершена.
+        # Провал многоразовой — ещё не завершена, даже если available_again_at
+        # ещё не проставлен: повторяемость определяется cooldown миссии.
         self.assertFalse(
             _mission_finished(
                 pm("expired", tag="r", available_again_at=_now() + timedelta(hours=1)),
                 repeatable,
             )
         )
-        # Политика one_time закрывает провал даже при cooldown>0.
-        self.assertTrue(
-            _mission_finished(
-                pm("expired", tag="one-policy", available_again_at=None),
-                repeatable,
-                repeatability_policy="one_time",
-            )
-        )
         self.assertFalse(
             _mission_finished(
-                pm(
-                    "expired",
-                    tag="af-policy",
-                    available_again_at=_now() + timedelta(hours=1),
-                ),
+                pm("expired", tag="r-none", available_again_at=None),
                 repeatable,
-                repeatability_policy="after_failure_only",
             )
         )
         # Не терминальные статусы.

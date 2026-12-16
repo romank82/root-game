@@ -190,33 +190,45 @@ class AdminMissionsApiTests(unittest.TestCase):
             context.exception.detail,
         )
 
-    def test_update_mission_category(self) -> None:
-        from app.models import Mission
-
+    def test_create_mission_rejects_mismatched_category(self) -> None:
         ids = self._references_fixture()
         admin = self._admin(ids["admin"])
+        payload = _create_payload(
+            season_id=ids["season"],
+            mission_type="cipher",
+            mission_category="team",
+        )
 
+        with self.assertRaises(HTTPException) as context:
+            create_admin_mission(payload, request=None, admin=admin)
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("Категория миссии должна быть 'solo'", context.exception.detail)
+
+    def test_update_mission_category_rejects_mismatch(self) -> None:
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
         mission_id = create_admin_mission(
-            _create_payload(season_id=ids["season"]),
+            _create_payload(
+                season_id=ids["season"],
+                mission_type="team",
+                mission_layer="team",
+                mission_category="team",
+            ),
             request=None,
             admin=admin,
         )["mission"]["id"]
 
-        updated = update_admin_mission(
-            mission_id,
-            AdminMissionUpdatePayload(mission_category="team"),
-            request=None,
-            admin=admin,
-        )["mission"]
-
-        self.assertEqual(updated["missionCategory"], "team")
-
-        with self.SessionLocal.begin() as session:
-            stored_category = session.scalar(
-                select(Mission.mission_category).where(Mission.id == mission_id)
+        with self.assertRaises(HTTPException) as context:
+            update_admin_mission(
+                mission_id,
+                AdminMissionUpdatePayload(mission_category="solo"),
+                request=None,
+                admin=admin,
             )
 
-            self.assertEqual(stored_category, "team")
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("Категория миссии должна быть 'team'", context.exception.detail)
 
     def test_create_mission_with_minigame_profile(self) -> None:
         from app.models import MinigameProfile, Mission
@@ -558,22 +570,37 @@ class AdminMissionsApiTests(unittest.TestCase):
             )
         return ids
 
+    def _published_memory_profile(self) -> str:
+        from app.models import MinigameProfile
+
+        profile_id = f"minigame-profile-{uuid.uuid4().hex[:10]}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_id,
+                    name=f"memory-profile-{uuid.uuid4().hex[:8]}",
+                    game_type="memory",
+                    settings={"grid_size": 4, "time_limit_seconds": 60},
+                    status="published",
+                )
+            )
+        return profile_id
+
     def _publishable_mission(self, ids: dict[str, str], admin) -> str:
         """Миссия, проходящая все прочие проверки publish (без переводов)."""
         targets = self._publication_targets()
         return create_admin_mission(
             _create_payload(
                 season_id=ids["season"],
+                mission_type="memory",
+                minigame_profile_id=self._published_memory_profile(),
                 geo_zone_id=targets["geo_zone"],
                 ar_object_id=targets["ar_object"],
                 content={
                     "schemaVersion": 1,
-                    "ui": {"label": "Метка", "question": "Вопрос?"},
+                    "ui": {"label": "Метка"},
                 },
-                validation_config={
-                    "validator": "normalized_text_match",
-                    "acceptedAnswers": ["ключ"],
-                },
+                validation_config={"validator": "memory_match"},
             ),
             request=None,
             admin=admin,
@@ -720,12 +747,12 @@ class AdminMissionsApiTests(unittest.TestCase):
                     "en": {
                         "title": "Label mission",
                         "description": "English description",
-                        "contentUi": {"label": "Label", "question": "Question?"},
+                        "contentUi": {"label": "Label"},
                     },
                     "zh": {
                         "title": "标签任务",
                         "description": "中文描述",
-                        "contentUi": {"label": "标签", "question": "问题?"},
+                        "contentUi": {"label": "标签"},
                     },
                 }
             ),
@@ -878,12 +905,12 @@ class AdminMissionsApiTests(unittest.TestCase):
                     "en": {
                         "title": "Label mission",
                         "description": "English description",
-                        "contentUi": {"label": "Label", "question": "Question?"},
+                        "contentUi": {"label": "Label"},
                     },
                     "zh": {
                         "title": "标签任务",
                         "description": "中文描述",
-                        "contentUi": {"label": "标签", "question": "问题？"},
+                        "contentUi": {"label": "标签"},
                     },
                 }
             ),
@@ -901,17 +928,16 @@ class AdminMissionsApiTests(unittest.TestCase):
         return create_admin_mission(
             _create_payload(
                 season_id=ids["season"],
+                mission_type="memory",
+                minigame_profile_id=self._published_memory_profile(),
                 geo_zone_id=targets["geo_zone"],
                 ar_object_id=targets["ar_object"],
                 unlock_after_mission_id=prerequisite_id,
                 content={
                     "schemaVersion": 1,
-                    "ui": {"label": "Метка", "question": "Вопрос?"},
+                    "ui": {"label": "Метка"},
                 },
-                validation_config={
-                    "validator": "normalized_text_match",
-                    "acceptedAnswers": ["ключ"],
-                },
+                validation_config={"validator": "memory_match"},
             ),
             request=None,
             admin=admin,

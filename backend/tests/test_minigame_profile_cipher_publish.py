@@ -57,6 +57,7 @@ def _make_mission(
         id="mission-test",
         mission_type="cipher",
         mission_layer="solo",
+        mission_category="solo",
         content=content if content is not None else {"schemaVersion": 1, "ui": {}},
         validation_config=validation_config
         if validation_config is not None

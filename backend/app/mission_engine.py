@@ -333,8 +333,6 @@ def _get_published_runtime_policy(
 def _mission_finished(
     player_mission: PlayerMission,
     mission: Mission | None = None,
-    *,
-    repeatability_policy: str | None = None,
 ) -> bool:
     """Миссия завершена окончательно — повторно пройти её уже нельзя.
 
@@ -348,8 +346,9 @@ def _mission_finished(
 
     Миссия с перерывом (reentry_cooldown_seconds > 0) после провала получает
     available_again_at и вернётся в available — значит, она НЕ завершена:
-    игрок обязан её в итоге пройти. Исключение — published-политика
-    ``one_time``: она запрещает повтор, поэтому провал окончателен.
+    игрок обязан её в итоге пройти. Для solo повторяемость определяется
+    только полем миссии; repeatability_policy рантаймом больше не читается
+    (см. docs/solo-mission-runtime-policy-contract.md).
 
     Зачем: раньше разблокировка цепочки смотрела только на status ==
     "completed". Провал одноразовой миссии запирал все следующие миссии
@@ -366,11 +365,6 @@ def _mission_finished(
         # набор «завершённых» считается до нормализации статусов в
         # _synchronize_player_missions, и поле может быть ещё не проставлено.
         if mission is not None and mission.reentry_cooldown_seconds > 0:
-            # Политика one_time закрывает провал навсегда; after_terminal и
-            # after_failure_only допускают повтор после перерыва. Без policy
-            # (legacy) миссия с перерывом тоже повторяема.
-            if repeatability_policy is not None:
-                return repeatability_policy == "one_time"
             return False
         # Одноразовая: провал окончательный, если повтор не назначен.
         return player_mission.available_again_at is None
@@ -446,35 +440,9 @@ def _synchronize_player_missions(
     # Отдельный набор нужен для unlock_condition=after_any_outcome: провал
     # одноразовой миссии должен открывать следующую, а не запирать цепочку.
     missions_by_id = {mission.id: mission for mission in missions}
-    # Политика нужна только для проваленной миссии с перерывом: от неё
-    # зависит, окончателен ли провал (one_time) для цепочки разблокировки.
-    # Без таких строк лишний SELECT не делаем — важное для unit-фейков сессии.
-    published_policies_by_mission: dict[str, MissionRuntimePolicy] = {}
-    if any(
-        row.status == "expired"
-        and missions_by_id.get(row.mission_id) is not None
-        and missions_by_id[row.mission_id].reentry_cooldown_seconds > 0
-        for row in rows
-    ):
-        published_policies_by_mission = {
-            policy.mission_id: policy
-            for policy in session.scalars(
-                select(MissionRuntimePolicy).where(
-                    MissionRuntimePolicy.status == "published"
-                )
-            ).all()
-        }
     finished = {
         row.mission_id for row in rows
-        if _mission_finished(
-            row,
-            missions_by_id.get(row.mission_id),
-            repeatability_policy=(
-                published_policies_by_mission[row.mission_id].repeatability_policy
-                if row.mission_id in published_policies_by_mission
-                else None
-            ),
-        )
+        if _mission_finished(row, missions_by_id.get(row.mission_id))
     }
 
     for mission in missions:
@@ -500,30 +468,10 @@ def _synchronize_player_missions(
             continue
 
         if player_mission.status == "completed":
-            # Sprint 8.14 (шаг 5): after_terminal для solo. Повтор управляется
-            # полем самой миссии reentry_cooldown_seconds (так трактует
-            # админ-поле «Повторное взятие»): 0 — одноразовая, >0 — снова
-            # доступна через N секунд.
-            #
-            # Раньше здесь стоял безусловный «policy is None → continue», из-за
-            # чего миссия с заданным перерывом и черновиком политики оставалась
-            # completed навсегда: карточка показывала «НА ПЕРЕРЫВЕ / Доступна
-            # снова через 00:00:00:00» и оживала только после перезапуска
-            # приложения (а точнее — не оживала вовсе).
-            policy = _get_published_runtime_policy(session, mission.id)
-            if (
-                policy is not None
-                and policy.repeatability_policy != "after_terminal"
-            ):
-                # one_time / after_failure_only — после успеха остаётся completed.
-                # Перерыв неактуален: снимаем, чтобы не висел нулевой счётчик.
-                player_mission.available_again_at = None
-                continue
-            # «Одноразовая» в форме миссии (reentry_cooldown_seconds == 0)
-            # сильнее runtime policy: after_terminal разрешает повтор только
-            # для миссий с реальным перерывом (> 0). Иначе опубликованная
-            # политика after_terminal делала «Одноразовую» миссию бесконечно
-            # повторяемой (вход и награда начислялись заново).
+            # Повторяемость solo определяется только полем миссии
+            # reentry_cooldown_seconds (админ-поле «Повторное взятие»):
+            # 0 — одноразовая, > 0 — снова доступна через N секунд.
+            # repeatability_policy рантаймом не читается.
             if not mission.reentry_cooldown_seconds:
                 player_mission.available_again_at = None
                 continue
@@ -553,9 +501,9 @@ def _synchronize_player_missions(
             continue
 
         # Самолечение старых данных: одноразовая миссия (cooldown 0), но
-        # статус уже был переведён в available после успеха по политике
-        # after_terminal. Возвращаем completed, иначе игрок снова возьмёт
-        # миссию и получит награду повторно.
+        # статус уже был переведён в available после успеха (например, старой
+        # политикой after_terminal). Возвращаем completed, иначе игрок снова
+        # возьмёт миссию и получит награду повторно.
         if (
             player_mission.status == "available"
             and player_mission.successful_completions > 0
@@ -643,32 +591,23 @@ def _synchronize_player_missions(
                 player_mission.progress = _sync_progress
             player_mission.attempt_deadline_at = None
 
-        # Sprint 8.15 (fix): expired + cooldown, консистентно с completed-веткой.
-        # - one_time → остаётся expired (архив).
-        # - after_terminal + cooldown=0 → immediately available.
-        # - after_terminal + cooldown>0 → wait cooldown → available.
+        # expired + cooldown, консистентно с completed-веткой:
+        # - cooldown=0 → остаётся expired (архив);
+        # - cooldown>0 → wait cooldown → available.
+        # repeatability_policy не учитывается.
         if player_mission.status == "expired":
-            # Снятие перерыва НЕ требует published policy.
+            # Снятие перерыва НЕ требует published policy:
             # reentry_cooldown_seconds живёт в самой миссии, и available_again_at
             # выставляется в том числе БЕЗ политики (авто-expire по дедлайну,
             # ветка attempt-limit в submit). Раньше здесь стоял безусловный
             # «policy is None → continue», из-за чего такой перерыв никогда не
             # снимался: карточка навсегда показывала «НА ПЕРЕРЫВЕ /
             # Доступна снова через 00:00:00:00» до перезапуска приложения.
-            # Политика может сузить повтор: one_time → миссия остаётся в
-            # архиве, after_failure_only / after_terminal допускают новый
-            # заход после провала (после перерыва).
-            policy = _get_published_runtime_policy(session, mission.id)
-            if policy is not None and policy.repeatability_policy == "one_time":
-                # one_time — остаётся expired (архив). Перерыв уже неактуален:
-                # снимаем его, чтобы карточка не висела с застывшим счётчиком.
-                player_mission.available_again_at = None
-                continue
-            # after_failure_only и after_terminal допускают новый заход после
-            # провала (после перерыва, см. ниже).
+            # Для solo повторяемость определяется только cooldown миссии;
+            # repeatability_policy больше не сужает повтор (см. docs).
 
-            # «Одноразовая» в форме миссии (reentry_cooldown_seconds == 0)
-            # сильнее runtime policy: без перерыва миссия закрывается навсегда.
+            # «Одноразовая» в форме миссии (reentry_cooldown_seconds == 0):
+            # без перерыва миссия закрывается навсегда.
             if not mission.reentry_cooldown_seconds:
                 player_mission.available_again_at = None
                 continue

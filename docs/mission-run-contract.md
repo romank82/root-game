@@ -67,9 +67,9 @@ There is no ordinary refund after a successful solo start. Any compensation is a
 
 ## Repeatability and current progress
 
-Whether another run may start after a prior success, failure, timeout, or abandonment is a validated mission-level CMS policy. There is no global hardcoded one-time or replay rule.
+Whether another run may start after a prior success, failure, timeout, or abandonment is a validated mission-level CMS setting. There is no global hardcoded one-time or replay rule.
 
-Start is denied when the configured repeatability policy, an active-run limit, a prerequisite, content lifecycle, feature flag, or entry requirement denies it. `PlayerMission` is updated only as the current projection required by the documented progression policy; it does not replace historical runs.
+For the current solo executor the mission's `reentry_cooldown_seconds` is the only source of truth: `0` is one-time, `> 0` allows another run after the cooldown. `MissionRuntimePolicy.repeatability_policy` remains schema-validated but is not consulted by this executor. Start is denied when an active-run limit, a prerequisite, content lifecycle, feature flag, or entry requirement denies it. `PlayerMission` is updated only as the current projection required by the documented progression policy; it does not replace historical runs.
 
 ## Attempt lifecycle
 
@@ -166,7 +166,8 @@ the minigame, the mission is lost — the minigame is part of the mission. A
 late `submit` after `deadline_at` is rejected even when the submitted answer is
 correct; the response is `accepted: false`, `timedOut: true`, and the mission
 is `expired` (or `available` after a cooldown, if the mission's
-`reentry_cooldown_seconds > 0` and the repeatability policy allows a retry).
+`reentry_cooldown_seconds > 0`; solo repeatability is determined by this field
+only, the repeatability policy is not read).
 
 ## Public API requirements
 
