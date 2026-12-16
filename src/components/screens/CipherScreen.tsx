@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { EngineMission, MissionSubmission } from '../../api/engineApi'
 import type { Screen } from '../../types/game'
-import { useActiveMission } from '../../hooks/useActiveMission'
+import { useActiveMission, type MissionLayer } from '../../hooks/useActiveMission'
 import { MissionTimer } from '../MissionTimer'
 import { CipherGame } from '../CipherGame'
 
@@ -47,6 +47,8 @@ interface CipherScreenProps {
   // Запуск серверного таймера текущей попытки (вход в мини-игру).
   onStartAttempt: (missionId: string) => Promise<unknown>
   onExpireMission: (missionId: string) => void
+  // Слой, выбранный на радаре; null — ближайшая активная миссия.
+  selectedLayer: MissionLayer | null
 }
 
 // ---------- Хелперы чтения неструктурированного контента ----------
@@ -244,6 +246,7 @@ export function CipherScreen({
   onSubmitMission,
   onStartAttempt,
   onExpireMission,
+  selectedLayer,
 }: CipherScreenProps) {
   const { t } = useTranslation(['cipher', 'common'])
   const [gameDrums, setGameDrums] = useState<string[][]>([])
@@ -264,7 +267,11 @@ export function CipherScreen({
   // Единый выбор активной миссии (ближайшая in_progress со spawn)
   // среди миссий именно типа cipher — фильтруем ДО выбора.
   const cipherMissions = missions.filter((m) => m.missionType === 'cipher')
-  const mission = useActiveMission(cipherMissions, null)
+  const mission = useActiveMission(
+    cipherMissions,
+    null,
+    selectedLayer ?? undefined,
+  )
   const content = mission ? parseCipherContent(mission) : null
   // Sprint 8.17 (шаг 7): готовая backend-сессия (барабаны + правильный код)
   // приоритетнее content.ui; у старых миссий её нет → fallback на content.ui.

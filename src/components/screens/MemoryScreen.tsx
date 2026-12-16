@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { EngineMission, MissionSubmission } from '../../api/engineApi'
 import type { Screen } from '../../types/game'
-import { useActiveMission } from '../../hooks/useActiveMission'
+import { useActiveMission, type MissionLayer } from '../../hooks/useActiveMission'
 import { MissionTimer } from '../MissionTimer'
 import { MemoryGame } from '../MemoryGame'
 
@@ -40,6 +40,8 @@ interface MemoryScreenProps {
   // Запуск серверного таймера текущей попытки (вход в мини-игру).
   onStartAttempt: (missionId: string) => Promise<unknown>
   onExpireMission: (missionId: string) => void
+  // Слой, выбранный на радаре; null — ближайшая активная миссия.
+  selectedLayer: MissionLayer | null
 }
 
 // ---------- Хелперы чтения неструктурированного контента ----------
@@ -142,6 +144,7 @@ export function MemoryScreen({
   onSubmitMission,
   onStartAttempt,
   onExpireMission,
+  selectedLayer,
 }: MemoryScreenProps) {
   const { t } = useTranslation(['memory', 'common'])
   const [resetSignal, setResetSignal] = useState(0)
@@ -160,7 +163,11 @@ export function MemoryScreen({
   // Единый выбор активной миссии (ближайшая in_progress со spawn) среди миссий
   // именно типа memory — фильтруем ДО выбора.
   const memoryMissions = missions.filter((m) => m.missionType === 'memory')
-  const mission = useActiveMission(memoryMissions, null)
+  const mission = useActiveMission(
+    memoryMissions,
+    null,
+    selectedLayer ?? undefined,
+  )
   const content = mission ? parseMemoryContent(mission) : null
 
   // Стабильный ключ сессии: повторный bootstrap при старте таймера (то же

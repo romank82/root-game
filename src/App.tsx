@@ -23,6 +23,7 @@ import { CipherScreen } from './components/screens/CipherScreen'
 import { MemoryScreen } from './components/screens/MemoryScreen'
 import { RiskScreen } from './components/screens/RiskScreen'
 import { TeamSessionScreen } from './components/screens/TeamSessionScreen'
+import type { MissionLayer } from './constants/missionLayerColors'
 
 function App() {
   const { t } = useTranslation(['common'])
@@ -70,6 +71,21 @@ function App() {
   const { position: geoPosition, error: geoError } = useGeoPosition()
 
   const [moreOpen, setMoreOpen] = useState(false)
+  // Слой, выбранный игроком на радаре. Поднят в App, чтобы AR-камера и
+  // экраны мини-игр выбирали ту же миссию, что и сканер.
+  const [selectedMissionLayer, setSelectedMissionLayer] =
+    useState<MissionLayer | null>(null)
+
+  useEffect(() => {
+    if (
+      screen !== 'scanner' &&
+      screen !== 'camera-test' &&
+      screen !== 'cipher' &&
+      screen !== 'memory'
+    ) {
+      setSelectedMissionLayer(null)
+    }
+  }, [screen])
 
   useEffect(() => {
     localStorage.setItem('chimera-screen', screen)
@@ -340,6 +356,8 @@ function App() {
           geoPosition={geoPosition}
           geoError={geoError}
           onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
+          onSelectLayer={setSelectedMissionLayer}
         />
       )}
 
@@ -358,6 +376,7 @@ function App() {
           geoPosition={geoPosition}
           onScreenChange={setScreen}
           onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
         />
       )}
 
@@ -368,6 +387,7 @@ function App() {
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
         />
       )}
 
@@ -397,6 +417,7 @@ function App() {
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
         />
       )}
 

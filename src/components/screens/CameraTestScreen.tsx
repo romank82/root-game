@@ -9,7 +9,7 @@ import {
   releaseCameraStream,
   useCameraStream,
 } from '../../hooks/useCameraStream'
-import { useActiveMission } from '../../hooks/useActiveMission'
+import { useActiveMission, type MissionLayer } from '../../hooks/useActiveMission'
 import { MissionTimer } from '../MissionTimer'
 import Game3DScene from '../Game3DScene'
 import QuantumShield from '../game/QuantumShield'
@@ -22,6 +22,8 @@ interface CameraTestScreenProps {
     missionId: string,
   ) => Promise<{ ok: boolean; error?: string }>
   onScreenChange: (screen: Screen) => void
+  // Слой, выбранный на радаре; null — ближайшая активная миссия.
+  selectedLayer: MissionLayer | null
 }
 
 // Радиус, до которого куб виден и активен (в метрах).
@@ -73,14 +75,19 @@ export function CameraTestScreen({
   geoPosition,
   onExpireMission,
   onScreenChange,
+  selectedLayer,
 }: CameraTestScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const { stream, status, error } = useCameraStream()
 
   const [heading, setHeading] = useState<number | null>(null)
 
-  // Единый выбор активной миссии: ближайшая in_progress со spawn.
-  const mission = useActiveMission(missions, geoPosition)
+  // Цель AR-камеры — та же, что выбрана на радаре (слой из App).
+  const mission = useActiveMission(
+    missions,
+    geoPosition,
+    selectedLayer ?? undefined,
+  )
 
   const spawn = mission?.spawn ?? null
 

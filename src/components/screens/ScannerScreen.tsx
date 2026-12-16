@@ -51,6 +51,10 @@ interface ScannerScreenProps {
   onExpireMission: (
     missionId: string,
   ) => Promise<{ ok: boolean; error?: string }>
+  // Слой, выбранный на радаре; хранится в App, чтобы камера и мини-игра
+  // использовали ту же цель. null — взять слой активной миссии.
+  selectedLayer: MissionLayer | null
+  onSelectLayer: (layer: MissionLayer) => void
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -193,6 +197,8 @@ export function ScannerScreen({
   geoPosition,
   geoError,
   onExpireMission,
+  selectedLayer: selectedLayerProp,
+  onSelectLayer,
 }: ScannerScreenProps) {
   const { t } = useTranslation(['scanner', 'common'])
   const [distanceToScanPoint, setDistanceToScanPoint] = useState<number | null>(null)
@@ -205,9 +211,6 @@ export function ScannerScreen({
   const [repairSequence, setRepairSequence] = useState<string[]>([])
   const [repairError, setRepairError] = useState('')
   const [confirmedAward, setConfirmedAward] = useState<string | null>(null)
-  // Слой, выбранный игроком вручную. null — слой ещё не выбран, берём слой
-  // фактически активной миссии (см. selectedLayer ниже).
-  const [layerOverride, setLayerOverride] = useState<MissionLayer | null>(null)
 
   // Слой по умолчанию — слой реально активной миссии.
   //
@@ -223,7 +226,7 @@ export function ScannerScreen({
     activeMissionAnyLayer?.missionLayer === 'solo'
       ? activeMissionAnyLayer.missionLayer
       : 'solo'
-  const selectedLayer: MissionLayer = layerOverride ?? derivedLayer
+  const selectedLayer: MissionLayer = selectedLayerProp ?? derivedLayer
 
   const spawnMission = useActiveMission(missions, geoPosition, selectedLayer)
 
@@ -235,7 +238,7 @@ export function ScannerScreen({
         <button
           key={layer}
           className={`layer-switch-btn layer-switch-${layer}${selectedLayer === layer ? ' is-active' : ''}`}
-          onClick={() => setLayerOverride(layer)}
+          onClick={() => onSelectLayer(layer)}
         >
           {layer === 'solo'
             ? t('scanner:header.layers.solo')
