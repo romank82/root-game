@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.admin_access import require_permission
 from app.admin_audit import write_admin_audit
 from app.db import SessionLocal
-from app.models import AdminUser, MinigameProfile
+from app.models import AdminUser, MinigameProfile, Mission
 
 router = APIRouter(
     prefix="/api/v1/admin/minigame-profiles",
@@ -307,6 +307,20 @@ def update_admin_minigame_profile(
             changed_fields.append("name")
 
         if payload.game_type is not None:
+            if payload.game_type != profile.game_type:
+                used_by_mission = session.scalar(
+                    select(Mission.id)
+                    .where(Mission.minigame_profile_id == profile.id)
+                    .limit(1)
+                )
+                if used_by_mission is not None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Нельзя менять game_type профиля: он используется "
+                            "миссией. Сначала отвяжите профиль от миссий."
+                        ),
+                    )
             profile.game_type = payload.game_type
             changed_fields.append("game_type")
 
@@ -398,6 +412,20 @@ def archive_admin_minigame_profile(
         if profile.status == "archived":
             raise HTTPException(
                 status_code=422, detail="Профиль уже архивирован."
+            )
+
+        used_by_mission = session.scalar(
+            select(Mission.id)
+            .where(Mission.minigame_profile_id == profile.id)
+            .limit(1)
+        )
+        if used_by_mission is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Нельзя архивировать профиль: он используется миссией. "
+                    "Сначала отвяжите профиль от миссий."
+                ),
             )
 
         profile.status = "archived"

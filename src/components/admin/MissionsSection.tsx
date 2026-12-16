@@ -1640,11 +1640,25 @@ export function MissionsSection({
                           : 'normalized_text_match'
                   // Бэкенд требует согласованность: слой team ⟺ тип team
                   // (admin_missions.py). При выборе команды синхронизируем слой.
+                  const currentProfile = minigameProfiles.find(
+                    (p) => p.id === form.minigameProfileId,
+                  )
+                  const expectedProfileType =
+                    nextType === 'team' ? 'cipher' : nextType
+                  const profileMatches =
+                    currentProfile !== undefined &&
+                    currentProfile.status === 'published' &&
+                    currentProfile.gameType === expectedProfileType
                   setDraftForm({
                     ...form,
                     missionType: nextType,
                     missionLayer:
                       nextType === 'team' ? 'team' : form.missionLayer,
+                    // Профиль другого типа/статуса backend отклонит при
+                    // сохранении — сбрасываем выбор, чтобы админ выбрал новый.
+                    minigameProfileId: profileMatches
+                      ? form.minigameProfileId
+                      : '',
                     validationValidator: defaultValidator,
                   })
                 }}

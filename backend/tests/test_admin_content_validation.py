@@ -99,9 +99,11 @@ def _make_session_with_draft_cipher_profile(profile_id: str = "cipher-profile-te
     Профиль существует, но НЕ published (draft): _mission_has_published_profile
     вернёт False, cipher-публикация идёт по legacy-пути (content.ui обязателен)
     как до Sprint 8.17.16a, поэтому ожидания 6 тестов не меняются.
-    Отклонение от чек-листа B1 (published): с published-профилем тесты
-    length_mismatch и symbol_not_in_alphabet теряют ожидаемый 422 (их проверки
-    загечены `if not has_published_profile:`), критерий 620 OK недостижим.
+
+    Публикация такой (уже существующей) связи разрешена: строгая проверка
+    published-статуса применяется только при привязке профиля через
+    create/PATCH миссии (_validate_mission_profile_link), чтобы не блокировать
+    сопровождение legacy-миссий задним числом.
     """
     profile = SimpleNamespace(
         id=profile_id,

@@ -257,6 +257,104 @@ class AdminMissionsApiTests(unittest.TestCase):
             )
             self.assertEqual(stored_profile_id, profile_id)
 
+    def test_create_cipher_mission_rejects_wrong_profile_type(self) -> None:
+        from app.models import MinigameProfile
+
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+        profile_id = f"minigame-profile-{uuid.uuid4().hex[:10]}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_id,
+                    name=f"memory-profile-{uuid.uuid4().hex[:8]}",
+                    game_type="memory",
+                    settings={"grid_size": 4, "time_limit_seconds": 30},
+                    status="published",
+                )
+            )
+
+        payload = _create_payload(
+            season_id=ids["season"],
+            mission_type="cipher",
+            validation_config={"validator": "cipher_match"},
+            minigame_profile_id=profile_id,
+        )
+
+        with self.assertRaises(HTTPException) as context:
+            create_admin_mission(payload, request=None, admin=admin)
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("не подходит", context.exception.detail)
+
+    def test_create_cipher_mission_rejects_unpublished_profile(self) -> None:
+        from app.models import MinigameProfile
+
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+        profile_id = f"minigame-profile-{uuid.uuid4().hex[:10]}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_id,
+                    name=f"draft-cipher-profile-{uuid.uuid4().hex[:8]}",
+                    game_type="cipher",
+                    settings={"drumCount": 4, "falseChoicesPerDrum": 2},
+                    status="draft",
+                )
+            )
+
+        payload = _create_payload(
+            season_id=ids["season"],
+            mission_type="cipher",
+            validation_config={"validator": "cipher_match"},
+            minigame_profile_id=profile_id,
+        )
+
+        with self.assertRaises(HTTPException) as context:
+            create_admin_mission(payload, request=None, admin=admin)
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("должен быть опубликован", context.exception.detail)
+
+    def test_update_cipher_mission_rejects_wrong_profile_type(self) -> None:
+        from app.models import MinigameProfile
+
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+        mission_id = create_admin_mission(
+            _create_payload(
+                season_id=ids["season"],
+                mission_type="cipher",
+                validation_config={"validator": "cipher_match"},
+            ),
+            request=None,
+            admin=admin,
+        )["mission"]["id"]
+
+        profile_id = f"minigame-profile-{uuid.uuid4().hex[:10]}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_id,
+                    name=f"memory-profile-{uuid.uuid4().hex[:8]}",
+                    game_type="memory",
+                    settings={"grid_size": 4, "time_limit_seconds": 30},
+                    status="published",
+                )
+            )
+
+        with self.assertRaises(HTTPException) as context:
+            update_admin_mission(
+                mission_id,
+                AdminMissionUpdatePayload(minigame_profile_id=profile_id),
+                request=None,
+                admin=admin,
+            )
+
+        self.assertEqual(context.exception.status_code, 422)
+        self.assertIn("не подходит", context.exception.detail)
+
     def test_create_mission_invalid_minigame_profile_returns_422(self) -> None:
         ids = self._references_fixture()
         admin = self._admin(ids["admin"])

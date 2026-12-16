@@ -774,6 +774,74 @@ class MissionRuntimePolicyLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(third["maxAttempts"], 5)
         self.assertEqual(third["repeatabilityPolicy"], "after_failure_only")
 
+    def test_put_preserves_custom_reward_policy_when_attempts_not_sent(self):
+        """Сохранение цены/ключей не сбрасывает кастомные множители и награды."""
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        admin = self._admin(ids["admin"])
+        custom_reward = {
+            "schemaVersion": 1,
+            "attemptMultipliers": [1.0, 0.8, 0.6, 0.4, 0.2],
+            "rewards": [{"rewardType": "root", "amountAtomic": 100}],
+        }
+
+        created = create_admin_mission_runtime_policy(
+            AdminMissionRuntimePolicyCreatePayload(
+                **self._payload_for(
+                    ids,
+                    max_attempts=5,
+                    reward_policy_json=custom_reward,
+                )
+            ),
+            request=None,
+            admin=admin,
+        )["missionRuntimePolicy"]
+        publish_admin_mission_runtime_policy(
+            created["id"], request=None, admin=admin
+        )
+
+        saved = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=50),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+
+        self.assertEqual(saved["maxAttempts"], 5)
+        self.assertEqual(
+            [float(value) for value in saved["rewardPolicyJson"]["attemptMultipliers"]],
+            [1.0, 0.8, 0.6, 0.4, 0.2],
+        )
+        self.assertEqual(
+            saved["rewardPolicyJson"]["rewards"][0]["amountAtomic"],
+            100,
+        )
+
+    def test_put_preserves_custom_challenge_policy_when_not_sent(self):
+        """Сохранение цены/ключей не сбрасывает уже настроенный challenge."""
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        admin = self._admin(ids["admin"])
+
+        created = create_admin_mission_runtime_policy(
+            AdminMissionRuntimePolicyCreatePayload(**self._payload_for(ids)),
+            request=None,
+            admin=admin,
+        )["missionRuntimePolicy"]
+        publish_admin_mission_runtime_policy(
+            created["id"], request=None, admin=admin
+        )
+
+        saved = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=50),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+
+        self.assertEqual(
+            saved["challengePolicyJson"],
+            created["challengePolicyJson"],
+        )
+
     def test_put_explicit_attempts_override_keeps_repeatability(self):
         """Явно переданный max_attempts меняется, repeatability сохраняется."""
         ids = self._fixture(mission_type="text_answer", mission_category="solo")

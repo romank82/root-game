@@ -403,6 +403,10 @@ Response (additive; *Nano — точные значения):
     - каждое сохранение пишет immutable `admin_audit_log`
       (`mission.translations_updated`), в метаданных только языки, статус и
       required-ключи — без текста перевода.
+  - `PATCH /api/v1/admin/missions/{mission_id}` проверяет связь с профилем
+    мини-игры (`_validate_mission_profile_link`) только когда меняются
+    `mission_type` или `minigame_profile_id`: правка прочих полей старой
+    миссии не блокируется.
   - `POST /api/v1/admin/missions/{mission_id}/publish` требует
     `translationStatus == 'complete'` (иначе 422 «Перевод не завершён…»).
     Правка `content`/`validation_config` уже опубликованной миссии через
@@ -523,8 +527,25 @@ Approval states: `pending`, `approved`, `rejected`, `expired`, `cancelled`,
 - PATCH /api/v1/admin/minigame-profiles/{id} — обновить.
 - POST /api/v1/admin/minigame-profiles/{id}/publish — опубликовать (draft → published, пустые settings → 422).
 - POST /api/v1/admin/minigame-profiles/{id}/archive — архивировать (published → archived).
+  Если профиль привязан к миссии (`missions.minigame_profile_id`), архивация
+  возвращает 409: иначе привязанная миссия молча теряет настройки.
 
 Валидация settings по game_type: whitelist в admin_minigame_profiles.py (_validate_settings). Для cipher: drumCount (2..12), falseChoicesPerDrum (0..36), timeLimitSeconds (1..3600|null). alphabet/combination в профиле отсутствуют.
+
+Связь миссии и профиля (`admin_missions._validate_mission_profile_link`):
+
+- для `mission_type` `cipher`/`memory` профиль обязан существовать и иметь
+  `game_type`, совпадающий с форматом миссии; при привязке через
+  create/PATCH он также обязан быть `published`; иначе 422;
+- публикация требует наличия профиля у `cipher`/`memory` (422 без профиля) и
+  не перепроверяет статус уже привязанного профиля: legacy-миссии с
+  draft/archived-профилем продолжают работать по `content.ui`
+  (`_resolve_minigame_settings`), их сопровождение не блокируется;
+- у legacy-типов (`text_answer`, `code_repair`) и `team` профиль по типу не
+  сверяется — у них другой источник настроек;
+- `PATCH` профиля не даёт сменить `game_type`, если профиль используется
+  миссией (409). Остальные поля опубликованного профиля по-прежнему можно
+  менять.
 
 ---
 

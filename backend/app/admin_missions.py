@@ -109,6 +109,60 @@ def _mission_has_published_profile(session: Session, mission: Mission) -> bool:
     return profile is not None and profile.status == "published"
 
 
+def _validate_mission_profile_link(
+    session: Session,
+    mission_type: str,
+    profile_id: str | None,
+    *,
+    require_profile: bool = False,
+    require_published: bool = True,
+) -> None:
+    """Reject a profile that cannot drive this mission's minigame.
+
+    Для cipher/memory профиль обязан совпадать по game_type с форматом миссии;
+    при привязке (create/PATCH) он ещё и обязан быть опубликован. Публикация
+    уже привязанного (legacy) профиля со статусом draft/archived разрешена:
+    такой профиль не ломаем задним числом, движок честно использует
+    content.ui (см. mission_engine._resolve_minigame_settings).
+    Legacy-типы и team здесь не проверяются: у них другой источник настроек.
+    """
+    normalized_type = (mission_type or "").strip()
+    if not profile_id:
+        if require_profile and normalized_type in ("cipher", "memory"):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Для {normalized_type}-миссии обязателен профиль мини-игры. "
+                    "Выберите профиль в форме миссии перед публикацией."
+                ),
+            )
+        return
+    profile = session.get(MinigameProfile, profile_id)
+    if profile is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Указанный профиль мини-игры (minigame_profile_id) не существует.",
+        )
+    if normalized_type not in ("cipher", "memory"):
+        return
+    if require_published and profile.status != "published":
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Профиль мини-игры должен быть опубликован: иначе настройки "
+                "профиля не применяются и миссия использует legacy-конфигурацию."
+            ),
+        )
+    if profile.game_type != normalized_type:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Профиль мини-игры типа {profile.game_type} не подходит для "
+                f"{normalized_type}-миссии."
+            ),
+        )
+
+
 def _validate_team_mission_config(validation_config: Any) -> None:
     """Validate protected team CMS data without echoing it in an API error."""
     try:
@@ -727,16 +781,13 @@ def _validate_for_publish(
     # обязателен. Legacy-published без профиля не ломаем задним числом, но любая
     # новая публикация / редактирование content или validation_config требует
     # профиль (см. docs/roadmap-detailed.md, расхождение №2).
-    if (
-        mission.mission_type in ("cipher", "memory")
-        and not mission.minigame_profile_id
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"Для {mission.mission_type}-миссии обязателен профиль мини-игры. "
-                "Выберите профиль в форме миссии перед публикацией."
-            ),
+    if mission.mission_type in ("cipher", "memory"):
+        _validate_mission_profile_link(
+            session,
+            mission.mission_type,
+            mission.minigame_profile_id,
+            require_profile=True,
+            require_published=False,
         )
 
     if mission.mission_layer not in ("story", "team", "solo"):
@@ -1016,14 +1067,11 @@ def create_admin_mission(
             geo_zone_id=payload.geo_zone_id,
             ar_object_id=payload.ar_object_id,
         )
-        if (
-            payload.minigame_profile_id is not None
-            and session.get(MinigameProfile, payload.minigame_profile_id) is None
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="Указанный профиль мини-игры (minigame_profile_id) не существует.",
-            )
+        _validate_mission_profile_link(
+            session,
+            payload.mission_type,
+            payload.minigame_profile_id,
+        )
         _validate_unlock_chain(
             session,
             mission_id=None,
@@ -1140,15 +1188,7 @@ def update_admin_mission(
             changed_fields.append("arObjectId")
 
         if "minigame_profile_id" in updates:
-            minigame_profile_id = updates["minigame_profile_id"]
-            if minigame_profile_id is not None and session.get(
-                MinigameProfile, minigame_profile_id
-            ) is None:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Указанный профиль мини-игры (minigame_profile_id) не существует.",
-                )
-            mission.minigame_profile_id = minigame_profile_id
+            mission.minigame_profile_id = updates["minigame_profile_id"]
             changed_fields.append("minigameProfileId")
 
         _validate_references(
@@ -1221,6 +1261,14 @@ def update_admin_mission(
 
             setattr(mission, field_name, value)
             changed_fields.append(audit_name)
+
+        # Проверяем связь только при изменении формата/профиля: иначе
+        # правка title у старой миссии с унаследованной несовместимой
+        # связью была бы заблокирована.
+        if {"mission_type", "minigame_profile_id"} & set(updates):
+            _validate_mission_profile_link(
+                session, mission.mission_type, mission.minigame_profile_id
+            )
 
         if "rewards" in updates:
             _validate_rewards(

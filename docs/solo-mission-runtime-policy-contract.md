@@ -104,6 +104,15 @@ falseChoicesPerDrum: от 0 до 16.
 
 ## Награды
 reward_policy_json имеет schemaVersion=1, attemptMultipliers и rewards.
+Upsert через `PUT /api/v1/admin/missions/{mission_id}/runtime-policy`
+(панель «Правила входа») меняет только цену входа и ключи: если
+`max_attempts` не передан, `reward_policy_json` и `challenge_policy_json`
+сохраняются из текущей draft/published политики. Пересборка reward из
+`missions.default_attempt_reward_multipliers` происходит только при явной
+смене `max_attempts` или при создании новой политики. Сохранённая reward
+policy проходит повторную контрактную валидацию; если она повреждена или не
+соответствует текущему `max_attempts`, применяется безопасный дефолт, а не
+ошибка сохранения.
 Количество multipliers равно max_attempts; первый равен 1.0,
 значения находятся в диапазоне 0..1 и не возрастают.
 Допустимы только root с положительным amountAtomic и item с published itemId

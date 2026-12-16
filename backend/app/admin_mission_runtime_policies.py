@@ -689,26 +689,16 @@ def upsert_mission_runtime_policy(
     Если ``max_attempts`` / ``repeatability_policy`` не переданы, берутся из
     текущей draft/published политики (для новой политики repeatability
     выводится из ``Mission.reentry_cooldown_seconds``: 0 → one_time, > 0 →
-    after_terminal). Скрытые поля (reward policy, fallback, feature flags)
-    пересобираются из новых значений: reward строится под итоговый
-    ``max_attempts``, challenge обязателен только для команды
-    (mission_category == 'team') — иначе None.
+    after_terminal). Скрытые поля, которые не редактирует панель «Правила
+    входа», не затираются: challenge и reward policy сохраняются из текущей
+    draft/published политики. Reward пересобирается только при смене
+    ``max_attempts`` (или для новой политики); challenge для команды, если
+    его ещё нет, строится из профиля мини-игры.
     """
     with SessionLocal.begin() as session:
         mission = session.get(Mission, mission_id)
         if mission is None:
             raise HTTPException(status_code=404, detail="Миссия не найдена.")
-
-        stored_challenge = payload.challenge_policy_json or {}
-        # Team-миссия обязана нести cipher challenge. Если он не передан
-        # (пустой), берём настройки из профиля мини-игры миссии
-        # (minigame_profile_id) — контракт по-прежнему валидирует результат.
-        stored_challenge = (
-            _resolve_team_challenge_policy(
-                session, mission, stored_challenge or None
-            )
-            or {}
-        )
 
         # Админ-панель «Правила входа» меняет только цену и ключи. Если
         # max_attempts / repeatability_policy не переданы, сохраняем их из
@@ -740,6 +730,29 @@ def upsert_mission_runtime_policy(
             )
             .limit(1)
         )
+        max_attempts_changed = (
+            payload.max_attempts is not None
+            and (
+                existing_policy is None
+                or payload.max_attempts != existing_policy.max_attempts
+            )
+        )
+
+        # Панель «Правила входа» не редактирует challenge и reward policy.
+        # Не затираем уже настроенные значения при сохранении цены/ключей.
+        stored_challenge = payload.challenge_policy_json
+        if stored_challenge is None and existing_policy is not None:
+            stored_challenge = dict(existing_policy.challenge_policy_json or {})
+        # Team-миссия обязана нести cipher challenge. Если его ещё нет,
+        # берём настройки из профиля мини-игры миссии (minigame_profile_id) —
+        # контракт по-прежнему валидирует результат.
+        stored_challenge = (
+            _resolve_team_challenge_policy(
+                session, mission, (stored_challenge or None)
+            )
+            or {}
+        )
+
         effective_max_attempts = (
             payload.max_attempts
             if payload.max_attempts is not None
@@ -791,6 +804,18 @@ def upsert_mission_runtime_policy(
                 "attemptMultipliers": [1.0] * effective_max_attempts,
                 "rewards": [],
             }
+
+        if existing_policy is not None and not max_attempts_changed:
+            # Сохраняем кастомные множители/награды, если админ не менял
+            # число попыток. Повреждённую или legacy-политику оставляем на
+            # собранном выше безопасном дефолте.
+            try:
+                reward_policy_json = validate_reward_policy(
+                    existing_policy.reward_policy_json,
+                    max_attempts=effective_max_attempts,
+                )
+            except RuntimePolicyValidationError:
+                pass
 
         policy_values = {
             "entry_root_atomic": payload.entry_root_atomic,

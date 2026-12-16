@@ -32,12 +32,13 @@ def _make_profile(
     status: str = "published",
     settings: dict | None = None,
     profile_id: str = PROFILE_ID,
+    game_type: str = "cipher",
 ) -> SimpleNamespace:
     """Профиль мини-игры: published/draft/archived с настройками cipher."""
     return SimpleNamespace(
         id=profile_id,
         name="Cipher Test Profile",
-        game_type="cipher",
+        game_type=game_type,
         settings=settings
         if settings is not None
         else {"drumCount": 5, "falseChoicesPerDrum": 10, "timeLimitSeconds": 30},
@@ -168,6 +169,21 @@ class AdminPublishCipherProfileTests(unittest.TestCase):
 
         self.assertEqual(captured.exception.status_code, 422)
 
+    def test_publish_rejects_wrong_profile_game_type(self) -> None:
+        """(е) published-профиль другого типа не должен питать cipher-миссию."""
+        profile = _make_profile(status="published", game_type="memory")
+        mission = _make_mission(minigame_profile_id=profile.id)
+        session = _make_session(profile)
+
+        with (
+            patch("app.admin_missions._validate_references"),
+            patch("app.admin_missions._validate_rewards"),
+        ):
+            with self.assertRaises(HTTPException) as captured:
+                _validate_for_publish(session, mission)
+
+        self.assertEqual(captured.exception.status_code, 422)
+        self.assertIn("не подходит", captured.exception.detail)
 
 class ResolveMinigameSettingsTests(unittest.TestCase):
     """Тест (д): _resolve_minigame_settings приоритет profile.settings vs content.ui."""
