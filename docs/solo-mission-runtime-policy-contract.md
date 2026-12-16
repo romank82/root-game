@@ -63,10 +63,26 @@ fallback_policy_json: в первой версии только null.
 feature_flags_json: только валидированная не-секретная feature policy.
 
 ## Повторное прохождение
-one_time: новый run запрещён после успешного terminal run этой Mission.
-after_terminal: новый run разрешён после любого terminal run.
-after_failure_only: новый run разрешён после failed, timeout или abandoned,
-но запрещён после succeeded.
+
+Форма миссии «Повторное взятие» (`Mission.reentry_cooldown_seconds`) — главный
+признак одноразовости:
+
+* `0` — миссия одноразовая. После успеха (`completed`) или провала
+  (`expired`) она окончательно закрывается и в `available` не возвращается,
+  независимо от `repeatability_policy`. Runtime policy не может открыть её
+  заново.
+* `> 0` — миссия повторяемая с перерывом. После терминального исхода повтор
+  разрешён только если это допускает `repeatability_policy`:
+  * `one_time`: новый run запрещён после любого terminal run этой Mission;
+  * `after_terminal`: новый run разрешён после любого terminal run;
+  * `after_failure_only`: новый run разрешён после failed/timeout/abandoned,
+    но запрещён после succeeded.
+  Новый run становится доступен после `reentry_cooldown_seconds`.
+
+Отказ игрока в окне отказа (`abandoned`) не является успехом или провалом:
+миссия сразу возвращается в `available` без перерыва, в том числе
+одноразовая.
+
 Active run всегда блокирует новый start той же Mission.
 Executor также проверяет missions.max_active_solo из System Settings.
 

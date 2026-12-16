@@ -293,6 +293,15 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 )
             )
 
+    def _set_reentry_cooldown(self, mission_id: str, seconds: int = 300) -> None:
+        """Сделать миссию повторяемой: cooldown > 0 (признак из формы миссии)."""
+        from app.models import Mission
+
+        with self.SessionLocal.begin() as session:
+            mission = session.get(Mission, mission_id)
+            self.assertIsNotNone(mission)
+            mission.reentry_cooldown_seconds = seconds
+
     def _seed_root_wallet(self, player_id: str, amount: int) -> None:
         """Кошелёк с кредитной проводкой — игровой ROOT на старте теста."""
         from app.models import Wallet, WalletTransaction
@@ -880,6 +889,8 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         ids = self._fixture()
         self._seed_key_rules(ids["item"])
         self._upsert_fallback_settings()
+        self._seed_policy(ids["target"], repeatability_policy="after_terminal")
+        self._set_reentry_cooldown(ids["target"])
         self._attach_geo_zone(ids)
         self._unlock(ids)
 
@@ -1820,7 +1831,9 @@ class MissionEngineIntegrationTests(unittest.TestCase):
             ids["target"],
             entry_root_atomic=5,
             required_items=[(ids["item"], 1)],
+            repeatability_policy="after_terminal",
         )
+        self._set_reentry_cooldown(ids["target"])
         self._attach_geo_zone(ids)
         self._unlock(ids)
 
@@ -2476,8 +2489,8 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 1,
             )
 
-    def test_zz_after_terminal_completed_to_available_no_cooldown(self) -> None:
-        """Sprint 8.14 (шаг 5): after_terminal + cooldown=0 → completed сразу в available."""
+    def test_zz_after_terminal_completed_without_cooldown_stays_completed(self) -> None:
+        """Одноразовая (cooldown=0) сильнее policy: after_terminal не открывает повтор."""
         from app.models import PlayerMission
 
         ids = self._fixture()
@@ -2499,16 +2512,9 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 )
             )
             self.assertIsNotNone(player_mission)
-            self.assertEqual(player_mission.status, "available")
-            self.assertEqual(player_mission.attempt_count, 0)
-            # entry_count и successful_completions НЕ сбрасываются —
-            # они накопительные (для reference_id).
+            self.assertEqual(player_mission.status, "completed")
             self.assertEqual(player_mission.successful_completions, 1)
-            self.assertEqual(player_mission.entry_count, 0)
             self.assertIsNone(player_mission.available_again_at)
-            self.assertIsNone(player_mission.completed_at)
-            self.assertIsNone(player_mission.started_at)
-            self.assertEqual(player_mission.progress, {})
 
     def test_zz_after_terminal_completed_to_available_with_cooldown(self) -> None:
         """Sprint 8.14 (шаг 5): after_terminal + cooldown=300 → ждём cooldown,
@@ -2676,8 +2682,8 @@ class MissionEngineIntegrationTests(unittest.TestCase):
             self.assertIsNone(player_mission.deadline_at)
             self.assertIsNone(player_mission.available_again_at)
 
-    def test_zz_after_terminal_expired_no_cooldown_immediately_available(self) -> None:
-        """Sprint 8.15: after_terminal + cooldown=0 → expired → сразу available."""
+    def test_zz_after_terminal_expired_without_cooldown_stays_expired(self) -> None:
+        """Одноразовая (cooldown=0) после провала остаётся expired, а не available."""
         from app.models import Mission, PlayerMission
 
         ids = self._fixture()
@@ -2708,12 +2714,154 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 )
             )
             self.assertIsNotNone(player_mission)
+            self.assertEqual(player_mission.status, "expired")
+            self.assertIsNone(player_mission.available_again_at)
+
+    def test_zz_one_time_completed_after_terminal_policy_not_retakeable(self) -> None:
+        """Регрессия: «Одноразовая» (cooldown=0) не повторяется из-за after_terminal."""
+        ids = self._fixture()
+        self._seed_policy(ids["target"], repeatability_policy="after_terminal")
+        self._attach_geo_zone(ids)
+        self._unlock(ids)
+
+        accepted = self.mission_engine.accept_mission(
+            ids["player"],
+            ids["target"],
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(accepted["accepted"])
+        result = self.mission_engine.submit_mission(
+            ids["player"],
+            ids["target"],
+            answer="complete",
+            sequence=None,
+        )
+        self.assertTrue(result["accepted"])
+        mission = self._mission_by_id(
+            self.mission_engine.get_bootstrap(ids["player"]), ids["target"]
+        )
+        self.assertEqual(mission["status"], "completed")
+
+        with self.assertRaises(self.mission_engine.MissionEngineError) as error:
+            self.mission_engine.accept_mission(
+                ids["player"],
+                ids["target"],
+                latitude=55.751244,
+                longitude=37.618423,
+            )
+        self.assertEqual(error.exception.status_code, 409)
+
+    def test_zz_one_time_stale_available_after_success_is_closed(self) -> None:
+        """Самолечение: available после успеха у одноразовой → completed."""
+        from app.models import PlayerMission
+
+        ids = self._fixture()
+        self._seed_policy(ids["target"], repeatability_policy="after_terminal")
+        self._attach_geo_zone(ids)
+        self._unlock(ids)
+
+        with self.SessionLocal.begin() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            player_mission.status = "available"
+            player_mission.successful_completions = 1
+            player_mission.attempt_count = 0
+            player_mission.available_again_at = None
+            player_mission.progress = {}
+
+        self.mission_engine.get_bootstrap(ids["player"])
+
+        with self.SessionLocal.begin() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            self.assertEqual(player_mission.status, "completed")
+
+        with self.assertRaises(self.mission_engine.MissionEngineError) as error:
+            self.mission_engine.accept_mission(
+                ids["player"],
+                ids["target"],
+                latitude=55.751244,
+                longitude=37.618423,
+            )
+        self.assertEqual(error.exception.status_code, 409)
+
+    def test_zz_after_failure_only_expired_with_cooldown_waits_then_available(self) -> None:
+        """after_failure_only + cooldown>0: провал повторяем после перерыва."""
+        from datetime import datetime, timedelta, timezone
+
+        from app.models import Mission, PlayerMission
+
+        ids = self._fixture()
+        self._seed_policy(ids["target"], repeatability_policy="after_failure_only")
+        self._unlock(ids)
+
+        with self.SessionLocal.begin() as session:
+            mission = session.get(Mission, ids["target"])
+            self.assertIsNotNone(mission)
+            mission.reentry_cooldown_seconds = 300
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            player_mission.status = "expired"
+            player_mission.attempt_count = 3
+            player_mission.available_again_at = (
+                datetime.now(timezone.utc).replace(tzinfo=None)
+                + timedelta(seconds=300)
+            )
+
+        # Ещё в cooldown → остаётся expired.
+        with self.SessionLocal.begin() as session:
+            self.mission_engine._synchronize_player_missions(session, ids["player"])
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            self.assertEqual(player_mission.status, "expired")
+
+        # Перемотка: cooldown прошёл → available.
+        with self.SessionLocal.begin() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            player_mission.available_again_at = (
+                datetime.now(timezone.utc).replace(tzinfo=None)
+                - timedelta(seconds=1)
+            )
+
+        with self.SessionLocal.begin() as session:
+            self.mission_engine._synchronize_player_missions(session, ids["player"])
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
             self.assertEqual(player_mission.status, "available")
             self.assertEqual(player_mission.attempt_count, 0)
             self.assertIsNone(player_mission.available_again_at)
-            self.assertIsNone(player_mission.started_at)
-            self.assertIsNone(player_mission.completed_at)
-            self.assertEqual(player_mission.progress, {})
 
     def test_zz_after_terminal_expired_with_cooldown_waits(self) -> None:
         """Sprint 8.15: after_terminal + cooldown=300 → expired ждёт cooldown,
@@ -3098,6 +3246,8 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         from app.models import PlayerMission, Wallet, WalletTransaction
 
         ids = self._fixture()
+        self._seed_policy(ids["target"], repeatability_policy="after_terminal")
+        self._set_reentry_cooldown(ids["target"])
         self.mission_engine.submit_mission(
             ids["player"],
             ids["unlock"],
@@ -3254,7 +3404,9 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 "attemptMultipliers": ["1", "0.5", "0.25"],
                 "rewards": [],
             },
+            repeatability_policy="after_terminal",
         )
+        self._set_reentry_cooldown(ids["target"])
 
         self.mission_engine.submit_mission(
             ids["player"],
@@ -3398,7 +3550,9 @@ class MissionEngineIntegrationTests(unittest.TestCase):
                 "attemptMultipliers": ["1", "0.5", "0.25"],
                 "rewards": [],
             },
+            repeatability_policy="after_terminal",
         )
+        self._set_reentry_cooldown(ids["target"])
 
         self.mission_engine.submit_mission(
             ids["player"],
@@ -3475,9 +3629,10 @@ class MissionEngineIntegrationTests(unittest.TestCase):
     # ---- Sprint 8.14 (шаг 3): enforcement max_attempts ------------------
 
     def test_max_attempts_enforced_after_limit(self) -> None:
-        """Sprint 8.14 (шаг 3): 3 успешных submit, 4-й → 409 + expired.
+        """Sprint 8.14 (шаг 3): после 3 неверных попыток 4-й submit → 409 + expired.
 
-        Policy max_attempts=3. После исчерпания лимита новая попытка не
+        Policy max_attempts=3. Попытки идут подряд в одном заходе (промахи),
+        без ручного сброса статуса. После исчерпания лимита новая попытка не
         начинается: attempt_count не инкрементируется, а PlayerMission
         переводится в expired.
         """
@@ -3487,27 +3642,14 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         self._seed_policy(ids["target"])  # max_attempts=3
         self._unlock(ids)
 
-        def _reset_run() -> None:
-            """Новый run: статус → available, attempt_count сохраняется."""
-            with self.SessionLocal.begin() as session:
-                player_mission = session.scalar(
-                    select(PlayerMission).where(
-                        PlayerMission.player_id == ids["player"],
-                        PlayerMission.mission_id == ids["target"],
-                    )
-                )
-                self.assertIsNotNone(player_mission)
-                player_mission.status = "available"
-
         for _ in range(3):
-            accepted = self.mission_engine.submit_mission(
+            rejected = self.mission_engine.submit_mission(
                 ids["player"],
                 ids["target"],
-                answer="complete",
+                answer="wrong",
                 sequence=None,
             )
-            self.assertTrue(accepted["accepted"])
-            _reset_run()
+            self.assertFalse(rejected["accepted"])
 
         with self.assertRaises(self.mission_engine.MissionEngineError) as error:
             self.mission_engine.submit_mission(
@@ -3538,10 +3680,11 @@ class MissionEngineIntegrationTests(unittest.TestCase):
             self.assertIsNone(player_mission.available_again_at)
 
     def test_max_attempts_not_enforced_without_policy(self) -> None:
-        """Sprint 8.14 (шаг 3): legacy-миссия без policy — лимита нет."""
+        """Sprint 8.14 (шаг 3): legacy-миссия без policy (cooldown>0) — лимита нет."""
         from app.models import PlayerMission
 
         ids = self._fixture()
+        self._set_reentry_cooldown(ids["target"])
         self._unlock(ids)
 
         def _reset_run() -> None:

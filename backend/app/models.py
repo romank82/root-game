@@ -201,8 +201,10 @@ class Mission(TimestampMixin, Base):
     )
 
     # reentry_cooldown_seconds: таймер восстановления (после завершения
-    # или провала). 0 = сразу доступна (для after_terminal).
-    # Одноразовость (one_time) определяется repeatability_policy в runtime policy.
+    # или провала). 0 = одноразовая: после успеха/провала закрывается
+    # навсегда, независимо от runtime policy. > 0 = повторяемая с перерывом.
+    # Runtime policy может только сузить повтор (one_time/after_failure_only),
+    # но не открыть одноразовую миссию заново.
     reentry_cooldown_seconds: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

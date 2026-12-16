@@ -93,6 +93,27 @@ class UnlockChainTests(unittest.TestCase):
             )
             session.add_all(missions)
 
+    def _seed_policy(self, mission_id: str, repeatability_policy: str) -> None:
+        from app.geo_team_runtime_models import MissionRuntimePolicy
+
+        with self.Session.begin() as session:
+            session.add(
+                MissionRuntimePolicy(
+                    id=f"policy-{mission_id}",
+                    mission_id=mission_id,
+                    version=1,
+                    status="published",
+                    entry_root_atomic=0,
+                    max_attempts=3,
+                    repeatability_policy=repeatability_policy,
+                    required_items_json={"schemaVersion": 1, "items": []},
+                    challenge_policy_json={},
+                    reward_policy_json={},
+                    fallback_policy_json=None,
+                    feature_flags_json={},
+                )
+            )
+
     def _statuses(self) -> dict[str, str]:
         with self.Session.begin() as session:
             _synchronize_player_missions(session, "player-1")
@@ -196,6 +217,44 @@ class UnlockChainTests(unittest.TestCase):
 
         self.assertEqual(self._statuses()["m-b"], "locked")
 
+    def test_failed_mission_with_one_time_policy_and_cooldown_unlocks_next(self) -> None:
+        """one_time закрывает провал даже при cooldown>0 → цепочка идёт дальше."""
+        self._seed(
+            _mission("m-a", sort_order=1, cooldown=3600),
+            _mission("m-b", sort_order=2, unlock_after="m-a"),
+        )
+        self._seed_policy("m-a", "one_time")
+        self._statuses()
+        self._set(
+            "m-a",
+            status="expired",
+            attempt_count=3,
+            available_again_at=None,
+        )
+
+        statuses = self._statuses()
+        self.assertEqual(statuses["m-a"], "expired")
+        self.assertEqual(statuses["m-b"], "available")
+
+    def test_failed_mission_with_after_failure_only_policy_keeps_next_locked(self) -> None:
+        """after_failure_only + cooldown>0: провал можно повторить → цепочка ждёт."""
+        self._seed(
+            _mission("m-a", sort_order=1, cooldown=3600),
+            _mission("m-b", sort_order=2, unlock_after="m-a"),
+        )
+        self._seed_policy("m-a", "after_failure_only")
+        self._statuses()
+        self._set(
+            "m-a",
+            status="expired",
+            attempt_count=3,
+            available_again_at=_now() + timedelta(hours=1),
+        )
+
+        statuses = self._statuses()
+        self.assertEqual(statuses["m-a"], "expired")
+        self.assertEqual(statuses["m-b"], "locked")
+
     # ------------------------------------------------------------------
     # 6. Helper: что считается «завершено окончательно».
     # ------------------------------------------------------------------
@@ -228,6 +287,25 @@ class UnlockChainTests(unittest.TestCase):
             _mission_finished(
                 pm("expired", tag="r", available_again_at=_now() + timedelta(hours=1)),
                 repeatable,
+            )
+        )
+        # Политика one_time закрывает провал даже при cooldown>0.
+        self.assertTrue(
+            _mission_finished(
+                pm("expired", tag="one-policy", available_again_at=None),
+                repeatable,
+                repeatability_policy="one_time",
+            )
+        )
+        self.assertFalse(
+            _mission_finished(
+                pm(
+                    "expired",
+                    tag="af-policy",
+                    available_again_at=_now() + timedelta(hours=1),
+                ),
+                repeatable,
+                repeatability_policy="after_failure_only",
             )
         )
         # Не терминальные статусы.

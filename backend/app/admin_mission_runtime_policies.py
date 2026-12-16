@@ -90,19 +90,23 @@ class AdminMissionRuntimePolicyUpdatePayload(BaseModel):
 class MissionRuntimePolicyUpsertPayload(BaseModel):
     """Minimal mission-scoped payload for the runtime policy upsert.
 
-    Only the fields the admin UI edits are exposed. The contract-only fields
-    (reward policy, fallback, feature flags) keep their defaults and are built
-    by the endpoint. ``challenge_policy_json`` stays optional in the schema so
-    team missions can supply their required cipher challenge, while solo /
-    race / co-op missions may omit it.
+    The admin «Правила входа» panel edits entry_root_atomic and
+    required_items_json. ``max_attempts`` and ``repeatability_policy`` are
+    optional: when omitted the endpoint preserves the latest draft/published
+    policy; a brand-new policy derives repeatability from the mission's
+    reentry_cooldown_seconds (0 → one_time, > 0 → after_terminal). The
+    contract-only fields (reward policy, fallback, feature flags) keep their
+    defaults and are built by the endpoint. ``challenge_policy_json`` stays
+    optional in the schema so team missions can supply their required cipher
+    challenge, while solo / race / co-op missions may omit it.
     """
 
     entry_root_atomic: int = Field(ge=0, le=ENTRY_ROOT_ATOMIC_MAX)
     required_items_json: dict[str, Any] = Field(
         default_factory=lambda: {"schemaVersion": 1, "items": []}
     )
-    max_attempts: int = Field(default=3, ge=1, le=MAX_ATTEMPTS_MAX)
-    repeatability_policy: str = Field(default="after_terminal", max_length=64)
+    max_attempts: int | None = Field(default=None, ge=1, le=MAX_ATTEMPTS_MAX)
+    repeatability_policy: str | None = Field(default=None, max_length=64)
     challenge_policy_json: dict[str, Any] | None = None
 
 
@@ -682,9 +686,13 @@ def upsert_mission_runtime_policy(
     Если policy ещё нет — создаётся version 1. Возвращает 404 если миссии нет.
 
     Опубликованная policy никогда не меняется, archive не перезаписывается.
-    Скрытые поля (reward policy, fallback, feature flags) пересобираются из
-    новых значений: reward строится под переданный ``max_attempts``, challenge
-    обязателен только для команды (mission_category == 'team') — иначе None.
+    Если ``max_attempts`` / ``repeatability_policy`` не переданы, берутся из
+    текущей draft/published политики (для новой политики repeatability
+    выводится из ``Mission.reentry_cooldown_seconds``: 0 → one_time, > 0 →
+    after_terminal). Скрытые поля (reward policy, fallback, feature flags)
+    пересобираются из новых значений: reward строится под итоговый
+    ``max_attempts``, challenge обязателен только для команды
+    (mission_category == 'team') — иначе None.
     """
     with SessionLocal.begin() as session:
         mission = session.get(Mission, mission_id)
@@ -702,60 +710,12 @@ def upsert_mission_runtime_policy(
             or {}
         )
 
-        # Sprint 8.14 (шаг 4): скрытый reward-блок собирается из System
-        # Settings missions.default_attempt_reward_multipliers
-        # (= [1.0, 0.5, 0.25] в БД) вместо захардкоженных [1.0] * max_attempts.
-        # При несовпадении длины настройки с max_attempts (или отсутствии
-        # настройки) — fallback на [1.0] (прежнее поведение).
-        default_multipliers_raw = _read_setting(
-            session, "missions.default_attempt_reward_multipliers"
-        )
-        if not (
-            isinstance(default_multipliers_raw, list)
-            and len(default_multipliers_raw) == payload.max_attempts
-        ):
-            default_multipliers_raw = [1.0] * payload.max_attempts
-
-        # Каноническая форма хранения — десятичные строки
-        # (["1", "0.5", "0.25"]); float-значения настройки контрактный
-        # валидатор приводит сам. Некорректные значения (вне [0, 1]) — тоже
-        # fallback на 1.0, чтобы не допускать невалидные множители в БД.
-        try:
-            reward_policy_json = validate_reward_policy(
-                {
-                    "schemaVersion": 1,
-                    "attemptMultipliers": default_multipliers_raw,
-                    "rewards": [],
-                },
-                max_attempts=payload.max_attempts,
-            )
-        except RuntimePolicyValidationError:
-            reward_policy_json = {
-                "schemaVersion": 1,
-                "attemptMultipliers": [1.0] * payload.max_attempts,
-                "rewards": [],
-            }
-
-        policy_values = {
-            "entry_root_atomic": payload.entry_root_atomic,
-            "required_items_json": payload.required_items_json,
-            "max_attempts": payload.max_attempts,
-            "repeatability_policy": payload.repeatability_policy,
-            "challenge_policy_json": stored_challenge,
-            "reward_policy_json": reward_policy_json,
-            "fallback_policy_json": None,
-            "feature_flags_json": {},
-        }
-
-        _validate_policy_via_contract(
-            mission, **_policy_arguments(mission_id=mission_id, **policy_values)
-        )
-
-        # Умный PUT: если у миссии уже есть черновик, обновляем его на месте
-        # (id и version не меняются). Unique-constraint на (mission_id,
-        # status='draft') в БД нет — есть только один published и уникальные
-        # version, — поэтому «один draft» гарантируем логикой: берём самый
-        # свежий (max version).
+        # Админ-панель «Правила входа» меняет только цену и ключи. Если
+        # max_attempts / repeatability_policy не переданы, сохраняем их из
+        # текущей draft или published политики: иначе каждый save молча
+        # сбрасывал политику к after_terminal/3 и одноразовые миссии
+        # становились повторяемыми. Для новой политики повторяемость берём
+        # из поля миссии «Повторное взятие» (0 → one_time, > 0 → after_terminal).
         draft = session.scalar(
             select(MissionRuntimePolicy)
             .where(
@@ -768,7 +728,86 @@ def upsert_mission_runtime_policy(
             )
             .limit(1)
         )
+        existing_policy = draft or session.scalar(
+            select(MissionRuntimePolicy)
+            .where(
+                MissionRuntimePolicy.mission_id == mission_id,
+                MissionRuntimePolicy.status == "published",
+            )
+            .order_by(
+                MissionRuntimePolicy.version.desc(),
+                MissionRuntimePolicy.id.desc(),
+            )
+            .limit(1)
+        )
+        effective_max_attempts = (
+            payload.max_attempts
+            if payload.max_attempts is not None
+            else (
+                existing_policy.max_attempts
+                if existing_policy is not None
+                else 3
+            )
+        )
+        if payload.repeatability_policy is not None:
+            effective_repeatability = payload.repeatability_policy
+        elif existing_policy is not None:
+            effective_repeatability = existing_policy.repeatability_policy
+        elif mission.reentry_cooldown_seconds > 0:
+            effective_repeatability = "after_terminal"
+        else:
+            effective_repeatability = "one_time"
 
+        # Sprint 8.14 (шаг 4): скрытый reward-блок собирается из System
+        # Settings missions.default_attempt_reward_multipliers
+        # (= [1.0, 0.5, 0.25] в БД) вместо захардкоженных [1.0] * max_attempts.
+        # При несовпадении длины настройки с max_attempts (или отсутствии
+        # настройки) — fallback на [1.0] (прежнее поведение).
+        default_multipliers_raw = _read_setting(
+            session, "missions.default_attempt_reward_multipliers"
+        )
+        if not (
+            isinstance(default_multipliers_raw, list)
+            and len(default_multipliers_raw) == effective_max_attempts
+        ):
+            default_multipliers_raw = [1.0] * effective_max_attempts
+
+        # Каноническая форма хранения — десятичные строки
+        # (["1", "0.5", "0.25"]); float-значения настройки контрактный
+        # валидатор приводит сам. Некорректные значения (вне [0, 1]) — тоже
+        # fallback на 1.0, чтобы не допускать невалидные множители в БД.
+        try:
+            reward_policy_json = validate_reward_policy(
+                {
+                    "schemaVersion": 1,
+                    "attemptMultipliers": default_multipliers_raw,
+                    "rewards": [],
+                },
+                max_attempts=effective_max_attempts,
+            )
+        except RuntimePolicyValidationError:
+            reward_policy_json = {
+                "schemaVersion": 1,
+                "attemptMultipliers": [1.0] * effective_max_attempts,
+                "rewards": [],
+            }
+
+        policy_values = {
+            "entry_root_atomic": payload.entry_root_atomic,
+            "required_items_json": payload.required_items_json,
+            "max_attempts": effective_max_attempts,
+            "repeatability_policy": effective_repeatability,
+            "challenge_policy_json": stored_challenge,
+            "reward_policy_json": reward_policy_json,
+            "fallback_policy_json": None,
+            "feature_flags_json": {},
+        }
+
+        _validate_policy_via_contract(
+            mission, **_policy_arguments(mission_id=mission_id, **policy_values)
+        )
+
+        # Умный PUT: draft уже найден выше (id и version не меняются).
         if draft is not None:
             for field_name, value in policy_values.items():
                 setattr(draft, field_name, value)

@@ -695,6 +695,112 @@ class MissionRuntimePolicyLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(context.exception.status_code, 422)
         self.assertIn("challengePolicy", str(context.exception.detail))
 
+    def test_put_new_policy_derives_one_time_for_one_time_mission(self):
+        """Новая политика одноразовой миссии не становится after_terminal."""
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        admin = self._admin(ids["admin"])
+        created = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=50),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(created["repeatabilityPolicy"], "one_time")
+        self.assertEqual(created["maxAttempts"], 3)
+
+    def test_put_new_policy_derives_after_terminal_for_repeatable_mission(self):
+        """Для миссии с перерывом новая политика получает after_terminal."""
+        from app.models import Mission
+
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        with self.SessionLocal.begin() as session:
+            mission = session.get(Mission, ids["mission"])
+            self.assertIsNotNone(mission)
+            mission.reentry_cooldown_seconds = 300
+        admin = self._admin(ids["admin"])
+        created = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=50),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(created["repeatabilityPolicy"], "after_terminal")
+        self.assertEqual(created["maxAttempts"], 3)
+
+    def test_put_preserves_attempts_and_repeatability_when_not_sent(self):
+        """Сохранение цены/ключей из админки не затирает max_attempts и repeatability."""
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        admin = self._admin(ids["admin"])
+
+        first = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(
+                entry_root_atomic=50,
+                max_attempts=5,
+                repeatability_policy="after_failure_only",
+            ),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(first["maxAttempts"], 5)
+        self.assertEqual(first["repeatabilityPolicy"], "after_failure_only")
+
+        published = publish_admin_mission_runtime_policy(
+            first["id"], request=None, admin=admin
+        )["missionRuntimePolicy"]
+        self.assertEqual(published["status"], "published")
+
+        # Как панель «Правила входа»: передаём только цену и ключи.
+        second = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=100),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(second["version"], 2)
+        self.assertEqual(second["status"], "draft")
+        self.assertEqual(second["maxAttempts"], 5)
+        self.assertEqual(second["repeatabilityPolicy"], "after_failure_only")
+
+        # Повторное сохранение обновляет тот же draft, значения не теряются.
+        third = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(entry_root_atomic=150),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(third["id"], second["id"])
+        self.assertEqual(third["version"], 2)
+        self.assertEqual(third["maxAttempts"], 5)
+        self.assertEqual(third["repeatabilityPolicy"], "after_failure_only")
+
+    def test_put_explicit_attempts_override_keeps_repeatability(self):
+        """Явно переданный max_attempts меняется, repeatability сохраняется."""
+        ids = self._fixture(mission_type="text_answer", mission_category="solo")
+        admin = self._admin(ids["admin"])
+        first = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(
+                entry_root_atomic=50,
+                max_attempts=5,
+                repeatability_policy="after_failure_only",
+            ),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(first["maxAttempts"], 5)
+
+        second = upsert_mission_runtime_policy(
+            ids["mission"],
+            MissionRuntimePolicyUpsertPayload(
+                entry_root_atomic=50,
+                max_attempts=4,
+            ),
+            request=None,
+            actor=admin,
+        )["runtimePolicy"]
+        self.assertEqual(second["maxAttempts"], 4)
+        self.assertEqual(second["repeatabilityPolicy"], "after_failure_only")
 
 if __name__ == "__main__":
     unittest.main()

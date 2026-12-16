@@ -1386,12 +1386,15 @@ class FallbackShopEntitlementTests(unittest.TestCase):
     # ---- Sprint 8.17 (шаг 8): многоразовая миссия — per-run re-arm ----------
 
     def _seed_repeatable_policy(self, mission_id: str) -> None:
-        """Sprint 8.17 (шаг 8): after_terminal + cooldown=0 — многоразовая миссия.
+        """Sprint 8.17 (шаг 8): многоразовая миссия — cooldown > 0 + after_terminal.
 
-        Нужна, чтобы после completed _synchronize вернул миссию в available и
-        повторный accept_mission открыл НОВЫЙ заход (entry_count инкрементится).
+        «Одноразовая» теперь определяется cooldown=0 в форме миссии, поэтому
+        для повторного захода нужен явный перерыв. После completed миссия
+        ждёт cooldown; тесты сдвигают available_again_at в прошлое
+        (_skip_reentry_cooldown), и accept_mission открывает НОВЫЙ заход.
         """
         from app.geo_team_runtime_models import MissionRuntimePolicy
+        from app.models import Mission
 
         with self.SessionLocal.begin() as session:
             session.add(
@@ -1410,6 +1413,29 @@ class FallbackShopEntitlementTests(unittest.TestCase):
                     feature_flags_json={},
                 )
             )
+            mission = session.get(Mission, mission_id)
+            self.assertIsNotNone(mission)
+            mission.reentry_cooldown_seconds = 300
+
+    def _skip_reentry_cooldown(self, ids: dict[str, str]) -> None:
+        """Сдвинуть available_again_at в прошлое у готовой к повтору миссии."""
+        from datetime import datetime, timedelta, timezone
+
+        from app.models import PlayerMission
+
+        with self.SessionLocal.begin() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == ids["target"],
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            if player_mission.available_again_at is not None:
+                player_mission.available_again_at = (
+                    datetime.now(timezone.utc).replace(tzinfo=None)
+                    - timedelta(seconds=1)
+                )
 
     def _attach_geo_zone(self, ids: dict[str, str]) -> None:
         """Настроить target-миссии геозону, чтобы accept_mission прошёл."""
@@ -1478,6 +1504,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
         self.mission_engine.submit_mission(
             ids["player"], ids["target"], answer="complete"
         )
+        self._skip_reentry_cooldown(ids)
         self.mission_engine.accept_mission(
             ids["player"], ids["target"], latitude=55.751244, longitude=37.618423
         )
@@ -1552,6 +1579,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
         self.mission_engine.submit_mission(
             ids["player"], ids["target"], answer="complete"
         )
+        self._skip_reentry_cooldown(ids)
         self.mission_engine.accept_mission(
             ids["player"], ids["target"], latitude=55.751244, longitude=37.618423
         )
@@ -1589,6 +1617,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
             self.mission_engine.submit_mission(
                 ids["player"], ids["target"], answer="complete"
             )
+            self._skip_reentry_cooldown(ids)
             self.mission_engine.accept_mission(
                 ids["player"], ids["target"], latitude=55.751244, longitude=37.618423
             )
@@ -1690,6 +1719,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
         self.mission_engine.submit_mission(
             ids["player"], ids["target"], answer="complete"
         )
+        self._skip_reentry_cooldown(ids)
         self.mission_engine.accept_mission(
             ids["player"], ids["target"], latitude=55.751244, longitude=37.618423
         )
@@ -1775,6 +1805,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
         self.mission_engine.submit_mission(
             ids["player"], ids["target"], answer="complete"
         )
+        self._skip_reentry_cooldown(ids)
 
         # Заход 2: успех с 1-й попытки → ключ наградой.
         self.mission_engine.accept_mission(
@@ -1868,6 +1899,7 @@ class FallbackShopEntitlementTests(unittest.TestCase):
         )
         self.assertTrue(first_run["accepted"])
         self.assertEqual(first_run["awarded"]["items"], [])
+        self._skip_reentry_cooldown(ids)
 
         # Заход 2: успех с 1-й попытки → ключ выдан наградой.
         self.mission_engine.accept_mission(

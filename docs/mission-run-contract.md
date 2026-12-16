@@ -165,8 +165,8 @@ keeps running through the minigame. If it expires while the player is inside
 the minigame, the mission is lost — the minigame is part of the mission. A
 late `submit` after `deadline_at` is rejected even when the submitted answer is
 correct; the response is `accepted: false`, `timedOut: true`, and the mission
-is `expired` (or `available` after a cooldown, if the repeatability policy
-allows it).
+is `expired` (or `available` after a cooldown, if the mission's
+`reentry_cooldown_seconds > 0` and the repeatability policy allows a retry).
 
 ## Public API requirements
 

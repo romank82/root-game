@@ -69,8 +69,9 @@ id/slug/title, `entitlementId` (уникальный адрес предложе
 содержит pool/mode/expiry, policy JSON или server-only метаданные (в т.ч.
 `run_entry_count` — номер захода, server-only, в ответ не экспонируется).
 
-Примечание (Sprint 8.17, шаги 8/8b): для многоразовой миссии (repeatability
-policy) каждый новый заход переармирует fallback-entitlement: при провале
+Примечание (Sprint 8.17, шаги 8/8b): для многоразовой миссии
+(`reentry_cooldown_seconds > 0` и repeatability policy разрешает повтор)
+каждый новый заход переармирует fallback-entitlement: при провале
 1-й попытки в новом заходе `status` → `available` (выводится из остатка
 `consumed_count < quota_limit`), `run_entry_count` → номер текущего захода.
 Оффер снова доступен к покупке; `reference_id` покупки учитывает
