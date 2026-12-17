@@ -1149,6 +1149,10 @@ def _build_bootstrap(
                     mission,
                     progress[mission.id],
                 ),
+                "laserSession": _serialize_laser_session_for_bootstrap(
+                    mission,
+                    progress[mission.id],
+                ),
                 "status": progress[mission.id].status,
                 # Почему миссия открылась после провала предыдущей
                 # (None — открыта обычным путём или ещё заблокирована).
@@ -1425,6 +1429,56 @@ def _serialize_commutation_session_for_bootstrap(
     }
 
 
+def _serialize_laser_session_for_bootstrap(
+    mission: Mission,
+    player_mission: PlayerMission,
+) -> dict | None:
+    """Публичная сессия laser: поле, источник/приёмник и стартовые ориентации.
+
+    Позиции зеркал и их стартовые ориентации; решение (solution) клиенту не
+    отдаётся, проверка траектории идёт на сервере по progress.laser_session.
+    """
+    if mission.mission_type != "laser":
+        return None
+    session_data = (player_mission.progress or {}).get("laser_session")
+    if not isinstance(session_data, dict):
+        return None
+    grid_size = session_data.get("grid_size")
+    source_row = session_data.get("source_row")
+    target_row = session_data.get("target_row")
+    mirrors = session_data.get("mirrors")
+    initial = session_data.get("initial")
+    if not isinstance(grid_size, int) or grid_size not in (5, 6, 7):
+        return None
+    if not isinstance(source_row, int) or not (0 <= source_row < grid_size):
+        return None
+    if not isinstance(target_row, int) or not (0 <= target_row < grid_size):
+        return None
+    if not isinstance(mirrors, list) or not mirrors:
+        return None
+    if not isinstance(initial, list) or len(initial) != len(mirrors):
+        return None
+    public_mirrors: list[dict] = []
+    for mirror in mirrors:
+        if not isinstance(mirror, dict):
+            return None
+        row = mirror.get("row")
+        col = mirror.get("col")
+        if not isinstance(row, int) or not isinstance(col, int):
+            return None
+        if not (0 <= row < grid_size and 0 <= col < grid_size):
+            return None
+        public_mirrors.append({"row": row, "col": col})
+    return {
+        "gridSize": grid_size,
+        "sourceRow": source_row,
+        "targetRow": target_row,
+        "mirrors": public_mirrors,
+        "initial": initial,
+        "timeLimitSeconds": session_data.get("time_limit_seconds"),
+    }
+
+
 def _validate_submission(
     mission: Mission,
     answer: str | None,
@@ -1503,6 +1557,17 @@ def _validate_submission(
         session_data = None
         if player_mission is not None:
             session_data = (player_mission.progress or {}).get("commutation_session")
+        return handler.validate_submission(session_data=session_data, sequence=sequence)
+
+    if validator == "laser_match":
+        # Laser: ориентации зеркал сверяются с траекторией луча по серверной
+        # схеме, созданной при accept (progress.laser_session).
+        handler = get_handler("laser")
+        if handler is None:
+            return False
+        session_data = None
+        if player_mission is not None:
+            session_data = (player_mission.progress or {}).get("laser_session")
         return handler.validate_submission(session_data=session_data, sequence=sequence)
 
     return False
@@ -1957,6 +2022,7 @@ MINIGAME_SESSION_PROGRESS_KEYS: dict[str, str] = {
     "memory": "memory_session",
     "impulse": "impulse_session",
     "commutation": "commutation_session",
+    "laser": "laser_session",
 }
 
 
@@ -2823,7 +2889,8 @@ def start_mission_attempt(player_id: str, mission_id: str) -> dict:
     Лимит берётся из уже выданной серверной сессии
     (``cipher_session.timeLimitSeconds`` / ``memory_session.time_limit_seconds`` /
     ``impulse_session.time_limit_seconds`` /
-    ``commutation_session.time_limit_seconds``).
+    ``commutation_session.time_limit_seconds`` /
+    ``laser_session.time_limit_seconds``).
     Если лимита нет (legacy-миссия или профиль без лимита) —
     ``attemptDeadlineAt = null``, таймера нет.
 

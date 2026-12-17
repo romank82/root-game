@@ -1,0 +1,45 @@
+{
+  "header": {
+    "activeMissionEyebrow": "ACTIVE MISSION",
+    "completedEyebrow": "ACTIVE MISSION / COMPLETED",
+    "timeUpEyebrow": "ACTIVE MISSION / TIME IS UP",
+    "timerLabel": "until mission end"
+  },
+  "game": {
+    "wrongFallback": "BEAM MISSED THE RECEIVER. TRY AGAIN",
+    "hintTitle": "AIM THE BEAM",
+    "hint": "Tap a mirror to flip it. Guide the beam from the source to the receiver.",
+    "grid": "GRID {{size}}×{{size}}",
+    "hit": "BEAM CAUGHT",
+    "miss": "BEAM MISSED"
+  },
+  "timer": {
+    "seconds": "⏱ {{seconds}} s",
+    "attemptCurrent": "ATTEMPT {{current}}",
+    "attemptOfMax": "ATTEMPT {{current}} / {{max}}",
+    "attemptLastMark": " (LAST)"
+  },
+  "success": {
+    "label": "SIGNAL RECEIVED",
+    "titleFallback": "Beam reached the receiver",
+    "textFallback": "Progress and rewards are confirmed by the server.",
+    "receivedLabel": "RECEIVED",
+    "noAwards": "Progress confirmed by the server."
+  },
+  "timeUp": {
+    "label": "TIME IS UP",
+    "title": "Beam lost",
+    "wrongFallback": "Attempt not counted."
+  },
+  "errors": {
+    "serverUnavailable": "SERVER UNAVAILABLE. CHECK YOUR CONNECTION.",
+    "noMissionEyebrow": "LASER / MINI-GAME UNAVAILABLE",
+    "noMissionTitle": "NO ACTIVE LASER MISSION",
+    "noMissionBody": "The published laser mission has not arrived from the game bootstrap or contains invalid public content."
+  },
+  "buttons": {
+    "submit": "SEND SIGNAL →",
+    "submitting": "CHECKING…",
+    "backToContour": "BACK TO CONTOUR →"
+  }
+}

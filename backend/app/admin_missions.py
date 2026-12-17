@@ -128,7 +128,7 @@ def _validate_mission_profile_link(
     """
     normalized_type = (mission_type or "").strip()
     if not profile_id:
-        if require_profile and normalized_type in ("cipher", "memory", "impulse", "commutation"):
+        if require_profile and normalized_type in ("cipher", "memory", "impulse", "commutation", "laser"):
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -143,7 +143,7 @@ def _validate_mission_profile_link(
             status_code=422,
             detail="Указанный профиль мини-игры (minigame_profile_id) не существует.",
         )
-    if normalized_type not in ("cipher", "memory", "impulse", "commutation"):
+    if normalized_type not in ("cipher", "memory", "impulse", "commutation", "laser"):
         return
     if require_published and profile.status != "published":
         raise HTTPException(
@@ -816,7 +816,7 @@ def _validate_for_publish(
     # обязателен. Legacy-published без профиля не ломаем задним числом, но любая
     # новая публикация / редактирование content или validation_config требует
     # профиль (см. docs/roadmap-detailed.md, расхождение №2).
-    if mission.mission_type in ("cipher", "memory", "impulse", "commutation"):
+    if mission.mission_type in ("cipher", "memory", "impulse", "commutation", "laser"):
         _validate_mission_profile_link(
             session,
             mission.mission_type,
@@ -864,6 +864,7 @@ def _validate_for_publish(
             "memory": "memory_match",
             "impulse": "impulse_match",
             "commutation": "commutation_match",
+            "laser": "laser_match",
         }
         expected_validator = expected_validator_by_type.get(mission.mission_type)
         if expected_validator is not None and validator != expected_validator:
@@ -964,7 +965,7 @@ def _validate_for_publish(
                                 ),
                             )
 
-        elif validator in ("memory_match", "impulse_match", "commutation_match"):
+        elif validator in ("memory_match", "impulse_match", "commutation_match", "laser_match"):
             # Memory/impulse валидируются по серверной сессии при проверке
             # ответа; настраиваемых полей в validation_config нет — no-op.
             pass
@@ -975,7 +976,7 @@ def _validate_for_publish(
                 detail=(
                     "Миссию нельзя опубликовать: validation_config.validator "
                     "должен быть normalized_text_match, ordered_blocks_match, "
-                    "cipher_match, memory_match, impulse_match или commutation_match."
+                    "cipher_match, memory_match, impulse_match, commutation_match или laser_match."
                 ),
             )
 

@@ -130,6 +130,9 @@ function AdminApp() {
   // Для commutation: размер сетки плиток.
   const [mgCommutationGridSize, setMgCommutationGridSize] = useState('5')
 
+  // Для laser: размер сетки зеркал.
+  const [mgLaserGridSize, setMgLaserGridSize] = useState('6')
+
   // Для code_repair (пока заглушка):
   const [mgMaxBlocks, setMgMaxBlocks] = useState('3')
   const [savingMinigameProfile, setSavingMinigameProfile] = useState(false)
@@ -228,6 +231,7 @@ function AdminApp() {
       setMgFlashDuration('420')
       setMgGap('180')
       setMgCommutationGridSize('5')
+      setMgLaserGridSize('6')
       setMinigameProfileError(null)
       setMinigameProfileNotice(null)
       return
@@ -261,6 +265,11 @@ function AdminApp() {
       )
     } else if (p.gameType === 'commutation') {
       setMgCommutationGridSize(String(s.grid_size ?? '5'))
+      setMgTimeLimit(
+        s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
+      )
+    } else if (p.gameType === 'laser') {
+      setMgLaserGridSize(String(s.grid_size ?? '6'))
       setMgTimeLimit(
         s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
       )
@@ -373,6 +382,12 @@ function AdminApp() {
           time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
         }
       }
+      case 'laser': {
+        return {
+          grid_size: Number(mgLaserGridSize),
+          time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
+        }
+      }
       case 'text_answer': {
         return {}
       }
@@ -396,6 +411,7 @@ function AdminApp() {
     setMgFlashDuration('420')
     setMgGap('180')
     setMgCommutationGridSize('5')
+    setMgLaserGridSize('6')
     setMinigameProfileError(null)
     setMinigameProfileNotice(null)
   }
@@ -964,6 +980,7 @@ function AdminApp() {
                       <option value="memory">memory</option>
                       <option value="impulse">impulse</option>
                       <option value="commutation">commutation</option>
+                      <option value="laser">laser</option>
                     </select>
                   </label>
                   {minigameProfileGameType === 'cipher' && (
@@ -1121,6 +1138,34 @@ function AdminApp() {
                           <option value="4">4×4</option>
                           <option value="5">5×5</option>
                           <option value="6">6×6</option>
+                        </select>
+                      </label>
+                      <label>
+                        Время на решение (сек, пусто = без лимита)
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          value={mgTimeLimit}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgTimeLimit(e.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  {minigameProfileGameType === 'laser' && (
+                    <>
+                      <label>
+                        Размер сетки (5–7) *
+                        <select
+                          value={mgLaserGridSize}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgLaserGridSize(e.target.value)}
+                        >
+                          <option value="5">5×5</option>
+                          <option value="6">6×6</option>
+                          <option value="7">7×7</option>
                         </select>
                       </label>
                       <label>

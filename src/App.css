@@ -4205,3 +4205,122 @@ h2 {
   background: var(--accent);
   color: #04231a;
 }
+
+/* === Laser (Лазер): источник, зеркала и приёмник === */
+.laser-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.laser-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(234, 242, 239, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
+.laser-chip.is-hit {
+  color: #04231a;
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.laser-board-shell {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 1 / 1;
+  margin: 4px auto 14px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #080b0a;
+}
+
+.laser-grid {
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+
+.laser-cell {
+  position: relative;
+  border: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.018);
+  padding: 0;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.laser-cell.has-mirror {
+  cursor: pointer;
+}
+
+.laser-cell.has-mirror:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.laser-cell.is-source {
+  background: radial-gradient(circle, rgba(255, 139, 126, 0.16), transparent 70%);
+}
+
+.laser-cell.is-target {
+  background: radial-gradient(circle, rgba(46, 230, 160, 0.12), transparent 70%);
+}
+
+.laser-beam-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.laser-beam {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px rgba(255, 139, 126, 0.85));
+}
+
+.laser-beam.is-hit {
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 6px rgba(46, 230, 160, 0.9));
+}
+
+.laser-mirror {
+  stroke: rgba(234, 242, 239, 0.88);
+  stroke-width: 5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.laser-source {
+  fill: var(--danger);
+  filter: drop-shadow(0 0 5px rgba(255, 139, 126, 0.9));
+}
+
+.laser-target-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 5px rgba(46, 230, 160, 0.8));
+}
+
+.laser-target-core {
+  fill: rgba(46, 230, 160, 0.25);
+}

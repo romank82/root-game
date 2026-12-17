@@ -78,6 +78,16 @@ export type EngineMission = {
     startRotation: number[]
     timeLimitSeconds: number | null
   } | null
+  // Laser: позиции зеркал и стартовые ориентации (0 = '/', 1 = '\').
+  // Решение (solution) сервер не отдаёт; проверка траектории — по сессии.
+  laserSession?: {
+    gridSize: number
+    sourceRow: number
+    targetRow: number
+    mirrors: { row: number; col: number }[]
+    initial: number[]
+    timeLimitSeconds: number | null
+  } | null
   geoZoneId: string | null
   arObjectId: string | null
   spawn: EngineMissionSpawn | null

@@ -4245,6 +4245,138 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         self.assertEqual(accepted["missionStatus"], "completed")
 
 
+    def _create_laser_mission(self, ids: dict[str, str]) -> str:
+        """Создать published laser-миссию с геозоной (без профиля → дефолты)."""
+        from app.models import GeoZone, Mission
+
+        suffix = uuid.uuid4().hex
+        mission_id = f"laser-{suffix}"
+        zone_id = f"laser-zone-{suffix}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                GeoZone(
+                    id=zone_id,
+                    slug=f"laser-zone-{suffix}",
+                    title="Laser fixture geo zone",
+                    description="Laser accept fixture geo zone",
+                    zone_type="radius",
+                    status="published",
+                    sort_order=53,
+                    latitude=55.751244,
+                    longitude=37.618423,
+                    radius_meters=500,
+                    search_radius_meters=1500,
+                    location_constraints={},
+                )
+            )
+            session.add(
+                Mission(
+                    id=mission_id,
+                    season_id=ids["season"],
+                    slug=f"laser-{suffix}",
+                    mission_type="laser",
+                    title="Laser mission",
+                    description="Laser fixture mission",
+                    content={"schemaVersion": 1, "ui": {}},
+                    validation_config={"validator": "laser_match"},
+                    status="published",
+                    sort_order=53,
+                    geo_zone_id=zone_id,
+                )
+            )
+        return mission_id
+
+    def _read_laser_session(self, player_id: str, mission_id: str) -> dict:
+        from app.models import PlayerMission
+
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == player_id,
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            session_data = (player_mission.progress or {}).get("laser_session")
+            self.assertIsNotNone(session_data)
+            return session_data
+
+    def test_laser_accept_generates_session(self) -> None:
+        """accept создаёт laser_session; старт не решён, решение есть."""
+        from app.minigame_handlers import _laser_simulate
+
+        ids = self._fixture()
+        mission_id = self._create_laser_mission(ids)
+
+        accepted = self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(accepted["accepted"])
+
+        session_data = self._read_laser_session(ids["player"], mission_id)
+        self.assertEqual(session_data["grid_size"], 6)
+        self.assertIsNone(session_data["time_limit_seconds"])
+        self.assertNotEqual(session_data["source_row"], session_data["target_row"])
+        mirrors = session_data["mirrors"]
+        self.assertTrue(mirrors)
+        self.assertEqual(len(session_data["initial"]), len(mirrors))
+        self.assertEqual(len(session_data["solution"]), len(mirrors))
+        self.assertTrue(
+            _laser_simulate(
+                session_data["grid_size"],
+                session_data["source_row"],
+                session_data["target_row"],
+                mirrors,
+                session_data["solution"],
+            )
+        )
+        self.assertFalse(
+            _laser_simulate(
+                session_data["grid_size"],
+                session_data["source_row"],
+                session_data["target_row"],
+                mirrors,
+                session_data["initial"],
+            )
+        )
+
+    def test_laser_submit_matches_generated_solution(self) -> None:
+        """Старт отклоняется и пересоздаёт сессию; решение новой — успех."""
+        ids = self._fixture()
+        mission_id = self._create_laser_mission(ids)
+
+        self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        before = self._read_laser_session(ids["player"], mission_id)
+
+        rejected = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=[str(value) for value in before["initial"]],
+        )
+        self.assertFalse(rejected["accepted"])
+        self.assertEqual(rejected["missionStatus"], "in_progress")
+        after = self._read_laser_session(ids["player"], mission_id)
+        self.assertNotEqual(after["mirrors"], before["mirrors"])
+
+        accepted = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=[str(value) for value in after["solution"]],
+        )
+        self.assertTrue(accepted["accepted"])
+        self.assertEqual(accepted["missionStatus"], "completed")
+
+
 class CipherMatchValidatorUnitTests(unittest.TestCase):
     """Direct unit tests for _validate_submission cipher_match validator.
 

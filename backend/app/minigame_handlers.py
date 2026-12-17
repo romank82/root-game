@@ -516,12 +516,309 @@ class CommutationHandler:
         return _commutation_is_connected(base, rotations, grid_size)
 
 
+# Laser: направления и отражения зеркал.
+LASER_DIRECTIONS: dict[str, tuple[int, int]] = {
+    "E": (0, 1),
+    "S": (1, 0),
+    "W": (0, -1),
+    "N": (-1, 0),
+}
+# 0 = '/', 1 = '\\'
+LASER_REFLECTIONS: dict[int, dict[str, str]] = {
+    0: {"E": "N", "N": "E", "W": "S", "S": "W"},
+    1: {"E": "S", "S": "E", "W": "N", "N": "W"},
+}
+
+
+def _laser_mirror_type(incoming: str, outgoing: str) -> int:
+    """Тип зеркала, поворачивающего луч из incoming в outgoing."""
+    return 0 if LASER_REFLECTIONS[0][incoming] == outgoing else 1
+
+
+def _normalize_laser_orientations(
+    sequence: list | None, required_length: int
+) -> list[int] | None:
+    """Привести sequence laser к list[int] ориентаций 0/1."""
+    if not isinstance(sequence, list) or len(sequence) != required_length:
+        return None
+    orientations: list[int] = []
+    for raw in sequence:
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, int):
+            value = raw
+        elif isinstance(raw, str) and raw.strip().isdigit():
+            value = int(raw.strip())
+        else:
+            return None
+        if value not in (0, 1):
+            return None
+        orientations.append(value)
+    return orientations
+
+
+def _laser_simulate(
+    grid_size: int,
+    source_row: int,
+    target_row: int,
+    mirrors: list[dict],
+    orientations: list[int],
+) -> bool:
+    """Трассировать луч и проверить, попал ли он в приёмник."""
+    total = grid_size * grid_size
+    if len(mirrors) != len(orientations):
+        return False
+    mirror_index: dict[tuple[int, int], int] = {}
+    for index, mirror in enumerate(mirrors):
+        row = mirror.get("row")
+        col = mirror.get("col")
+        if not isinstance(row, int) or not isinstance(col, int):
+            return False
+        if not (0 <= row < grid_size and 0 <= col < grid_size):
+            return False
+        mirror_index[(row, col)] = index
+
+    row = source_row
+    col = 0
+    direction = "E"
+    seen: set[tuple[int, int, str]] = set()
+    for _ in range(total * 8 + 32):
+        if row == target_row and col == grid_size - 1:
+            return True
+        state = (row, col, direction)
+        if state in seen:
+            return False
+        seen.add(state)
+        mirror = mirror_index.get((row, col))
+        if mirror is not None:
+            direction = LASER_REFLECTIONS[orientations[mirror]][direction]
+        delta_row, delta_col = LASER_DIRECTIONS[direction]
+        row += delta_row
+        col += delta_col
+        if not (0 <= row < grid_size and 0 <= col < grid_size):
+            return False
+    return False
+
+
+def _generate_laser_puzzle(grid_size: int) -> dict | None:
+    """Сгенерировать решаемую схему с зеркалами-обманками.
+
+    Трасса монотонна по колонкам, поэтому не пересекает сама себя. В клетках
+    поворотов ставятся зеркала нужной ориентации, остальные клетки получают
+    случайные зеркала-обманки (вне трассы).
+    """
+    if grid_size < 5:
+        return None
+    for _attempt in range(120):
+        source_row = random.randrange(grid_size)
+        target_row = random.randrange(grid_size)
+        if target_row == source_row:
+            continue
+
+        max_columns = min(3, grid_size - 2)
+        column_count = random.randint(1, max_columns)
+        columns = sorted(
+            random.sample(range(1, grid_size - 1), column_count)
+        )
+
+        rows: list[int] = []
+        previous_row = source_row
+        for _ in range(column_count):
+            row = random.randrange(grid_size)
+            if row == previous_row:
+                break
+            rows.append(row)
+            previous_row = row
+        if len(rows) != column_count:
+            continue
+        if rows[-1] == source_row:
+            continue
+
+        path_cells: set[tuple[int, int]] = set()
+        mirrors: list[dict] = []
+        mirror_positions: set[tuple[int, int]] = set()
+
+        def add_mirror(row: int, col: int, mirror_type: int) -> None:
+            if (row, col) in mirror_positions:
+                return
+            mirror_positions.add((row, col))
+            mirrors.append({"row": row, "col": col, "type": mirror_type})
+
+        current_row = source_row
+        current_col = 0
+        for index, column in enumerate(columns):
+            for path_col in range(current_col + 1, column + 1):
+                path_cells.add((current_row, path_col))
+            outgoing = "S" if rows[index] > current_row else "N"
+            add_mirror(
+                current_row,
+                column,
+                _laser_mirror_type("E", outgoing),
+            )
+
+            step = 1 if rows[index] > current_row else -1
+            row = current_row + step
+            while row != rows[index]:
+                path_cells.add((row, column))
+                row += step
+            path_cells.add((rows[index], column))
+            incoming = "S" if step == 1 else "N"
+            add_mirror(
+                rows[index],
+                column,
+                _laser_mirror_type(incoming, "E"),
+            )
+            current_row = rows[index]
+            current_col = column
+
+        for path_col in range(current_col + 1, grid_size):
+            path_cells.add((current_row, path_col))
+
+        # Обманки — только вне трассы и не в источнике.
+        for row in range(grid_size):
+            for col in range(grid_size):
+                if (row, col) in path_cells:
+                    continue
+                if row == source_row and col == 0:
+                    continue
+                if random.random() < 0.30:
+                    add_mirror(row, col, random.randrange(2))
+
+        solution = [mirror["type"] for mirror in mirrors]
+        initial: list[int] | None = None
+        for _ in range(120):
+            candidate = [random.randrange(2) for _ in mirrors]
+            if not _laser_simulate(
+                grid_size,
+                source_row,
+                current_row,
+                mirrors,
+                candidate,
+            ):
+                initial = candidate
+                break
+        if initial is None:
+            continue
+
+        # Контроль: с решением луч обязан попасть в приёмник.
+        if not _laser_simulate(
+            grid_size,
+            source_row,
+            current_row,
+            mirrors,
+            solution,
+        ):
+            continue
+
+        return {
+            "grid_size": grid_size,
+            "source_row": source_row,
+            "target_row": current_row,
+            "mirrors": mirrors,
+            "initial": initial,
+            "solution": solution,
+        }
+    return None
+
+
+def _simple_laser_puzzle(grid_size: int) -> dict:
+    """Гарантированный fallback: два поворота и один прямой участок."""
+    source_row = 0
+    target_row = grid_size - 1
+    middle = grid_size // 2
+    mirrors = [
+        {"row": source_row, "col": middle, "type": 0},
+        {"row": target_row, "col": middle, "type": 1},
+    ]
+    # Проверяем ориентации: E→S (тип 1), S→E (тип 1).
+    mirrors[0]["type"] = _laser_mirror_type("E", "S")
+    mirrors[1]["type"] = _laser_mirror_type("S", "E")
+    solution = [mirror["type"] for mirror in mirrors]
+    initial = [1 - value for value in solution]
+    return {
+        "grid_size": grid_size,
+        "source_row": source_row,
+        "target_row": target_row,
+        "mirrors": mirrors,
+        "initial": initial,
+        "solution": solution,
+    }
+
+
+class LaserHandler:
+    """Laser (лазер): поворот зеркал, чтобы луч попал в приёмник.
+
+    Сервер строит решаемую схему (монотонная трасса + зеркала-обманки),
+    перемешивает ориентации так, чтобы старт не был решён, и хранит сессию.
+    Клиент присылает только ориентации зеркал; проверка траектории — на сервере.
+    """
+
+    def generate_session(self, settings: dict) -> dict:
+        """Сгенерировать поле и стартовые ориентации зеркал.
+
+        settings: {grid_size: int 5..7,
+                   time_limit_seconds: int 1..3600 | None}.
+        Возврат: {"grid_size", "source_row", "target_row", "mirrors",
+                  "initial", "solution", "time_limit_seconds"}.
+        """
+        grid_size = _clamp_int(settings.get("grid_size"), 6, 5, 7)
+        if grid_size not in (5, 6, 7):
+            grid_size = 6
+        puzzle = _generate_laser_puzzle(grid_size)
+        if puzzle is None:
+            puzzle = _simple_laser_puzzle(grid_size)
+
+        time_limit = settings.get("time_limit_seconds")
+        if time_limit is not None:
+            try:
+                time_limit = int(time_limit)
+            except (TypeError, ValueError):
+                time_limit = None
+            if time_limit is not None:
+                time_limit = max(1, min(time_limit, 3600))
+
+        return {
+            **puzzle,
+            "time_limit_seconds": time_limit,
+        }
+
+    def validate_submission(self, session_data: dict | None, sequence: list | None) -> bool:
+        """Проверить, что присланные ориентации доводят луч до приёмника."""
+        if not isinstance(session_data, dict):
+            return False
+        grid_size = session_data.get("grid_size")
+        source_row = session_data.get("source_row")
+        target_row = session_data.get("target_row")
+        mirrors = session_data.get("mirrors")
+        if not isinstance(grid_size, int) or grid_size not in (5, 6, 7):
+            return False
+        if not isinstance(source_row, int) or not (0 <= source_row < grid_size):
+            return False
+        if not isinstance(target_row, int) or not (0 <= target_row < grid_size):
+            return False
+        if not isinstance(mirrors, list) or not mirrors:
+            return False
+        if not all(isinstance(mirror, dict) for mirror in mirrors):
+            return False
+        orientations = _normalize_laser_orientations(sequence, len(mirrors))
+        if orientations is None:
+            return False
+        return _laser_simulate(
+            grid_size,
+            source_row,
+            target_row,
+            mirrors,
+            orientations,
+        )
+
+
 # Реестр: game_type -> handler. Новая мини-игра = новый класс + одна строка здесь.
 MINIGAME_HANDLERS: dict[str, MinigameHandler] = {
     "cipher": CipherHandler(),
     "memory": MemoryHandler(),
     "impulse": ImpulseHandler(),
     "commutation": CommutationHandler(),
+    "laser": LaserHandler(),
 }
 
 

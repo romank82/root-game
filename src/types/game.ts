@@ -13,6 +13,7 @@ export type Screen =
   | 'memory'
   | 'impulse'
   | 'commutation'
+  | 'laser'
   | 'risk'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unavailable' | 'error'

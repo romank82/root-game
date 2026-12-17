@@ -34,7 +34,7 @@ MINIGAME_PROFILES_MANAGE_PERMISSION = "minigame_profiles.manage"
 
 # Сверено с mission_type в content_contract.py / admin_missions.py.
 # Sprint Memory-2a: добавлен game_type "memory" (пары карточек).
-VALID_GAME_TYPES = frozenset({"cipher", "code_repair", "text_answer", "memory", "impulse", "commutation"})
+VALID_GAME_TYPES = frozenset({"cipher", "code_repair", "text_answer", "memory", "impulse", "commutation", "laser"})
 
 
 def _validate_settings(game_type: str, settings: dict) -> dict:
@@ -59,6 +59,8 @@ def _validate_settings(game_type: str, settings: dict) -> dict:
         },
         # Commutation: поворот плиток-проводов.
         "commutation": {"grid_size", "time_limit_seconds"},
+        # Laser: поворот зеркал, луч и приёмник.
+        "laser": {"grid_size", "time_limit_seconds"},
     }
     allowed = allowed_by_type.get(game_type)
     if allowed is None:
@@ -132,6 +134,25 @@ def _validate_settings(game_type: str, settings: dict) -> dict:
             or grid_size not in (4, 5, 6)
         ):
             raise HTTPException(422, "grid_size должен быть 4, 5 или 6.")
+        time_limit_seconds = settings.get("time_limit_seconds")
+        if time_limit_seconds is not None and (
+            not isinstance(time_limit_seconds, int)
+            or isinstance(time_limit_seconds, bool)
+            or not (1 <= time_limit_seconds <= 3600)
+        ):
+            raise HTTPException(
+                422,
+                "time_limit_seconds должен быть null или int 1..3600.",
+            )
+    # Laser: поворот зеркал (сетка 5..7).
+    if game_type == "laser":
+        grid_size = settings.get("grid_size", 6)
+        if (
+            not isinstance(grid_size, int)
+            or isinstance(grid_size, bool)
+            or grid_size not in (5, 6, 7)
+        ):
+            raise HTTPException(422, "grid_size должен быть 5, 6 или 7.")
         time_limit_seconds = settings.get("time_limit_seconds")
         if time_limit_seconds is not None and (
             not isinstance(time_limit_seconds, int)

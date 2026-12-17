@@ -181,8 +181,9 @@ function formFromMission(mission: AdminMission): MissionForm {
   const isMemory = mission.missionType === 'memory'
   const isImpulse = mission.missionType === 'impulse'
   const isCommutation = mission.missionType === 'commutation'
+  const isLaser = mission.missionType === 'laser'
   const hasContentObject =
-    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory || isImpulse || isCommutation) &&
+    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory || isImpulse || isCommutation || isLaser) &&
     mission.content !== null &&
     typeof mission.content === 'object'
   const ui =
@@ -217,7 +218,8 @@ function formFromMission(mission: AdminMission): MissionForm {
     mission.missionType === 'cipher' ||
     mission.missionType === 'memory' ||
     mission.missionType === 'impulse' ||
-    mission.missionType === 'commutation'
+    mission.missionType === 'commutation' ||
+    mission.missionType === 'laser'
 
   let validationConfig: string
   let validationValidator: string
@@ -245,7 +247,9 @@ function formFromMission(mission: AdminMission): MissionForm {
                 ? 'impulse_match'
                 : mission.missionType === 'commutation'
                   ? 'commutation_match'
-                  : 'normalized_text_match'
+                  : mission.missionType === 'laser'
+                    ? 'laser_match'
+                    : 'normalized_text_match'
 
     const acceptedRaw = Array.isArray(cfg.acceptedAnswers)
       ? cfg.acceptedAnswers
@@ -529,6 +533,19 @@ function formToPayload(
         wrongAnswerText: form.contentWrongAnswerText.trim(),
       },
     }
+  } else if (form.missionType === 'laser') {
+    // Laser: контент — только тексты; сетка и лимит живут в профиле
+    // мини-игры и серверной сессии (laserSession).
+    content = {
+      schemaVersion: 1,
+      ui: {
+        label: form.contentLabel.trim(),
+        instruction: form.contentInstruction.trim(),
+        successTitle: form.contentSuccessTitle.trim(),
+        successText: form.contentSuccessText.trim(),
+        wrongAnswerText: form.contentWrongAnswerText.trim(),
+      },
+    }
   } else if (form.missionType === 'team') {
     // Контракт team-контента (content_contract.team): content.ui допускает
     // label, instruction, successTitle, failureText (успех/провал команды).
@@ -556,6 +573,7 @@ function formToPayload(
     form.missionType === 'memory' ||
     form.missionType === 'impulse' ||
     form.missionType === 'commutation' ||
+    form.missionType === 'laser' ||
     // Командная миссия тоже использует структурированные поля контента:
     // Заголовок, Инструкция, Текст при успехе/провале (content.ui).
     form.missionType === 'team'
@@ -572,7 +590,8 @@ function formToPayload(
     form.missionType === 'cipher' ||
     form.missionType === 'memory' ||
     form.missionType === 'impulse' ||
-    form.missionType === 'commutation'
+    form.missionType === 'commutation' ||
+    form.missionType === 'laser'
   // team НЕ попадает в isStructuredValidation: validation-config для команды
   // собирается не из validator-полей, а из JSON (гео-конфиг команды, см.
   // admin_missions._validate_team_mission_config).
@@ -691,6 +710,11 @@ function formToPayload(
       // Commutation: связность схемы сверяется с progress.commutation_session.
       validation_config = {
         validator: 'commutation_match',
+      }
+    } else if (form.missionType === 'laser') {
+      // Laser: траектория луча сверяется с progress.laser_session.
+      validation_config = {
+        validator: 'laser_match',
       }
     } else {
       validation_config = {
@@ -1183,6 +1207,7 @@ export function MissionsSection({
         nextForm.missionType !== 'memory' &&
         nextForm.missionType !== 'impulse' &&
         nextForm.missionType !== 'commutation' &&
+        nextForm.missionType !== 'laser' &&
         nextForm.missionType !== 'team'
       ) {
         nextForm = {
@@ -1694,7 +1719,9 @@ export function MissionsSection({
                             ? 'impulse_match'
                             : nextType === 'commutation'
                               ? 'commutation_match'
-                              : 'normalized_text_match'
+                              : nextType === 'laser'
+                                ? 'laser_match'
+                                : 'normalized_text_match'
                   // Бэкенд требует согласованность: слой team ⟺ тип team
                   // (admin_missions.py). При выборе команды синхронизируем слой.
                   const currentProfile = minigameProfiles.find(
@@ -1725,6 +1752,7 @@ export function MissionsSection({
                   form.missionType !== 'memory' &&
                   form.missionType !== 'impulse' &&
                   form.missionType !== 'commutation' &&
+                  form.missionType !== 'laser' &&
                   form.missionType !== 'team' && (
                     <option value={form.missionType} disabled>
                       {form.missionType} — устаревший тип
@@ -1734,6 +1762,7 @@ export function MissionsSection({
                 <option value="memory">memory — память / пары карточек</option>
                 <option value="impulse">impulse — импульс / последовательность</option>
                 <option value="commutation">commutation — коммутация / плитки-провода</option>
+                <option value="laser">laser — лазер / зеркала и луч</option>
                 <option value="team">team — командная миссия</option>
               </select>
             </label>
@@ -2137,7 +2166,8 @@ export function MissionsSection({
           ) : form.missionType === 'cipher' ||
             form.missionType === 'memory' ||
             form.missionType === 'impulse' ||
-            form.missionType === 'commutation' ? (
+            form.missionType === 'commutation' ||
+            form.missionType === 'laser' ? (
             <>
               <label className="admin-span-2">
                 Заголовок
@@ -2160,7 +2190,8 @@ export function MissionsSection({
               {form.missionType !== 'cipher' &&
                 form.missionType !== 'memory' &&
                 form.missionType !== 'impulse' &&
-                form.missionType !== 'commutation' && (
+                form.missionType !== 'commutation' &&
+                form.missionType !== 'laser' && (
                 <>
                   <label>
                     Количество барабанов
@@ -2240,7 +2271,8 @@ export function MissionsSection({
               {form.missionType !== 'cipher' &&
                 form.missionType !== 'memory' &&
                 form.missionType !== 'impulse' &&
-                form.missionType !== 'commutation' && (
+                form.missionType !== 'commutation' &&
+                form.missionType !== 'laser' && (
                 <div className="admin-validation-list">
                   <div className="admin-section-heading">
                     <h4>Алфавит символов (публичный)</h4>
@@ -2344,7 +2376,8 @@ export function MissionsSection({
             form.missionType === 'cipher' ||
             form.missionType === 'memory' ||
             form.missionType === 'impulse' ||
-            form.missionType === 'commutation' ? (
+            form.missionType === 'commutation' ||
+            form.missionType === 'laser' ? (
             <section className="admin-validation-config">
               <div className="admin-section-heading">
                 <h3>Правила проверки ответа</h3>
@@ -2372,6 +2405,7 @@ export function MissionsSection({
                   <option value="memory_match">memory_match</option>
                   <option value="impulse_match">impulse_match</option>
                   <option value="commutation_match">commutation_match</option>
+                  <option value="laser_match">laser_match</option>
                 </select>
               </label>
 

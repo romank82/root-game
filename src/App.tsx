@@ -23,6 +23,7 @@ import { CipherScreen } from './components/screens/CipherScreen'
 import { MemoryScreen } from './components/screens/MemoryScreen'
 import { ImpulseScreen } from './components/screens/ImpulseScreen'
 import { CommutationScreen } from './components/screens/CommutationScreen'
+import { LaserScreen } from './components/screens/LaserScreen'
 import { RiskScreen } from './components/screens/RiskScreen'
 import { TeamSessionScreen } from './components/screens/TeamSessionScreen'
 import type { MissionLayer } from './constants/missionLayerColors'
@@ -85,7 +86,8 @@ function App() {
       screen !== 'cipher' &&
       screen !== 'memory' &&
       screen !== 'impulse' &&
-      screen !== 'commutation'
+      screen !== 'commutation' &&
+      screen !== 'laser'
     ) {
       setSelectedMissionLayer(null)
     }
@@ -416,6 +418,17 @@ function App() {
 
       {screen === 'memory' && (
         <MemoryScreen
+          missions={missions}
+          onScreenChange={setScreen}
+          onSubmitMission={submitMission}
+          onStartAttempt={startMissionAttempt}
+          onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
+        />
+      )}
+
+      {screen === 'laser' && (
+        <LaserScreen
           missions={missions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}

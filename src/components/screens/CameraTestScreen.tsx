@@ -332,6 +332,10 @@ export function CameraTestScreen({
       onScreenChange('commutation')
       return
     }
+    if (mission.missionType === 'laser') {
+      onScreenChange('laser')
+      return
+    }
     if (mission.missionType === 'memory') {
       onScreenChange('memory')
     }
@@ -375,7 +379,8 @@ export function CameraTestScreen({
               (mission?.missionType === 'cipher' ||
                 mission?.missionType === 'memory' ||
                 mission?.missionType === 'impulse' ||
-                mission?.missionType === 'commutation')
+                mission?.missionType === 'commutation' ||
+                mission?.missionType === 'laser')
                 ? ' is-tappable'
                 : ''
             }`}

@@ -142,7 +142,8 @@ Now the server stores an absolute end moment for the CURRENT attempt:
 - The duration comes from the already issued server-side session
   (`cipher_session.timeLimitSeconds` / `memory_session.time_limit_seconds` /
   `impulse_session.time_limit_seconds` /
-  `commutation_session.time_limit_seconds`, sourced from the published
+  `commutation_session.time_limit_seconds` /
+  `laser_session.time_limit_seconds`, sourced from the published
   `MinigameProfile.settings`).
 - `start-attempt` is idempotent: when the timer is already running, it returns
   the same deadline and does NOT extend it. Re-entering the minigame gives no
