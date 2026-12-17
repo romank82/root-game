@@ -449,6 +449,188 @@ class AdminMissionsApiTests(unittest.TestCase):
             context.exception.detail,
         )
 
+    def test_create_and_update_random_mission_pool(self) -> None:
+        from app.models import MinigameProfile
+
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+
+        suffix = uuid.uuid4().hex[:10]
+        profile_ids = {
+            "cipher": f"random-cipher-{suffix}",
+            "impulse": f"random-impulse-{suffix}",
+            "memory": f"random-memory-{suffix}",
+        }
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_ids["cipher"],
+                    name=f"random-cipher-profile-{suffix}",
+                    game_type="cipher",
+                    settings={"drumCount": 4, "falseChoicesPerDrum": 2},
+                    status="published",
+                )
+            )
+            session.add(
+                MinigameProfile(
+                    id=profile_ids["impulse"],
+                    name=f"random-impulse-profile-{suffix}",
+                    game_type="impulse",
+                    settings={"sequence_length": 3, "node_count": 4},
+                    status="published",
+                )
+            )
+            session.add(
+                MinigameProfile(
+                    id=profile_ids["memory"],
+                    name=f"random-memory-profile-{suffix}",
+                    game_type="memory",
+                    settings={"grid_size": 4, "time_limit_seconds": 60},
+                    status="published",
+                )
+            )
+
+        created = create_admin_mission(
+            _create_payload(
+                season_id=ids["season"],
+                mission_type="random",
+                mission_layer="solo",
+                mission_category="solo",
+                minigame_profile_id=None,
+                random_minigame_profile_ids=[
+                    profile_ids["cipher"],
+                    profile_ids["impulse"],
+                ],
+                content={
+                    "schemaVersion": 1,
+                    "ui": {
+                        "label": "СЛУЧАЙНАЯ",
+                        "instruction": "Повтори мини-игру.",
+                        "successTitle": "Готово",
+                        "successText": "Принято.",
+                        "wrongAnswerText": "Ошибка.",
+                    },
+                },
+                validation_config={"validator": "random_match"},
+            ),
+            request=None,
+            admin=admin,
+        )["mission"]
+
+        self.assertEqual(created["missionType"], "random")
+        self.assertIsNone(created["minigameProfileId"])
+        self.assertEqual(
+            created["randomMinigameProfileIds"],
+            [profile_ids["cipher"], profile_ids["impulse"]],
+        )
+
+        # Один профиль на игру: два cipher-профиля отклоняются.
+        with self.assertRaises(HTTPException) as context:
+            update_admin_mission(
+                created["id"],
+                AdminMissionUpdatePayload(
+                    random_minigame_profile_ids=[
+                        profile_ids["cipher"],
+                        profile_ids["cipher"],
+                    ]
+                ),
+                request=None,
+                admin=admin,
+            )
+        self.assertEqual(context.exception.status_code, 422)
+
+        # Одиночный профиль у random-миссии запрещён.
+        with self.assertRaises(HTTPException) as context:
+            update_admin_mission(
+                created["id"],
+                AdminMissionUpdatePayload(
+                    minigame_profile_id=profile_ids["cipher"]
+                ),
+                request=None,
+                admin=admin,
+            )
+        self.assertEqual(context.exception.status_code, 422)
+
+        # Корректная замена пула (другая игра) сохраняется и сериализуется.
+        updated = update_admin_mission(
+            created["id"],
+            AdminMissionUpdatePayload(
+                random_minigame_profile_ids=[
+                    profile_ids["cipher"],
+                    profile_ids["memory"],
+                ]
+            ),
+            request=None,
+            admin=admin,
+        )["mission"]
+        self.assertEqual(
+            updated["randomMinigameProfileIds"],
+            [profile_ids["cipher"], profile_ids["memory"]],
+        )
+
+
+    def test_publish_random_mission(self) -> None:
+        from app.models import MinigameProfile
+
+        ids = self._references_fixture()
+        admin = self._admin(ids["admin"])
+        targets = self._publication_targets()
+
+        suffix = uuid.uuid4().hex[:10]
+        profile_ids = [f"publish-random-cipher-{suffix}", f"publish-random-impulse-{suffix}"]
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=profile_ids[0],
+                    name=f"publish-random-cipher-profile-{suffix}",
+                    game_type="cipher",
+                    settings={"drumCount": 4, "falseChoicesPerDrum": 2},
+                    status="published",
+                )
+            )
+            session.add(
+                MinigameProfile(
+                    id=profile_ids[1],
+                    name=f"publish-random-impulse-profile-{suffix}",
+                    game_type="impulse",
+                    settings={"sequence_length": 3, "node_count": 4},
+                    status="published",
+                )
+            )
+
+        mission_id = create_admin_mission(
+            _create_payload(
+                season_id=ids["season"],
+                mission_type="random",
+                mission_layer="solo",
+                mission_category="solo",
+                minigame_profile_id=None,
+                random_minigame_profile_ids=profile_ids,
+                geo_zone_id=targets["geo_zone"],
+                ar_object_id=targets["ar_object"],
+                content={
+                    "schemaVersion": 1,
+                    "ui": {"label": "СЛУЧАЙНАЯ"},
+                },
+                validation_config={"validator": "random_match"},
+            ),
+            request=None,
+            admin=admin,
+        )["mission"]["id"]
+        self._complete_translations(mission_id, admin)
+
+        published = publish_admin_mission(
+            mission_id,
+            request=None,
+            admin=admin,
+        )["mission"]
+        self.assertEqual(published["status"], "published")
+        self.assertEqual(
+            published["randomMinigameProfileIds"],
+            profile_ids,
+        )
+
+
     def test_list_missions_season_filter(self) -> None:
         ids = self._references_fixture()
         admin = self._admin(ids["admin"])

@@ -6,7 +6,7 @@
 - `GET /api/v1/engine/bootstrap`
 - `GET /api/v1/engine/me/referral` — карточка рефералки игрока (Sprint Referral R-5), read-only
 - `POST /api/v1/engine/missions/{mission_id}/submit`
-- `POST /api/v1/engine/missions/{mission_id}/start-attempt` — старт серверного таймера текущей попытки мини-игры (cipher/memory/impulse/commutation/laser); идемпотентно; ответ: `missionId`, `attemptDeadlineAt` (ISO или null), `missionStatus`, `bootstrap`
+- `POST /api/v1/engine/missions/{mission_id}/start-attempt` — старт серверного таймера текущей попытки мини-игры (cipher/memory/impulse/commutation/laser; для random — выбранной игры); идемпотентно; ответ: `missionId`, `attemptDeadlineAt` (ISO или null), `missionStatus`, `bootstrap`
 - `GET /api/v1/engine/missions/{mission_id}/qr-payload` — подписанный QR-payload для миссии в `in_progress`
 - `GET /api/v1/engine/fallback-offers`
 - `POST /api/v1/engine/fallback-offers/{offer_id}/purchases`
@@ -33,7 +33,7 @@
 - `POST /api/v1/engine/teams/{team_id}/join-requests/{request_id}/approve` — одобрить заявку
 - `POST /api/v1/engine/teams/{team_id}/join-requests/{request_id}/reject` — отклонить заявку (204)
 
-`GET /api/v1/engine/bootstrap` returns only public player content. Schema and redaction policy for `Segment.content` and `Mission.content` are defined in `docs/segment-content-contract.md`; validation configuration, answers, and server-side award rules are excluded.
+`GET /api/v1/engine/bootstrap` returns only public player content. Schema and redaction policy for `Segment.content` and `Mission.content` are defined in `docs/segment-content-contract.md`; validation configuration, answers, and server-side award rules are excluded. Каждая миссия содержит `minigameType` (эффективная игра; у random — выбранная при взятии, иначе совпадает с `missionType`; `null` у типов без мини-игры), а сессии мини-игр отдаются только для выбранной игры; сам набор профилей random-миссии клиенту не отдаётся.
 
 `GET /api/v1/engine/missions/{mission_id}/qr-payload` (8.6.c) выдаёт
 вызывающему игроку подписанный QR-payload для собственной миссии в статусе
@@ -407,6 +407,12 @@ Response (additive; *Nano — точные значения):
     мини-игры (`_validate_mission_profile_link`) только когда меняются
     `mission_type` или `minigame_profile_id`: правка прочих полей старой
     миссии не блокируется.
+  - `mission_type=random` — случайная мини-игра (только `solo`/`story`, не
+    `team`): миссия хранит `random_minigame_profile_ids` (2..5 id
+    опубликованных профилей, по одному на игру); `minigame_profile_id` у неё
+    `null`, `validation_config.validator = "random_match"`. Набор проверяется
+    при create/PATCH и публикации; сервер выбирает игру равновероятно при
+    взятии и фиксирует её на заход (см. `docs/minigame-random.md`).
   - Категория участия (`mission_category`) определяется форматом:
     `mission_type=team` → `team`, остальные → `solo`. Несовпадение — 422;
     `race`/`co-op` зарезервированы, но рантаймом не реализованы.
@@ -549,9 +555,16 @@ Approval states: `pending`, `approved`, `rejected`, `expired`, `cancelled`,
   (`_resolve_minigame_settings`), их сопровождение не блокируется;
 - у legacy-типов (`text_answer`, `code_repair`) и `team` профиль по типу не
   сверяется — у них другой источник настроек;
-- `PATCH` профиля не даёт сменить `game_type`, если профиль используется
-  миссией (409). Остальные поля опубликованного профиля по-прежнему можно
-  менять.
+- у `random`-миссии набор `random_minigame_profile_ids` обязан содержать
+  минимум два **опубликованных** профиля разных игр (`cipher`/`memory`/
+  `impulse`/`commutation`/`laser`), без повторов; одиночный
+  `minigame_profile_id` запрещён, а набор у обычных миссий должен быть пустым
+  (422). Требование опубликованности перепроверяется при публикации random-
+  миссии;
+- `PATCH` профиля не даёт сменить `game_type` и архивация запрещена, если
+  профиль используется миссией — как одиночной ссылкой
+  `missions.minigame_profile_id`, так и в `random_minigame_profile_ids` (409).
+  Остальные поля опубликованного профиля по-прежнему можно менять.
 
 ---
 

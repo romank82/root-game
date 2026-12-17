@@ -56,7 +56,7 @@ function asText(value: unknown): string | null {
 function parseCommutationContent(
   mission: EngineMission,
 ): CommutationContent | null {
-  if (mission.missionType !== 'commutation') return null
+  if ((mission.minigameType ?? mission.missionType) !== 'commutation') return null
 
   const ui = asRecord(asRecord(mission.content)?.ui)
   const session: CommutationSession = mission.commutationSession ?? null
@@ -134,7 +134,7 @@ export function CommutationScreen({
   const lastSessionKeyRef = useRef<string | null>(null)
 
   const commutationMissions = missions.filter(
-    (mission) => mission.missionType === 'commutation',
+    (mission) => (mission.minigameType ?? mission.missionType) === 'commutation',
   )
   const mission = useActiveMission(
     commutationMissions,

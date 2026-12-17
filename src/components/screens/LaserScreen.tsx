@@ -58,7 +58,7 @@ function asText(value: unknown): string | null {
 }
 
 function parseLaserContent(mission: EngineMission): LaserContent | null {
-  if (mission.missionType !== 'laser') return null
+  if ((mission.minigameType ?? mission.missionType) !== 'laser') return null
 
   const ui = asRecord(asRecord(mission.content)?.ui)
   const session: LaserSession = mission.laserSession ?? null
@@ -160,7 +160,7 @@ export function LaserScreen({
   const lastSessionKeyRef = useRef<string | null>(null)
 
   const laserMissions = missions.filter(
-    (mission) => mission.missionType === 'laser',
+    (mission) => (mission.minigameType ?? mission.missionType) === 'laser',
   )
   const mission = useActiveMission(
     laserMissions,

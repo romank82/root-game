@@ -34,6 +34,7 @@ export type MissionForm = {
   geoZoneId: string
   arObjectId: string
   minigameProfileId: string
+  randomMinigameProfileIds: string[]
   slug: string
   missionType: string
   missionCategory: string
@@ -78,6 +79,15 @@ export type MissionForm = {
   rewards: RewardForm[]
 }
 
+// Игры, доступные для random-миссии (совпадает с backend minigame_types).
+const RANDOM_MINIGAME_GAME_TYPES = [
+  'cipher',
+  'memory',
+  'impulse',
+  'commutation',
+  'laser',
+]
+
 const emptyReward = (): RewardForm => ({
   rewardType: 'currency',
   amount: '1',
@@ -90,6 +100,7 @@ const emptyForm = (): MissionForm => ({
   geoZoneId: '',
   arObjectId: '',
   minigameProfileId: '',
+  randomMinigameProfileIds: [],
   slug: '',
   // Новая миссия — мини-игра cipher (как старые заполненные миссии).
   // text_answer/code_repair — тестовые типы, у игрока для них нет экрана.
@@ -182,8 +193,9 @@ function formFromMission(mission: AdminMission): MissionForm {
   const isImpulse = mission.missionType === 'impulse'
   const isCommutation = mission.missionType === 'commutation'
   const isLaser = mission.missionType === 'laser'
+  const isRandom = mission.missionType === 'random'
   const hasContentObject =
-    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory || isImpulse || isCommutation || isLaser) &&
+    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory || isImpulse || isCommutation || isLaser || isRandom) &&
     mission.content !== null &&
     typeof mission.content === 'object'
   const ui =
@@ -219,7 +231,8 @@ function formFromMission(mission: AdminMission): MissionForm {
     mission.missionType === 'memory' ||
     mission.missionType === 'impulse' ||
     mission.missionType === 'commutation' ||
-    mission.missionType === 'laser'
+    mission.missionType === 'laser' ||
+    mission.missionType === 'random'
 
   let validationConfig: string
   let validationValidator: string
@@ -249,7 +262,9 @@ function formFromMission(mission: AdminMission): MissionForm {
                   ? 'commutation_match'
                   : mission.missionType === 'laser'
                     ? 'laser_match'
-                    : 'normalized_text_match'
+                    : mission.missionType === 'random'
+                      ? 'random_match'
+                      : 'normalized_text_match'
 
     const acceptedRaw = Array.isArray(cfg.acceptedAnswers)
       ? cfg.acceptedAnswers
@@ -294,6 +309,7 @@ function formFromMission(mission: AdminMission): MissionForm {
     geoZoneId: mission.geoZoneId ?? '',
     arObjectId: mission.arObjectId ?? '',
     minigameProfileId: mission.minigameProfileId ?? '',
+    randomMinigameProfileIds: mission.randomMinigameProfileIds ?? [],
     slug: mission.slug,
     missionType: mission.missionType,
     // Категория участия определяется форматом миссии (backend проверяет
@@ -320,7 +336,7 @@ function formFromMission(mission: AdminMission): MissionForm {
     contentSuccessTitle: uiEntry('successTitle'),
     contentSuccessText: uiEntry('successText'),
     contentInstruction:
-      isCodeRepair || isCipher || isTeam || isMemory
+      isCodeRepair || isCipher || isTeam || isMemory || isImpulse || isCommutation || isLaser || isRandom
         ? uiEntry('instruction')
         : '',
     contentBlocks:
@@ -330,7 +346,7 @@ function formFromMission(mission: AdminMission): MissionForm {
     contentWrongAnswerText:
       isTeam
         ? (uiEntry('failureText') || uiEntry('wrongAnswerText'))
-        : isCodeRepair || isCipher || isMemory
+        : isCodeRepair || isCipher || isMemory || isImpulse || isCommutation || isLaser || isRandom
           ? uiEntry('wrongAnswerText')
           : '',
     contentDrumCount:
@@ -436,6 +452,15 @@ function formToPayload(
     reward_value: reward.rewardType === 'currency' ? { currency: 'ROOT' } : {},
     sort_order: Number(reward.sortOrder || 0),
   }))
+
+  if (
+    form.missionType === 'random' &&
+    form.randomMinigameProfileIds.length < 2
+  ) {
+    throw new Error(
+      'Для случайной миссии выберите минимум два профиля мини-игр.',
+    )
+  }
 
   let content: Record<string, unknown>
   if (form.missionType === 'text_answer') {
@@ -546,6 +571,19 @@ function formToPayload(
         wrongAnswerText: form.contentWrongAnswerText.trim(),
       },
     }
+  } else if (form.missionType === 'random') {
+    // Random: общие тексты; конкретная игра и её настройки выбираются сервером
+    // из набора профилей миссии.
+    content = {
+      schemaVersion: 1,
+      ui: {
+        label: form.contentLabel.trim(),
+        instruction: form.contentInstruction.trim(),
+        successTitle: form.contentSuccessTitle.trim(),
+        successText: form.contentSuccessText.trim(),
+        wrongAnswerText: form.contentWrongAnswerText.trim(),
+      },
+    }
   } else if (form.missionType === 'team') {
     // Контракт team-контента (content_contract.team): content.ui допускает
     // label, instruction, successTitle, failureText (успех/провал команды).
@@ -574,6 +612,7 @@ function formToPayload(
     form.missionType === 'impulse' ||
     form.missionType === 'commutation' ||
     form.missionType === 'laser' ||
+    form.missionType === 'random' ||
     // Командная миссия тоже использует структурированные поля контента:
     // Заголовок, Инструкция, Текст при успехе/провале (content.ui).
     form.missionType === 'team'
@@ -591,7 +630,8 @@ function formToPayload(
     form.missionType === 'memory' ||
     form.missionType === 'impulse' ||
     form.missionType === 'commutation' ||
-    form.missionType === 'laser'
+    form.missionType === 'laser' ||
+    form.missionType === 'random'
   // team НЕ попадает в isStructuredValidation: validation-config для команды
   // собирается не из validator-полей, а из JSON (гео-конфиг команды, см.
   // admin_missions._validate_team_mission_config).
@@ -716,6 +756,11 @@ function formToPayload(
       validation_config = {
         validator: 'laser_match',
       }
+    } else if (form.missionType === 'random') {
+      // Random: валидатор выбранной игры определяется сервером по сессии.
+      validation_config = {
+        validator: 'random_match',
+      }
     } else {
       validation_config = {
         validator: 'normalized_text_match',
@@ -732,7 +777,12 @@ function formToPayload(
     season_id: form.seasonId.trim(),
     geo_zone_id: form.geoZoneId.trim() || null,
     ar_object_id: form.arObjectId.trim() || null,
-    minigame_profile_id: form.minigameProfileId.trim() || null,
+    minigame_profile_id:
+      form.missionType === 'random'
+        ? null
+        : form.minigameProfileId.trim() || null,
+    random_minigame_profile_ids:
+      form.missionType === 'random' ? form.randomMinigameProfileIds : [],
     mission_type: form.missionType.trim(),
     mission_category: form.missionCategory,
     mission_layer: form.missionLayer,
@@ -1208,6 +1258,7 @@ export function MissionsSection({
         nextForm.missionType !== 'impulse' &&
         nextForm.missionType !== 'commutation' &&
         nextForm.missionType !== 'laser' &&
+        nextForm.missionType !== 'random' &&
         nextForm.missionType !== 'team'
       ) {
         nextForm = {
@@ -1645,47 +1696,121 @@ export function MissionsSection({
               </select>
             </label>
 
-            <label>
-              Профиль мини-игры *
-              <select
-                value={form.minigameProfileId}
-                disabled={!canWrite}
-                onChange={(event) =>
-                  setDraftForm({ ...form, minigameProfileId: event.target.value })
-                }
-              >
-                <option value="">— не выбрано —</option>
-                {form.minigameProfileId &&
-                  !minigameProfiles.some(
-                    (p) => p.id === form.minigameProfileId,
-                  ) && (
-                    <option value={form.minigameProfileId}>
-                      (нет в списке: {form.minigameProfileId})
-                    </option>
-                  )}
-                {minigameProfiles
-                  .filter(
-                    (p) =>
-                      p.status === 'published' &&
-                      // Командная миссия — всегда шифр (geo_team_contract:
-                      // activation.challengeType === 'cipher'), поэтому для
-                      // missionType 'team' показываем cipher-профили.
-                      (form.missionType === 'team'
-                        ? p.gameType === 'cipher'
-                        : p.gameType === form.missionType),
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.gameType}
-                    </option>
-                  ))}
-              </select>
-              {form.missionType === 'team' && (
+            {form.missionType === 'random' ? (
+              <div className="admin-span-2">
+                <div className="admin-section-heading">
+                  <h4>Игры для случайного выбора *</h4>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {minigameProfiles
+                    .filter(
+                      (p) =>
+                        form.randomMinigameProfileIds.includes(p.id) ||
+                        (p.status === 'published' &&
+                          RANDOM_MINIGAME_GAME_TYPES.includes(p.gameType)),
+                    )
+                    .map((p) => {
+                      const checked = form.randomMinigameProfileIds.includes(p.id)
+                      return (
+                        <label
+                          key={p.id}
+                          style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!canWrite}
+                            onChange={() => {
+                              if (checked) {
+                                setDraftForm({
+                                  ...form,
+                                  randomMinigameProfileIds:
+                                    form.randomMinigameProfileIds.filter(
+                                      (id) => id !== p.id,
+                                    ),
+                                })
+                                return
+                              }
+                              // Один профиль на игру: при выборе нового
+                              // снимаем уже отмеченный профиль того же gameType.
+                              const sameGameIds = minigameProfiles
+                                .filter(
+                                  (candidate) =>
+                                    form.randomMinigameProfileIds.includes(
+                                      candidate.id,
+                                    ) &&
+                                    candidate.gameType === p.gameType,
+                                )
+                                .map((candidate) => candidate.id)
+                              setDraftForm({
+                                ...form,
+                                randomMinigameProfileIds: [
+                                  ...form.randomMinigameProfileIds.filter(
+                                    (id) => !sameGameIds.includes(id),
+                                  ),
+                                  p.id,
+                                ],
+                              })
+                            }}
+                          />
+                          {p.name} · {p.gameType}
+                          {p.status !== 'published' ? ` [${p.status}]` : ''}
+                        </label>
+                      )
+                    })}
+                </div>
                 <small className="admin-muted">
-                  Для командной миссии используется профиль шифра (cipher).
+                  Отметьте минимум два профиля, по одному на игру. Игра
+                  выбирается один раз при взятии миссии и не меняется между
+                  попытками.
                 </small>
-              )}
-            </label>
+              </div>
+            ) : (
+              <label>
+                Профиль мини-игры *
+                <select
+                  value={form.minigameProfileId}
+                  disabled={!canWrite}
+                  onChange={(event) =>
+                    setDraftForm({
+                      ...form,
+                      minigameProfileId: event.target.value,
+                    })
+                  }
+                >
+                  <option value="">— не выбрано —</option>
+                  {form.minigameProfileId &&
+                    !minigameProfiles.some(
+                      (p) => p.id === form.minigameProfileId,
+                    ) && (
+                      <option value={form.minigameProfileId}>
+                        (нет в списке: {form.minigameProfileId})
+                      </option>
+                    )}
+                  {minigameProfiles
+                    .filter(
+                      (p) =>
+                        p.status === 'published' &&
+                        // Командная миссия — всегда шифр (geo_team_contract:
+                        // activation.challengeType === 'cipher'), поэтому для
+                        // missionType 'team' показываем cipher-профили.
+                        (form.missionType === 'team'
+                          ? p.gameType === 'cipher'
+                          : p.gameType === form.missionType),
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.gameType}
+                      </option>
+                    ))}
+                </select>
+                {form.missionType === 'team' && (
+                  <small className="admin-muted">
+                    Для командной миссии используется профиль шифра (cipher).
+                  </small>
+                )}
+              </label>
+            )}
 
             <label>
               Slug (генерируется из названия)
@@ -1721,7 +1846,9 @@ export function MissionsSection({
                               ? 'commutation_match'
                               : nextType === 'laser'
                                 ? 'laser_match'
-                                : 'normalized_text_match'
+                                : nextType === 'random'
+                                  ? 'random_match'
+                                  : 'normalized_text_match'
                   // Бэкенд требует согласованность: слой team ⟺ тип team
                   // (admin_missions.py). При выборе команды синхронизируем слой.
                   const currentProfile = minigameProfiles.find(
@@ -1737,7 +1864,11 @@ export function MissionsSection({
                     ...form,
                     missionType: nextType,
                     missionLayer:
-                      nextType === 'team' ? 'team' : form.missionLayer,
+                      nextType === 'team'
+                        ? 'team'
+                        : form.missionLayer === 'team'
+                          ? 'solo'
+                          : form.missionLayer,
                     missionCategory: nextType === 'team' ? 'team' : 'solo',
                     // Профиль другого типа/статуса backend отклонит при
                     // сохранении — сбрасываем выбор, чтобы админ выбрал новый.
@@ -1745,6 +1876,10 @@ export function MissionsSection({
                       ? form.minigameProfileId
                       : '',
                     validationValidator: defaultValidator,
+                    randomMinigameProfileIds:
+                      nextType === 'random'
+                        ? form.randomMinigameProfileIds
+                        : [],
                   })
                 }}
               >
@@ -1753,6 +1888,7 @@ export function MissionsSection({
                   form.missionType !== 'impulse' &&
                   form.missionType !== 'commutation' &&
                   form.missionType !== 'laser' &&
+                  form.missionType !== 'random' &&
                   form.missionType !== 'team' && (
                     <option value={form.missionType} disabled>
                       {form.missionType} — устаревший тип
@@ -1763,6 +1899,7 @@ export function MissionsSection({
                 <option value="impulse">impulse — импульс / последовательность</option>
                 <option value="commutation">commutation — коммутация / плитки-провода</option>
                 <option value="laser">laser — лазер / зеркала и луч</option>
+                <option value="random">random — случайная мини-игра</option>
                 <option value="team">team — командная миссия</option>
               </select>
             </label>
@@ -1816,6 +1953,8 @@ export function MissionsSection({
                     minigameProfileId: profileMatches
                       ? form.minigameProfileId
                       : '',
+                    randomMinigameProfileIds:
+                      nextType === 'random' ? form.randomMinigameProfileIds : [],
                   })
                 }}
               >
@@ -2167,7 +2306,8 @@ export function MissionsSection({
             form.missionType === 'memory' ||
             form.missionType === 'impulse' ||
             form.missionType === 'commutation' ||
-            form.missionType === 'laser' ? (
+            form.missionType === 'laser' ||
+            form.missionType === 'random' ? (
             <>
               <label className="admin-span-2">
                 Заголовок
@@ -2191,7 +2331,8 @@ export function MissionsSection({
                 form.missionType !== 'memory' &&
                 form.missionType !== 'impulse' &&
                 form.missionType !== 'commutation' &&
-                form.missionType !== 'laser' && (
+                form.missionType !== 'laser' &&
+                form.missionType !== 'random' && (
                 <>
                   <label>
                     Количество барабанов
@@ -2272,7 +2413,8 @@ export function MissionsSection({
                 form.missionType !== 'memory' &&
                 form.missionType !== 'impulse' &&
                 form.missionType !== 'commutation' &&
-                form.missionType !== 'laser' && (
+                form.missionType !== 'laser' &&
+                form.missionType !== 'random' && (
                 <div className="admin-validation-list">
                   <div className="admin-section-heading">
                     <h4>Алфавит символов (публичный)</h4>
@@ -2377,7 +2519,8 @@ export function MissionsSection({
             form.missionType === 'memory' ||
             form.missionType === 'impulse' ||
             form.missionType === 'commutation' ||
-            form.missionType === 'laser' ? (
+            form.missionType === 'laser' ||
+            form.missionType === 'random' ? (
             <section className="admin-validation-config">
               <div className="admin-section-heading">
                 <h3>Правила проверки ответа</h3>
@@ -2406,6 +2549,7 @@ export function MissionsSection({
                   <option value="impulse_match">impulse_match</option>
                   <option value="commutation_match">commutation_match</option>
                   <option value="laser_match">laser_match</option>
+                  <option value="random_match">random_match</option>
                 </select>
               </label>
 

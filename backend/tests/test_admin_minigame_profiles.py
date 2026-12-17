@@ -537,6 +537,84 @@ class AdminMinigameProfilesTests(unittest.TestCase):
         self.assertIn("используется миссией", caught.exception.detail)
         self.assertEqual(self._load_profile(created["id"]).status, "published")
 
+    def test_random_pool_profile_cannot_be_archived_or_retyped(self) -> None:
+        from app.models import Mission, Season
+
+        admin = self._make_admin()
+        self._grant(admin.id, MINIGAME_PROFILES_MANAGE_PERMISSION)
+        first = self._create(
+            admin,
+            name=f"random-pool-cipher-{uuid.uuid4().hex[:8]}",
+            game_type="cipher",
+        )
+        second = self._create(
+            admin,
+            name=f"random-pool-impulse-{uuid.uuid4().hex[:8]}",
+            game_type="impulse",
+            settings={"sequence_length": 3, "node_count": 4},
+        )
+        publish_admin_minigame_profile(
+            profile_id=first["id"], request=self._request(), admin=admin
+        )
+        publish_admin_minigame_profile(
+            profile_id=second["id"], request=self._request(), admin=admin
+        )
+
+        suffix = uuid.uuid4().hex
+        season_id = f"season-{suffix}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                Season(
+                    id=season_id,
+                    slug=f"season-{suffix}",
+                    title="Random pool reference season",
+                    status="draft",
+                    sort_order=1,
+                )
+            )
+            session.flush()
+            session.add(
+                Mission(
+                    id=f"mission-{suffix}",
+                    season_id=season_id,
+                    slug=f"mission-{suffix}",
+                    mission_type="random",
+                    mission_category="solo",
+                    mission_layer="solo",
+                    random_minigame_profile_ids=[first["id"], second["id"]],
+                    title="Random pool reference mission",
+                    content={"schemaVersion": 1},
+                    validation_config={"validator": "random_match"},
+                    status="draft",
+                    sort_order=1,
+                )
+            )
+
+        with self.assertRaises(HTTPException) as caught:
+            archive_admin_minigame_profile(
+                profile_id=first["id"],
+                request=self._request(),
+                admin=admin,
+            )
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertIn("используется миссией", caught.exception.detail)
+
+        with self.assertRaises(HTTPException) as caught:
+            update_admin_minigame_profile(
+                profile_id=first["id"],
+                payload=AdminMinigameProfileUpdatePayload(
+                    game_type="memory",
+                    settings={"grid_size": 4, "time_limit_seconds": 60},
+                ),
+                request=self._request(),
+                admin=admin,
+            )
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertIn("game_type", caught.exception.detail)
+        self.assertEqual(self._load_profile(first["id"]).status, "published")
+        self.assertEqual(self._load_profile(first["id"]).game_type, "cipher")
+
+
     def test_publish_without_settings_422(self) -> None:
         admin = self._make_admin()
         self._grant(admin.id, MINIGAME_PROFILES_MANAGE_PERMISSION)

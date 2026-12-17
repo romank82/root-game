@@ -315,28 +315,39 @@ export function CameraTestScreen({
   const is3DScene =
     objectType === 'root_logo' || objectType === 'quantum_shield'
 
-  // Тап по кубу открывает мини-игру миссии: cipher (кодовый замок) или
-  // memory (пары карточек, Sprint Memory-2b). Остальные типы — без мини-игры.
+  // Эффективная мини-игра: у random-миссии — выбранная при accept игра
+  // (mission.minigameType), у обычной — совпадает с missionType.
+  const miniGameType = mission
+    ? (mission.minigameType ?? mission.missionType)
+    : null
+  const isMiniGame =
+    miniGameType === 'cipher' ||
+    miniGameType === 'memory' ||
+    miniGameType === 'impulse' ||
+    miniGameType === 'commutation' ||
+    miniGameType === 'laser'
+
+  // Тап по кубу открывает мини-игру миссии. Остальные типы — без мини-игры.
   const handleCubeTap = () => {
     if (!isNear || !isCentered) return
-    if (!mission) return
-    if (mission.missionType === 'cipher') {
+    if (!mission || !isMiniGame) return
+    if (miniGameType === 'cipher') {
       onScreenChange('cipher')
       return
     }
-    if (mission.missionType === 'impulse') {
+    if (miniGameType === 'impulse') {
       onScreenChange('impulse')
       return
     }
-    if (mission.missionType === 'commutation') {
+    if (miniGameType === 'commutation') {
       onScreenChange('commutation')
       return
     }
-    if (mission.missionType === 'laser') {
+    if (miniGameType === 'laser') {
       onScreenChange('laser')
       return
     }
-    if (mission.missionType === 'memory') {
+    if (miniGameType === 'memory') {
       onScreenChange('memory')
     }
   }
@@ -376,11 +387,7 @@ export function CameraTestScreen({
             className={`ar-cube-world${isCentered ? ' is-centered' : ''}${
               isNear &&
               isCentered &&
-              (mission?.missionType === 'cipher' ||
-                mission?.missionType === 'memory' ||
-                mission?.missionType === 'impulse' ||
-                mission?.missionType === 'commutation' ||
-                mission?.missionType === 'laser')
+              isMiniGame
                 ? ' is-tappable'
                 : ''
             }`}

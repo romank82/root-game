@@ -237,6 +237,28 @@ def _validate_game_type(game_type: str) -> None:
         )
 
 
+def _profile_used_by_mission_id(
+    session: Session,
+    profile_id: str,
+) -> str | None:
+    """id миссии, использующей профиль (одиночная ссылка или random-пул)."""
+    used = session.scalar(
+        select(Mission.id)
+        .where(Mission.minigame_profile_id == profile_id)
+        .limit(1)
+    )
+    if used is not None:
+        return used
+    random_missions = session.scalars(
+        select(Mission).where(Mission.mission_type == "random")
+    )
+    for mission in random_missions:
+        ids = mission.random_minigame_profile_ids or []
+        if isinstance(ids, list) and profile_id in ids:
+            return mission.id
+    return None
+
+
 def _serialize(profile: MinigameProfile) -> dict[str, Any]:
     return {
         "id": profile.id,
@@ -398,10 +420,8 @@ def update_admin_minigame_profile(
 
         if payload.game_type is not None:
             if payload.game_type != profile.game_type:
-                used_by_mission = session.scalar(
-                    select(Mission.id)
-                    .where(Mission.minigame_profile_id == profile.id)
-                    .limit(1)
+                used_by_mission = _profile_used_by_mission_id(
+                    session, profile.id
                 )
                 if used_by_mission is not None:
                     raise HTTPException(
@@ -504,11 +524,7 @@ def archive_admin_minigame_profile(
                 status_code=422, detail="Профиль уже архивирован."
             )
 
-        used_by_mission = session.scalar(
-            select(Mission.id)
-            .where(Mission.minigame_profile_id == profile.id)
-            .limit(1)
-        )
+        used_by_mission = _profile_used_by_mission_id(session, profile.id)
         if used_by_mission is not None:
             raise HTTPException(
                 status_code=409,

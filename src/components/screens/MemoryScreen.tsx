@@ -77,7 +77,7 @@ function asNumber(
 // ---------- Парсинг сессии ----------
 
 function parseMemoryContent(mission: EngineMission): MemoryContent | null {
-  if (mission.missionType !== 'memory') return null
+  if ((mission.minigameType ?? mission.missionType) !== 'memory') return null
 
   const ui = asRecord(asRecord(mission.content)?.ui)
   const session: MemorySession = mission.memorySession ?? null
@@ -162,7 +162,7 @@ export function MemoryScreen({
 
   // Единый выбор активной миссии (ближайшая in_progress со spawn) среди миссий
   // именно типа memory — фильтруем ДО выбора.
-  const memoryMissions = missions.filter((m) => m.missionType === 'memory')
+  const memoryMissions = missions.filter((m) => (m.minigameType ?? m.missionType) === 'memory')
   const mission = useActiveMission(
     memoryMissions,
     null,

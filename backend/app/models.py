@@ -135,6 +135,14 @@ class Mission(TimestampMixin, Base):
         nullable=True,
         index=True,
     )
+    # Случайная мини-игра (mission_type="random"): JSON-список id профилей,
+    # по одному на игру. При взятии миссии сервер равновероятно выбирает один
+    # профиль и фиксирует игру на весь заход (progress.random_minigame).
+    random_minigame_profile_ids: Mapped[list] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
     slug: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     mission_type: Mapped[str] = mapped_column(String(64), nullable=False)
     mission_category: Mapped[str] = mapped_column(

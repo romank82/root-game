@@ -36,6 +36,9 @@ export type EngineMission = {
   id: string
   slug: string
   missionType: 'text_answer' | 'code_repair' | string
+  // Эффективная мини-игра: у random-миссии — выбранная при взятии игра;
+  // null у типов без мини-игры и у random до первого accept.
+  minigameType?: string | null
   missionLayer: string
   title: string
   description: string

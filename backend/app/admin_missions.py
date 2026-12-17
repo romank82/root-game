@@ -17,6 +17,7 @@ from app.geo_team_contract import (
     validate_team_mission_validation_config,
 )
 from app.mission_categories import is_valid_category
+from app.minigame_types import MINIGAME_MISSION_TYPES
 from app.models import (
     AdminAuditLog,
     AdminUser,
@@ -163,6 +164,102 @@ def _validate_mission_profile_link(
         )
 
 
+def _validate_random_minigame_pool(
+    session: Session,
+    mission_type: str,
+    *,
+    single_profile_id: str | None,
+    profile_ids: list[str] | None,
+    require_published: bool = True,
+) -> None:
+    """Проверить набор профилей random-миссии.
+
+    Random-миссия хранит 2..5 опубликованных профилей, по одному на игру.
+    Одиночный minigame_profile_id для неё запрещён; у обычных миссий набор
+    должен быть пустым.
+    """
+    normalized_type = (mission_type or "").strip()
+    ids = list(profile_ids or [])
+    if normalized_type != "random":
+        if ids:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "random_minigame_profile_ids допустим только для "
+                    "random-миссии."
+                ),
+            )
+        return
+
+    if single_profile_id:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Для random-миссии не используйте minigame_profile_id: "
+                "выберите набор профилей в random_minigame_profile_ids."
+            ),
+        )
+    if len(ids) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Для random-миссии выберите минимум два профиля мини-игр.",
+        )
+    if len(ids) > len(MINIGAME_MISSION_TYPES):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Для random-миссии можно выбрать не больше "
+                f"{len(MINIGAME_MISSION_TYPES)} профилей."
+            ),
+        )
+    if len(set(ids)) != len(ids):
+        raise HTTPException(
+            status_code=422,
+            detail="Профили мини-игр в random-миссии не должны повторяться.",
+        )
+
+    game_types: set[str] = set()
+    for profile_id in ids:
+        if not isinstance(profile_id, str) or not profile_id:
+            raise HTTPException(
+                status_code=422,
+                detail="Некорректный id профиля в random-миссии.",
+            )
+        profile = session.get(MinigameProfile, profile_id)
+        if profile is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Указанный профиль мини-игры (random_minigame_profile_ids) "
+                    "не существует."
+                ),
+            )
+        if require_published and profile.status != "published":
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Профиль мини-игры в random-миссии должен быть опубликован."
+                ),
+            )
+        if profile.game_type not in MINIGAME_MISSION_TYPES:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Профиль типа {profile.game_type} нельзя использовать "
+                    "в random-миссии."
+                ),
+            )
+        if profile.game_type in game_types:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "В random-миссии допускается только один профиль на "
+                    "одну игру."
+                ),
+            )
+        game_types.add(profile.game_type)
+
+
 def _validate_team_mission_config(validation_config: Any) -> None:
     """Validate protected team CMS data without echoing it in an API error."""
     try:
@@ -218,6 +315,7 @@ class AdminMissionCreatePayload(BaseModel):
     geo_zone_id: str | None = Field(default=None, max_length=64)
     ar_object_id: str | None = Field(default=None, max_length=64)
     minigame_profile_id: str | None = Field(default=None, max_length=64)
+    random_minigame_profile_ids: list[str] = Field(default_factory=list)
     slug: str | None = Field(default=None, min_length=3, max_length=128)
     mission_type: str = Field(min_length=1, max_length=64)
     mission_category: str = Field(default="solo", min_length=1, max_length=32)
@@ -250,6 +348,7 @@ class AdminMissionUpdatePayload(BaseModel):
     geo_zone_id: str | None = Field(default=None, max_length=64)
     ar_object_id: str | None = Field(default=None, max_length=64)
     minigame_profile_id: str | None = Field(default=None, max_length=64)
+    random_minigame_profile_ids: list[str] | None = None
     slug: str | None = Field(default=None, min_length=3, max_length=128)
     mission_type: str | None = Field(default=None, min_length=1, max_length=64)
     mission_category: str | None = Field(default=None, max_length=32)
@@ -324,6 +423,9 @@ def _serialize_mission(
         "geoZoneId": mission.geo_zone_id,
         "arObjectId": mission.ar_object_id,
         "minigameProfileId": mission.minigame_profile_id,
+        "randomMinigameProfileIds": list(
+            mission.random_minigame_profile_ids or []
+        ),
         "slug": mission.slug,
         "missionType": mission.mission_type,
         "missionCategory": mission.mission_category,
@@ -816,7 +918,20 @@ def _validate_for_publish(
     # обязателен. Legacy-published без профиля не ломаем задним числом, но любая
     # новая публикация / редактирование content или validation_config требует
     # профиль (см. docs/roadmap-detailed.md, расхождение №2).
-    if mission.mission_type in ("cipher", "memory", "impulse", "commutation", "laser"):
+    if mission.mission_type == "random":
+        _validate_random_minigame_pool(
+            session,
+            mission.mission_type,
+            single_profile_id=mission.minigame_profile_id,
+            profile_ids=mission.random_minigame_profile_ids,
+        )
+    elif mission.mission_type in (
+        "cipher",
+        "memory",
+        "impulse",
+        "commutation",
+        "laser",
+    ):
         _validate_mission_profile_link(
             session,
             mission.mission_type,
@@ -865,6 +980,7 @@ def _validate_for_publish(
             "impulse": "impulse_match",
             "commutation": "commutation_match",
             "laser": "laser_match",
+            "random": "random_match",
         }
         expected_validator = expected_validator_by_type.get(mission.mission_type)
         if expected_validator is not None and validator != expected_validator:
@@ -965,7 +1081,13 @@ def _validate_for_publish(
                                 ),
                             )
 
-        elif validator in ("memory_match", "impulse_match", "commutation_match", "laser_match"):
+        elif validator in (
+            "memory_match",
+            "impulse_match",
+            "commutation_match",
+            "laser_match",
+            "random_match",
+        ):
             # Memory/impulse валидируются по серверной сессии при проверке
             # ответа; настраиваемых полей в validation_config нет — no-op.
             pass
@@ -976,7 +1098,7 @@ def _validate_for_publish(
                 detail=(
                     "Миссию нельзя опубликовать: validation_config.validator "
                     "должен быть normalized_text_match, ordered_blocks_match, "
-                    "cipher_match, memory_match, impulse_match, commutation_match или laser_match."
+                    "cipher_match, memory_match, impulse_match, commutation_match, laser_match или random_match."
                 ),
             )
 
@@ -1113,6 +1235,12 @@ def create_admin_mission(
             payload.mission_type,
             payload.minigame_profile_id,
         )
+        _validate_random_minigame_pool(
+            session,
+            payload.mission_type,
+            single_profile_id=payload.minigame_profile_id,
+            profile_ids=payload.random_minigame_profile_ids,
+        )
         _validate_unlock_chain(
             session,
             mission_id=None,
@@ -1134,6 +1262,7 @@ def create_admin_mission(
             geo_zone_id=payload.geo_zone_id,
             ar_object_id=payload.ar_object_id,
             minigame_profile_id=payload.minigame_profile_id,
+            random_minigame_profile_ids=list(payload.random_minigame_profile_ids or []),
             slug=slug,
             mission_type=payload.mission_type.strip(),
             mission_category=payload.mission_category,
@@ -1235,6 +1364,12 @@ def update_admin_mission(
             mission.minigame_profile_id = updates["minigame_profile_id"]
             changed_fields.append("minigameProfileId")
 
+        if "random_minigame_profile_ids" in updates:
+            mission.random_minigame_profile_ids = list(
+                updates["random_minigame_profile_ids"] or []
+            )
+            changed_fields.append("randomMinigameProfileIds")
+
         _validate_references(
             session,
             season_id=mission.season_id,
@@ -1313,9 +1448,19 @@ def update_admin_mission(
             _validate_mission_category_consistency(
                 mission.mission_type, mission.mission_category
             )
-        if {"mission_type", "minigame_profile_id"} & set(updates):
+        if {
+            "mission_type",
+            "minigame_profile_id",
+            "random_minigame_profile_ids",
+        } & set(updates):
             _validate_mission_profile_link(
                 session, mission.mission_type, mission.minigame_profile_id
+            )
+            _validate_random_minigame_pool(
+                session,
+                mission.mission_type,
+                single_profile_id=mission.minigame_profile_id,
+                profile_ids=mission.random_minigame_profile_ids,
             )
 
         if "rewards" in updates:

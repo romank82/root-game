@@ -28,6 +28,7 @@ export type AdminMission = {
   arObjectId: string | null
   // Backend admin API пока не отдаёт это поле (шаг 8.17.5), поэтому поле optional.
   minigameProfileId?: string | null
+  randomMinigameProfileIds?: string[]
   slug: string
   missionType: string
   missionCategory: string
@@ -55,6 +56,7 @@ export type AdminMissionPayload = {
   geo_zone_id?: string | null
   ar_object_id?: string | null
   minigame_profile_id?: string | null
+  random_minigame_profile_ids?: string[]
   slug?: string
   mission_type: string
   mission_category?: string

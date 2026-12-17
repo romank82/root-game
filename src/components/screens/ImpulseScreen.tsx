@@ -74,7 +74,7 @@ function asNumber(
 }
 
 function parseImpulseContent(mission: EngineMission): ImpulseContent | null {
-  if (mission.missionType !== 'impulse') return null
+  if ((mission.minigameType ?? mission.missionType) !== 'impulse') return null
 
   const ui = asRecord(asRecord(mission.content)?.ui)
   const session: ImpulseSession = mission.impulseSession ?? null
@@ -157,7 +157,7 @@ export function ImpulseScreen({
   const startedAttemptKeyRef = useRef<string | null>(null)
   const lastSessionKeyRef = useRef<string | null>(null)
 
-  const impulseMissions = missions.filter((m) => m.missionType === 'impulse')
+  const impulseMissions = missions.filter((m) => (m.minigameType ?? m.missionType) === 'impulse')
   const mission = useActiveMission(
     impulseMissions,
     null,

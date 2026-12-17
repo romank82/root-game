@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 from datetime import datetime, timedelta, timezone
 import time
 from typing import Any
@@ -53,6 +54,7 @@ from app.models import (
 )
 
 from app.minigame_handlers import CIPHER_ALPHABET, get_handler
+from app.minigame_types import MINIGAME_MISSION_TYPES
 
 ROOT_CURRENCY = "ROOT"
 
@@ -581,14 +583,13 @@ def _synchronize_player_missions(
                 continue
             # Новая попытка: свежая сессия. Таймер новой попытки стартует
             # только при следующем открытии мини-игры (start-attempt).
-            _sync_handler = get_handler(mission.mission_type)
-            _sync_session_key = _minigame_session_progress_key(mission.mission_type)
-            if _sync_handler is not None and _sync_session_key is not None:
-                _sync_settings = _resolve_minigame_settings(session, mission)
-                _sync_new_session = _sync_handler.generate_session(_sync_settings)
-                _sync_progress = dict(player_mission.progress or {})
-                _sync_progress[_sync_session_key] = _sync_new_session
-                player_mission.progress = _sync_progress
+            # Для random-миссии сохраняется выбранная при accept игра.
+            _generate_minigame_session(
+                session,
+                mission,
+                player_mission,
+                force_new_random=False,
+            )
             player_mission.attempt_deadline_at = None
 
         # expired + cooldown, консистентно с completed-веткой:
@@ -1117,6 +1118,12 @@ def _build_bootstrap(
                 "id": mission.id,
                 "slug": mission.slug,
                 "missionType": mission.mission_type,
+                # Эффективная мини-игра для экрана: у random-миссии — выбранная
+                # при accept игра, у обычной — совпадает с missionType.
+                "minigameType": _effective_minigame_type(
+                    mission,
+                    progress[mission.id].progress,
+                ),
                 "missionLayer": mission.mission_layer,
                 "title": (
                     _resolve_mission_translation(mission, lang)["title"]
@@ -1321,7 +1328,7 @@ def _serialize_cipher_session_for_bootstrap(
     показывается игроку на экране. Проверка ответа при submit всё равно
     выполняется на сервере по progress.cipher_session.
     """
-    if mission.mission_type != "cipher":
+    if _effective_minigame_type(mission, player_mission.progress) != "cipher":
         return None
     session_data = (player_mission.progress or {}).get("cipher_session")
     if not isinstance(session_data, dict):
@@ -1349,7 +1356,7 @@ def _serialize_memory_session_for_bootstrap(
     сервер сверяет порядок открытий по progress.memory_session. Ключи ответа —
     camelCase, как у cipherSession (стиль публичного bootstrap).
     """
-    if mission.mission_type != "memory":
+    if _effective_minigame_type(mission, player_mission.progress) != "memory":
         return None
     session_data = (player_mission.progress or {}).get("memory_session")
     if not isinstance(session_data, dict):
@@ -1377,7 +1384,7 @@ def _serialize_impulse_session_for_bootstrap(
     у cipher). Сервер сверяет ответ с progress.impulse_session, поэтому клиент
     не может подменить проверку.
     """
-    if mission.mission_type != "impulse":
+    if _effective_minigame_type(mission, player_mission.progress) != "impulse":
         return None
     session_data = (player_mission.progress or {}).get("impulse_session")
     if not isinstance(session_data, dict):
@@ -1406,7 +1413,7 @@ def _serialize_commutation_session_for_bootstrap(
     base — рёбра-маски остовного дерева; startRotation — перемешанные повороты.
     Решение (повороты, соединяющие IN→OUT) клиенту не отдаётся.
     """
-    if mission.mission_type != "commutation":
+    if _effective_minigame_type(mission, player_mission.progress) != "commutation":
         return None
     session_data = (player_mission.progress or {}).get("commutation_session")
     if not isinstance(session_data, dict):
@@ -1438,7 +1445,7 @@ def _serialize_laser_session_for_bootstrap(
     Позиции зеркал и их стартовые ориентации; решение (solution) клиенту не
     отдаётся, проверка траектории идёт на сервере по progress.laser_session.
     """
-    if mission.mission_type != "laser":
+    if _effective_minigame_type(mission, player_mission.progress) != "laser":
         return None
     session_data = (player_mission.progress or {}).get("laser_session")
     if not isinstance(session_data, dict):
@@ -1568,6 +1575,22 @@ def _validate_submission(
         session_data = None
         if player_mission is not None:
             session_data = (player_mission.progress or {}).get("laser_session")
+        return handler.validate_submission(session_data=session_data, sequence=sequence)
+
+    if validator == "random_match":
+        # Random: проверяет выбранная при accept игра; диспетчеризация по
+        # progress.random_minigame.game_type.
+        if player_mission is None:
+            return False
+        selected = _selected_random_game(player_mission.progress)
+        if selected is None:
+            return False
+        game_type, _profile_id = selected
+        handler = get_handler(game_type)
+        session_key = _minigame_session_progress_key(game_type)
+        if handler is None or session_key is None:
+            return False
+        session_data = (player_mission.progress or {}).get(session_key)
         return handler.validate_submission(session_data=session_data, sequence=sequence)
 
     return False
@@ -2025,6 +2048,39 @@ MINIGAME_SESSION_PROGRESS_KEYS: dict[str, str] = {
     "laser": "laser_session",
 }
 
+# Ключ выбранной игры random-миссии в PlayerMission.progress.
+# {"game_type": "cipher", "profile_id": "minigame-profile-..."}
+RANDOM_MINIGAME_SELECTION_KEY = "random_minigame"
+
+
+def _selected_random_game(
+    progress: dict | None,
+) -> tuple[str, str] | None:
+    """Вернуть (game_type, profile_id) выбранной случайной игры или None."""
+    selected = (progress or {}).get(RANDOM_MINIGAME_SELECTION_KEY)
+    if not isinstance(selected, dict):
+        return None
+    game_type = selected.get("game_type")
+    profile_id = selected.get("profile_id")
+    if not isinstance(game_type, str) or game_type not in MINIGAME_MISSION_TYPES:
+        return None
+    if not isinstance(profile_id, str) or not profile_id:
+        return None
+    return game_type, profile_id
+
+
+def _effective_minigame_type(
+    mission: Mission,
+    progress: dict | None,
+) -> str | None:
+    """Игра, которая реально идёт у игрока: у random — выбранная в progress."""
+    if mission.mission_type == "random":
+        selected = _selected_random_game(progress)
+        return selected[0] if selected is not None else None
+    if mission.mission_type in MINIGAME_MISSION_TYPES:
+        return mission.mission_type
+    return None
+
 
 def _minigame_session_progress_key(mission_type: str) -> str | None:
     """Ключ PlayerMission.progress, в котором живёт сессия мини-игры.
@@ -2046,7 +2102,12 @@ def _attempt_time_limit_seconds(
     ставится. Значение уже клэмпнуто хендлером до 1..3600, здесь только
     приведение типа и защита от мусора.
     """
-    session_key = _minigame_session_progress_key(mission.mission_type)
+    effective_type = _effective_minigame_type(mission, progress)
+    session_key = (
+        _minigame_session_progress_key(effective_type)
+        if effective_type is not None
+        else None
+    )
     if session_key is None:
         return None
     session_data = (progress or {}).get(session_key)
@@ -2077,6 +2138,99 @@ def _resolve_minigame_settings(session: Session, mission: Mission) -> dict:
         if profile is not None and profile.status == "published":
             return dict(profile.settings or {})
     return dict((mission.content or {}).get("ui", {}))
+
+
+def _random_profile_candidates(
+    session: Session,
+    mission: Mission,
+) -> list[MinigameProfile]:
+    """Опубликованные профили из набора random-миссии."""
+    profile_ids = mission.random_minigame_profile_ids or []
+    if not isinstance(profile_ids, list):
+        return []
+    candidates: list[MinigameProfile] = []
+    for profile_id in profile_ids:
+        if not isinstance(profile_id, str):
+            continue
+        profile = session.get(MinigameProfile, profile_id)
+        if (
+            profile is not None
+            and profile.status == "published"
+            and profile.game_type in MINIGAME_MISSION_TYPES
+        ):
+            candidates.append(profile)
+    return candidates
+
+
+def _selected_random_profile(
+    session: Session,
+    mission: Mission,
+    player_mission: PlayerMission,
+) -> MinigameProfile | None:
+    """Профиль уже выбранной игры для random-миссии (один раз на миссию)."""
+    selected = _selected_random_game(player_mission.progress)
+    if selected is None:
+        return None
+    game_type, profile_id = selected
+    profile = session.get(MinigameProfile, profile_id)
+    if profile is None or profile.game_type != game_type:
+        return None
+    return profile
+
+
+def _generate_minigame_session(
+    session: Session,
+    mission: Mission,
+    player_mission: PlayerMission,
+    *,
+    force_new_random: bool,
+) -> bool:
+    """Сгенерировать сессию мини-игры и сохранить её в progress.
+
+    Для random-миссии: force_new_random=True — выбрать новую игру (accept),
+    False — использовать уже выбранную (ретраи/синхронизация). Возврат False,
+    если генерация невозможна (нет профиля/хендлера). Прогресс не меняется при
+    False.
+    """
+    progress = dict(player_mission.progress or {})
+    if mission.mission_type == "random":
+        profile = None
+        if not force_new_random:
+            profile = _selected_random_profile(session, mission, player_mission)
+        if profile is None:
+            candidates = _random_profile_candidates(session, mission)
+            if not candidates:
+                return False
+            profile = random.choice(candidates)
+        game_type = profile.game_type
+        settings = dict(profile.settings or {})
+        selection: dict | None = {
+            "game_type": game_type,
+            "profile_id": profile.id,
+        }
+    else:
+        game_type = mission.mission_type
+        settings = _resolve_minigame_settings(session, mission)
+        selection = None
+
+    handler = get_handler(game_type)
+    session_key = _minigame_session_progress_key(game_type)
+    if handler is None or session_key is None:
+        return False
+
+    session_data = handler.generate_session(settings)
+    for other_key in MINIGAME_SESSION_PROGRESS_KEYS.values():
+        if other_key != session_key:
+            progress.pop(other_key, None)
+    progress[session_key] = session_data
+
+    if selection is not None:
+        progress[RANDOM_MINIGAME_SELECTION_KEY] = selection
+    else:
+        # У обычной миссии не должно оставаться random-выбора.
+        progress.pop(RANDOM_MINIGAME_SELECTION_KEY, None)
+    player_mission.progress = progress
+    return True
 
 
 def _solo_proof_mode_enforced(session: Session) -> bool:
@@ -2445,16 +2599,14 @@ def _submit_mission_once(
             # сессия больше недействительна).
             # Sprint Memory-2a: ключ сессии — по game_type (memory_session), для
             # cipher поведение прежнее.
-            handler = get_handler(mission.mission_type)
-            session_key = _minigame_session_progress_key(mission.mission_type)
-            if handler is not None and session_key is not None:
-                # Sprint 8.17.15: profile.settings, если есть published-профиль;
-                # иначе legacy content.ui.
-                settings = _resolve_minigame_settings(session, mission)
-                new_session = handler.generate_session(settings)
-                progress = dict(player_mission.progress or {})
-                progress[session_key] = new_session
-                player_mission.progress = progress
+            # Для обычной игры — та же игра; для random — уже выбранная при
+            # accept игра (force_new_random=False), а не новая случайная.
+            _generate_minigame_session(
+                session,
+                mission,
+                player_mission,
+                force_new_random=False,
+            )
             # Новая попытка: таймер не запускаем здесь. Он стартует при
             # открытии мини-игры (start-attempt). Если игрок уже на экране
             # игры, клиент сразу запросит старт новой попытки.
@@ -2724,16 +2876,26 @@ def _accept_mission_once(
         # при submit сервер сверяется именно с ней, а не с validation_config.
         # Sprint Memory-2a: сессия пишется в ключ по game_type
         # (cipher_session / memory_session) — логика cipher не меняется.
-        handler = get_handler(mission.mission_type)
-        session_key = _minigame_session_progress_key(mission.mission_type)
-        if handler is not None and session_key is not None:
-            # Sprint 8.17.15: profile.settings, если есть published-профиль;
-            # иначе legacy content.ui.
-            settings = _resolve_minigame_settings(session, mission)
-            session_data = handler.generate_session(settings)
-            progress = dict(player_mission.progress or {})
-            progress[session_key] = session_data
-            player_mission.progress = progress
+        if mission.mission_type == "random":
+            # Один раз на миссию: выбираем игру из набора профилей и фиксируем
+            # её в progress.random_minigame; ретраи идут в той же игре.
+            if not _generate_minigame_session(
+                session,
+                mission,
+                player_mission,
+                force_new_random=True,
+            ):
+                raise MissionEngineError(
+                    409,
+                    "Для случайной мини-игры не найдено доступных опубликованных профилей.",
+                )
+        else:
+            _generate_minigame_session(
+                session,
+                mission,
+                player_mission,
+                force_new_random=False,
+            )
 
         if player_mission.started_at is None:
             started = _utcnow()

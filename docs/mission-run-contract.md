@@ -123,6 +123,25 @@ For the first `cipher` mechanic, backend generates the correct combination when 
 
 The frontend may render visible letters/options and submit its selected combination. It may not receive or decide the correct sequence, validator details, hidden challenge state, award policy, or final outcome. Client timers are UX only; the backend deadline is authoritative.
 
+## Random minigame selection
+
+A mission with `mission_type = "random"` stores a set of published profiles
+(`random_minigame_profile_ids`, one per game). A fresh run (`accept_mission`)
+selects one of them uniformly at random, stores
+`progress.random_minigame = {game_type, profile_id}`, and generates that game's
+server-side session. The choice is fixed for the run: retries after a failed
+attempt, timeout auto-expiry, and `_synchronize_player_missions` reuse the same
+game/profile and issue a fresh session of that game. Only a new run (a later
+non-idempotent accept after completion/failure/cancel) selects again.
+Idempotent accept returns without re-rolling.
+
+Validation uses the single validator `random_match`; `_validate_submission`
+dispatches to the handler and session key of the selected game. `bootstrap`
+exposes `minigameType` (the effective game) and only the selected game's
+session; before the first accept it is `null`. The per-attempt deadline uses
+the selected game's session, and the normal attempt lifecycle applies unchanged.
+The random pool is admin-only and is not exposed in the player bootstrap.
+
 ## Server-side per-attempt deadline for minigames (Sprint 8.x-attempt-deadline)
 
 Historically the per-attempt timer (`MinigameProfile.settings.timeLimitSeconds`)
@@ -144,7 +163,8 @@ Now the server stores an absolute end moment for the CURRENT attempt:
   `impulse_session.time_limit_seconds` /
   `commutation_session.time_limit_seconds` /
   `laser_session.time_limit_seconds`, sourced from the published
-  `MinigameProfile.settings`).
+  `MinigameProfile.settings`; for a random mission — from the session of the
+  game selected for the run).
 - `start-attempt` is idempotent: when the timer is already running, it returns
   the same deadline and does NOT extend it. Re-entering the minigame gives no
   extra time.

@@ -399,8 +399,20 @@ def validate_mission_content(
             "rewardPreview",
         }
         text_keys = allowed - {"rewardPreview"}
+    elif mission_type == "random":
+        # Random: публичный контент — только общие тексты. Игра и её настройки
+        # выбираются на сервере из набора профилей миссии; в content.ui их нет.
+        allowed = {
+            "label",
+            "instruction",
+            "successTitle",
+            "successText",
+            "wrongAnswerText",
+            "rewardPreview",
+        }
+        text_keys = allowed - {"rewardPreview"}
     else:
-        _fail("mission.missionType", "must be text_answer, code_repair, team, cipher, memory, impulse, commutation, or laser for public content schemaVersion 1")
+        _fail("mission.missionType", "must be text_answer, code_repair, team, cipher, memory, impulse, commutation, laser, or random for public content schemaVersion 1")
     _only(ui, allowed, "mission.content.ui")
     for key in text_keys:
         if key in ui:

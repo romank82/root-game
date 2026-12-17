@@ -84,7 +84,7 @@ function asNumber(
 // ---------- Парсинг content.ui (приоритет — backend-сессия) ----------
 
 function parseCipherContent(mission: EngineMission): CipherContent | null {
-  if (mission.missionType !== 'cipher') return null
+  if ((mission.minigameType ?? mission.missionType) !== 'cipher') return null
 
   const root = asRecord(mission.content)
   const ui = asRecord(root?.ui)
@@ -266,7 +266,7 @@ export function CipherScreen({
 
   // Единый выбор активной миссии (ближайшая in_progress со spawn)
   // среди миссий именно типа cipher — фильтруем ДО выбора.
-  const cipherMissions = missions.filter((m) => m.missionType === 'cipher')
+  const cipherMissions = missions.filter((m) => (m.minigameType ?? m.missionType) === 'cipher')
   const mission = useActiveMission(
     cipherMissions,
     null,

@@ -4377,6 +4377,210 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         self.assertEqual(accepted["missionStatus"], "completed")
 
 
+    def _create_random_mission(
+        self,
+        ids: dict[str, str],
+    ) -> tuple[str, list[str]]:
+        """Создать random-миссию с двумя опубликованными профилями.
+
+        Возврат: (mission_id, [profile_id, profile_id]).
+        """
+        from app.models import GeoZone, MinigameProfile, Mission
+
+        suffix = uuid.uuid4().hex
+        mission_id = f"random-{suffix}"
+        zone_id = f"random-zone-{suffix}"
+        cipher_profile_id = f"random-cipher-profile-{suffix}"
+        impulse_profile_id = f"random-impulse-profile-{suffix}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                MinigameProfile(
+                    id=cipher_profile_id,
+                    name=f"Random cipher {suffix}",
+                    game_type="cipher",
+                    settings={
+                        "drumCount": 4,
+                        "falseChoicesPerDrum": 2,
+                        "timeLimitSeconds": 120,
+                    },
+                    status="published",
+                )
+            )
+            session.add(
+                MinigameProfile(
+                    id=impulse_profile_id,
+                    name=f"Random impulse {suffix}",
+                    game_type="impulse",
+                    settings={
+                        "sequence_length": 3,
+                        "node_count": 4,
+                        "flash_duration_ms": 420,
+                        "gap_ms": 180,
+                        "time_limit_seconds": 120,
+                    },
+                    status="published",
+                )
+            )
+            session.add(
+                GeoZone(
+                    id=zone_id,
+                    slug=f"random-zone-{suffix}",
+                    title="Random fixture geo zone",
+                    description="Random accept fixture geo zone",
+                    zone_type="radius",
+                    status="published",
+                    sort_order=54,
+                    latitude=55.751244,
+                    longitude=37.618423,
+                    radius_meters=500,
+                    search_radius_meters=1500,
+                    location_constraints={},
+                )
+            )
+            session.add(
+                Mission(
+                    id=mission_id,
+                    season_id=ids["season"],
+                    slug=f"random-{suffix}",
+                    mission_type="random",
+                    title="Random mission",
+                    description="Random fixture mission",
+                    content={
+                        "schemaVersion": 1,
+                        "ui": {
+                            "label": "СЛУЧАЙНАЯ",
+                            "instruction": "Повтори мини-игру.",
+                            "successTitle": "Готово",
+                            "successText": "Принято.",
+                            "wrongAnswerText": "Ошибка.",
+                        },
+                    },
+                    validation_config={"validator": "random_match"},
+                    status="published",
+                    sort_order=54,
+                    geo_zone_id=zone_id,
+                    random_minigame_profile_ids=[
+                        cipher_profile_id,
+                        impulse_profile_id,
+                    ],
+                )
+            )
+        return mission_id, [cipher_profile_id, impulse_profile_id]
+
+    def test_random_mission_selects_once_and_keeps_game_on_retry(self) -> None:
+        """accept выбирает игру; ретрай не меняет игру; bootstrap отдаёт выбор."""
+        from app.models import PlayerMission
+
+        ids = self._fixture()
+        mission_id, profile_ids = self._create_random_mission(ids)
+
+        accepted = self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(accepted["accepted"])
+
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            progress = dict(player_mission.progress or {})
+        selected = progress["random_minigame"]
+        game_type = selected["game_type"]
+        self.assertIn(game_type, ("cipher", "impulse"))
+        self.assertIn(selected["profile_id"], profile_ids)
+        self.assertIn(f"{game_type}_session", progress)
+        # Других игровых сессий в random-прогрессе нет.
+        for other in ("cipher", "memory", "impulse", "commutation", "laser"):
+            if other != game_type:
+                self.assertNotIn(f"{other}_session", progress)
+
+        # Bootstrap отдаёт эффективный тип игры и выбранную сессию.
+        bootstrap = self.mission_engine.get_bootstrap(ids["player"])
+        mission_bootstrap = next(
+            mission
+            for mission in bootstrap["missions"]
+            if mission["id"] == mission_id
+        )
+        self.assertEqual(mission_bootstrap["missionType"], "random")
+        self.assertEqual(mission_bootstrap["minigameType"], game_type)
+        self.assertIsNotNone(mission_bootstrap[f"{game_type}Session"])
+
+        # Повторный accept идемпотентен: выбранная игра не меняется.
+        again = self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(again["accepted"])
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertEqual(
+                (player_mission.progress or {})["random_minigame"],
+                selected,
+            )
+            before_progress = dict(player_mission.progress or {})
+
+        # Таймер попытки берётся из профиля выбранной игры.
+        attempt = self.mission_engine.start_mission_attempt(
+            ids["player"], mission_id
+        )
+        self.assertIsNotNone(attempt["attemptDeadlineAt"])
+
+        # Провал: игра та же, сессия пересоздана, попытка потрачена.
+        rejected = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=[],
+        )
+        self.assertFalse(rejected["accepted"])
+        self.assertEqual(rejected["missionStatus"], "in_progress")
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == ids["player"],
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            after_progress = dict(player_mission.progress or {})
+            self.assertEqual(player_mission.attempt_count, 1)
+        self.assertEqual(
+            after_progress["random_minigame"],
+            before_progress["random_minigame"],
+        )
+        self.assertIn(f"{game_type}_session", after_progress)
+
+        # Верный ответ для той же выбранной игры завершает миссию.
+        if game_type == "cipher":
+            sequence = after_progress["cipher_session"]["correct_code"]
+        else:
+            sequence = [
+                str(index)
+                for index in after_progress["impulse_session"]["sequence"]
+            ]
+        accepted_answer = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=sequence,
+        )
+        self.assertTrue(accepted_answer["accepted"])
+        self.assertEqual(accepted_answer["missionStatus"], "completed")
+
+
 class CipherMatchValidatorUnitTests(unittest.TestCase):
     """Direct unit tests for _validate_submission cipher_match validator.
 
