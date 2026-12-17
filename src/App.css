@@ -4056,3 +4056,152 @@ h2 {
   border-color: rgba(255, 139, 126, 0.9);
   box-shadow: 0 0 30px rgba(255, 139, 126, 0.5);
 }
+
+/* === Commutation (Коммутация): поворот плиток-проводов === */
+.commutation-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.commutation-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(234, 242, 239, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
+.commutation-chip.is-connected {
+  color: #04231a;
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.commutation-board {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  max-width: 380px;
+  margin: 4px auto 14px;
+  aspect-ratio: 1 / 1;
+}
+
+.commutation-tile {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.05),
+    rgba(255, 255, 255, 0.012)
+  );
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    box-shadow 140ms ease,
+    transform 80ms ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.commutation-tile:disabled {
+  cursor: default;
+}
+
+.commutation-tile:active {
+  transform: scale(0.97);
+}
+
+.commutation-tile-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  color: rgba(234, 242, 239, 0.28);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.commutation-tile-inner svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.commutation-tile .wire {
+  stroke: currentColor;
+  stroke-width: 11;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.commutation-tile .hub {
+  fill: currentColor;
+}
+
+.commutation-tile.is-live {
+  border-color: rgba(46, 230, 160, 0.28);
+}
+
+.commutation-tile.is-live .commutation-tile-inner {
+  color: rgba(46, 230, 160, 0.55);
+}
+
+.commutation-tile.is-path {
+  border-color: rgba(124, 247, 196, 0.85);
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(46, 230, 160, 0.18),
+    rgba(46, 230, 160, 0.03) 75%
+  );
+  box-shadow: 0 0 22px rgba(46, 230, 160, 0.22);
+}
+
+.commutation-tile.is-path .commutation-tile-inner {
+  color: var(--accent-soft);
+  filter: drop-shadow(0 0 6px rgba(46, 230, 160, 0.85));
+}
+
+.commutation-tile.is-start,
+.commutation-tile.is-end {
+  border-color: rgba(255, 196, 107, 0.55);
+}
+
+.commutation-tile.is-start .commutation-tile-inner,
+.commutation-tile.is-end .commutation-tile-inner {
+  color: rgba(255, 196, 107, 0.75);
+}
+
+.commutation-tile.is-path.is-start .commutation-tile-inner,
+.commutation-tile.is-path.is-end .commutation-tile-inner {
+  color: var(--warn);
+}
+
+.commutation-tag {
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  z-index: 2;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #2a1c04;
+  background: var(--warn);
+  border-radius: 4px;
+  padding: 1px 4px;
+  pointer-events: none;
+  font-weight: 700;
+}
+
+.commutation-tag.is-out {
+  background: var(--accent);
+  color: #04231a;
+}

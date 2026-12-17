@@ -16,6 +16,7 @@ import ruTransfer from './locales/ru/transfer.json'
 import ruBriefing from './locales/ru/briefing.json'
 import ruMemory from './locales/ru/memory.json'
 import ruImpulse from './locales/ru/impulse.json'
+import ruCommutation from './locales/ru/commutation.json'
 import ruRisk from './locales/ru/risk.json'
 import enCommon from './locales/en/common.json'
 import enErrors from './locales/en/errors.json'
@@ -32,6 +33,7 @@ import enTransfer from './locales/en/transfer.json'
 import enBriefing from './locales/en/briefing.json'
 import enMemory from './locales/en/memory.json'
 import enImpulse from './locales/en/impulse.json'
+import enCommutation from './locales/en/commutation.json'
 import enRisk from './locales/en/risk.json'
 import zhCommon from './locales/zh/common.json'
 import zhErrors from './locales/zh/errors.json'
@@ -48,6 +50,7 @@ import zhTransfer from './locales/zh/transfer.json'
 import zhBriefing from './locales/zh/briefing.json'
 import zhMemory from './locales/zh/memory.json'
 import zhImpulse from './locales/zh/impulse.json'
+import zhCommutation from './locales/zh/commutation.json'
 import zhRisk from './locales/zh/risk.json'
 
 const resources = {
@@ -67,6 +70,7 @@ const resources = {
     briefing: ruBriefing,
     memory: ruMemory,
     impulse: ruImpulse,
+    commutation: ruCommutation,
     risk: ruRisk,
   },
   en: {
@@ -85,6 +89,7 @@ const resources = {
     briefing: enBriefing,
     memory: enMemory,
     impulse: enImpulse,
+    commutation: enCommutation,
     risk: enRisk,
   },
   zh: {
@@ -103,6 +108,7 @@ const resources = {
     briefing: zhBriefing,
     memory: zhMemory,
     impulse: zhImpulse,
+    commutation: zhCommutation,
     risk: zhRisk,
   },
 }
@@ -119,7 +125,7 @@ i18n
       caches: ['localStorage'],
     },
     defaultNS: 'common',
-    ns: ['common', 'errors', 'terminal', 'profile', 'shop', 'team', 'scanner', 'cipher', 'memory', 'impulse', 'map', 'inventory', 'transfer', 'briefing', 'risk'],
+    ns: ['common', 'errors', 'terminal', 'profile', 'shop', 'team', 'scanner', 'cipher', 'memory', 'impulse', 'commutation', 'map', 'inventory', 'transfer', 'briefing', 'risk'],
     interpolation: { escapeValue: false },
   })
 

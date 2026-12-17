@@ -70,6 +70,14 @@ export type EngineMission = {
     gapMs: number | null
     timeLimitSeconds: number | null
   } | null
+  // Commutation: базовые связи (битовые маски N=1,E=2,S=4,W=8) и стартовые
+  // повороты. Создаётся при accept и пересоздаётся после промаха.
+  commutationSession?: {
+    gridSize: number
+    base: number[]
+    startRotation: number[]
+    timeLimitSeconds: number | null
+  } | null
   geoZoneId: string | null
   arObjectId: string | null
   spawn: EngineMissionSpawn | null

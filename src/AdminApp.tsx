@@ -127,6 +127,9 @@ function AdminApp() {
   const [mgFlashDuration, setMgFlashDuration] = useState('420')
   const [mgGap, setMgGap] = useState('180')
 
+  // Для commutation: размер сетки плиток.
+  const [mgCommutationGridSize, setMgCommutationGridSize] = useState('5')
+
   // Для code_repair (пока заглушка):
   const [mgMaxBlocks, setMgMaxBlocks] = useState('3')
   const [savingMinigameProfile, setSavingMinigameProfile] = useState(false)
@@ -224,6 +227,7 @@ function AdminApp() {
       setMgNodeCount('9')
       setMgFlashDuration('420')
       setMgGap('180')
+      setMgCommutationGridSize('5')
       setMinigameProfileError(null)
       setMinigameProfileNotice(null)
       return
@@ -252,6 +256,11 @@ function AdminApp() {
       setMgNodeCount(String(s.node_count ?? '9'))
       setMgFlashDuration(String(s.flash_duration_ms ?? '420'))
       setMgGap(String(s.gap_ms ?? '180'))
+      setMgTimeLimit(
+        s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
+      )
+    } else if (p.gameType === 'commutation') {
+      setMgCommutationGridSize(String(s.grid_size ?? '5'))
       setMgTimeLimit(
         s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
       )
@@ -358,6 +367,12 @@ function AdminApp() {
           time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
         }
       }
+      case 'commutation': {
+        return {
+          grid_size: Number(mgCommutationGridSize),
+          time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
+        }
+      }
       case 'text_answer': {
         return {}
       }
@@ -380,6 +395,7 @@ function AdminApp() {
     setMgNodeCount('9')
     setMgFlashDuration('420')
     setMgGap('180')
+    setMgCommutationGridSize('5')
     setMinigameProfileError(null)
     setMinigameProfileNotice(null)
   }
@@ -947,6 +963,7 @@ function AdminApp() {
                       <option value="cipher">cipher</option>
                       <option value="memory">memory</option>
                       <option value="impulse">impulse</option>
+                      <option value="commutation">commutation</option>
                     </select>
                   </label>
                   {minigameProfileGameType === 'cipher' && (
@@ -1075,6 +1092,36 @@ function AdminApp() {
                           disabled={!canWrite}
                           onChange={(e) => setMgGap(e.target.value)}
                         />
+                      </label>
+                      <label>
+                        Время на решение (сек, пусто = без лимита)
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          value={mgTimeLimit}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgTimeLimit(e.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  {minigameProfileGameType === 'commutation' && (
+                    <>
+                      <label>
+                        Размер сетки (4–6) *
+                        <select
+                          value={mgCommutationGridSize}
+                          disabled={!canWrite}
+                          onChange={(e) =>
+                            setMgCommutationGridSize(e.target.value)
+                          }
+                        >
+                          <option value="4">4×4</option>
+                          <option value="5">5×5</option>
+                          <option value="6">6×6</option>
+                        </select>
                       </label>
                       <label>
                         Время на решение (сек, пусто = без лимита)

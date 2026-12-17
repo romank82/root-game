@@ -375,8 +375,20 @@ def validate_mission_content(
             "rewardPreview",
         }
         text_keys = allowed - {"rewardPreview"}
+    elif mission_type == "commutation":
+        # Commutation: публичный контент — только тексты. Сетка и лимит живут
+        # в профиле мини-игры и серверной сессии (mission.commutationSession).
+        allowed = {
+            "label",
+            "instruction",
+            "successTitle",
+            "successText",
+            "wrongAnswerText",
+            "rewardPreview",
+        }
+        text_keys = allowed - {"rewardPreview"}
     else:
-        _fail("mission.missionType", "must be text_answer, code_repair, team, cipher, memory, or impulse for public content schemaVersion 1")
+        _fail("mission.missionType", "must be text_answer, code_repair, team, cipher, memory, impulse, or commutation for public content schemaVersion 1")
     _only(ui, allowed, "mission.content.ui")
     for key in text_keys:
         if key in ui:

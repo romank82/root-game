@@ -328,6 +328,10 @@ export function CameraTestScreen({
       onScreenChange('impulse')
       return
     }
+    if (mission.missionType === 'commutation') {
+      onScreenChange('commutation')
+      return
+    }
     if (mission.missionType === 'memory') {
       onScreenChange('memory')
     }
@@ -370,7 +374,8 @@ export function CameraTestScreen({
               isCentered &&
               (mission?.missionType === 'cipher' ||
                 mission?.missionType === 'memory' ||
-                mission?.missionType === 'impulse')
+                mission?.missionType === 'impulse' ||
+                mission?.missionType === 'commutation')
                 ? ' is-tappable'
                 : ''
             }`}

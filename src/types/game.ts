@@ -12,6 +12,7 @@ export type Screen =
   | 'cipher'
   | 'memory'
   | 'impulse'
+  | 'commutation'
   | 'risk'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unavailable' | 'error'

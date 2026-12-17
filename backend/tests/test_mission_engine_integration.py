@@ -4124,6 +4124,127 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         self.assertEqual(accepted["missionStatus"], "completed")
 
 
+    def _create_commutation_mission(self, ids: dict[str, str]) -> str:
+        """Создать published commutation-миссию с геозоной (без профиля → дефолты)."""
+        from app.models import GeoZone, Mission
+
+        suffix = uuid.uuid4().hex
+        mission_id = f"commutation-{suffix}"
+        zone_id = f"commutation-zone-{suffix}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                GeoZone(
+                    id=zone_id,
+                    slug=f"commutation-zone-{suffix}",
+                    title="Commutation fixture geo zone",
+                    description="Commutation accept fixture geo zone",
+                    zone_type="radius",
+                    status="published",
+                    sort_order=52,
+                    latitude=55.751244,
+                    longitude=37.618423,
+                    radius_meters=500,
+                    search_radius_meters=1500,
+                    location_constraints={},
+                )
+            )
+            session.add(
+                Mission(
+                    id=mission_id,
+                    season_id=ids["season"],
+                    slug=f"commutation-{suffix}",
+                    mission_type="commutation",
+                    title="Commutation mission",
+                    description="Commutation fixture mission",
+                    content={"schemaVersion": 1, "ui": {}},
+                    validation_config={"validator": "commutation_match"},
+                    status="published",
+                    sort_order=52,
+                    geo_zone_id=zone_id,
+                )
+            )
+        return mission_id
+
+    def _read_commutation_session(self, player_id: str, mission_id: str) -> dict:
+        from app.models import PlayerMission
+
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == player_id,
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            session_data = (player_mission.progress or {}).get(
+                "commutation_session"
+            )
+            self.assertIsNotNone(session_data)
+            return session_data
+
+    def test_commutation_accept_generates_session(self) -> None:
+        """accept создаёт commutation_session; стартовые повороты несвязны."""
+        from app.minigame_handlers import _commutation_is_connected
+
+        ids = self._fixture()
+        mission_id = self._create_commutation_mission(ids)
+
+        accepted = self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(accepted["accepted"])
+
+        session_data = self._read_commutation_session(ids["player"], mission_id)
+        self.assertEqual(session_data["grid_size"], 5)
+        self.assertEqual(len(session_data["base"]), 25)
+        self.assertEqual(len(session_data["start_rotation"]), 25)
+        self.assertIsNone(session_data["time_limit_seconds"])
+        self.assertTrue(
+            _commutation_is_connected(session_data["base"], [0] * 25, 5)
+        )
+        self.assertFalse(
+            _commutation_is_connected(
+                session_data["base"], session_data["start_rotation"], 5
+            )
+        )
+
+    def test_commutation_submit_matches_generated_scheme(self) -> None:
+        """Стартовые повороты → отказ; нулевые повороты новой сессии → успех."""
+        ids = self._fixture()
+        mission_id = self._create_commutation_mission(ids)
+
+        self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        before = self._read_commutation_session(ids["player"], mission_id)
+
+        rejected = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=[str(value) for value in before["start_rotation"]],
+        )
+        self.assertFalse(rejected["accepted"])
+        self.assertEqual(rejected["missionStatus"], "in_progress")
+        after = self._read_commutation_session(ids["player"], mission_id)
+        self.assertNotEqual(after["base"], before["base"])
+
+        accepted = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=["0"] * 25,
+        )
+        self.assertTrue(accepted["accepted"])
+        self.assertEqual(accepted["missionStatus"], "completed")
+
+
 class CipherMatchValidatorUnitTests(unittest.TestCase):
     """Direct unit tests for _validate_submission cipher_match validator.
 

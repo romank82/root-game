@@ -1,0 +1,45 @@
+{
+  "header": {
+    "activeMissionEyebrow": "进行中的任务",
+    "completedEyebrow": "进行中的任务 / 已完成",
+    "timeUpEyebrow": "进行中的任务 / 时间到",
+    "timerLabel": "任务剩余时间"
+  },
+  "game": {
+    "wrongFallback": "连接未建立。再试一次",
+    "hintTitle": "构建交换网络",
+    "hint": "点击瓷砖可将其旋转 90°。连接 IN 和 OUT，然后通电。",
+    "grid": "网格 {{size}}×{{size}}",
+    "connected": "已连接",
+    "disconnected": "未连接"
+  },
+  "timer": {
+    "seconds": "⏱ {{seconds}} 秒",
+    "attemptCurrent": "第 {{current}} 次尝试",
+    "attemptOfMax": "第 {{current}} / {{max}} 次尝试",
+    "attemptLastMark": "（最后一次）"
+  },
+  "success": {
+    "label": "系统已通电",
+    "titleFallback": "交换网络已完成",
+    "textFallback": "进度和奖励已由服务器确认。",
+    "receivedLabel": "已获得",
+    "noAwards": "进度已由服务器确认。"
+  },
+  "timeUp": {
+    "label": "时间到",
+    "title": "连接未建立",
+    "wrongFallback": "本次尝试未计入。"
+  },
+  "errors": {
+    "serverUnavailable": "服务器不可用。请检查连接。",
+    "noMissionEyebrow": "交换 / 小游戏不可用",
+    "noMissionTitle": "没有进行中的交换任务",
+    "noMissionBody": "已发布的交换任务尚未从游戏 bootstrap 返回，或其公开内容无效。"
+  },
+  "buttons": {
+    "submit": "通电 →",
+    "submitting": "检查中……",
+    "backToContour": "返回控制区 →"
+  }
+}

@@ -1145,6 +1145,10 @@ def _build_bootstrap(
                     mission,
                     progress[mission.id],
                 ),
+                "commutationSession": _serialize_commutation_session_for_bootstrap(
+                    mission,
+                    progress[mission.id],
+                ),
                 "status": progress[mission.id].status,
                 # Почему миссия открылась после провала предыдущей
                 # (None — открыта обычным путём или ещё заблокирована).
@@ -1389,6 +1393,38 @@ def _serialize_impulse_session_for_bootstrap(
     }
 
 
+def _serialize_commutation_session_for_bootstrap(
+    mission: Mission,
+    player_mission: PlayerMission,
+) -> dict | None:
+    """Публичная сессия commutation: базовые связи и стартовые повороты.
+
+    base — рёбра-маски остовного дерева; startRotation — перемешанные повороты.
+    Решение (повороты, соединяющие IN→OUT) клиенту не отдаётся.
+    """
+    if mission.mission_type != "commutation":
+        return None
+    session_data = (player_mission.progress or {}).get("commutation_session")
+    if not isinstance(session_data, dict):
+        return None
+    grid_size = session_data.get("grid_size")
+    base = session_data.get("base")
+    start_rotation = session_data.get("start_rotation")
+    if not isinstance(grid_size, int) or grid_size not in (4, 5, 6):
+        return None
+    total = grid_size * grid_size
+    if not isinstance(base, list) or len(base) != total:
+        return None
+    if not isinstance(start_rotation, list) or len(start_rotation) != total:
+        return None
+    return {
+        "gridSize": grid_size,
+        "base": base,
+        "startRotation": start_rotation,
+        "timeLimitSeconds": session_data.get("time_limit_seconds"),
+    }
+
+
 def _validate_submission(
     mission: Mission,
     answer: str | None,
@@ -1456,6 +1492,17 @@ def _validate_submission(
         session_data = None
         if player_mission is not None:
             session_data = (player_mission.progress or {}).get("impulse_session")
+        return handler.validate_submission(session_data=session_data, sequence=sequence)
+
+    if validator == "commutation_match":
+        # Commutation: повороты плиток сверяются с серверной схемой, созданной
+        # при accept (progress.commutation_session); validation_config не читается.
+        handler = get_handler("commutation")
+        if handler is None:
+            return False
+        session_data = None
+        if player_mission is not None:
+            session_data = (player_mission.progress or {}).get("commutation_session")
         return handler.validate_submission(session_data=session_data, sequence=sequence)
 
     return False
@@ -1909,6 +1956,7 @@ MINIGAME_SESSION_PROGRESS_KEYS: dict[str, str] = {
     "cipher": "cipher_session",
     "memory": "memory_session",
     "impulse": "impulse_session",
+    "commutation": "commutation_session",
 }
 
 
@@ -2774,7 +2822,8 @@ def start_mission_attempt(player_id: str, mission_id: str) -> dict:
 
     Лимит берётся из уже выданной серверной сессии
     (``cipher_session.timeLimitSeconds`` / ``memory_session.time_limit_seconds`` /
-    ``impulse_session.time_limit_seconds``).
+    ``impulse_session.time_limit_seconds`` /
+    ``commutation_session.time_limit_seconds``).
     Если лимита нет (legacy-миссия или профиль без лимита) —
     ``attemptDeadlineAt = null``, таймера нет.
 

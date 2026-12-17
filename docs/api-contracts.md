@@ -6,7 +6,7 @@
 - `GET /api/v1/engine/bootstrap`
 - `GET /api/v1/engine/me/referral` — карточка рефералки игрока (Sprint Referral R-5), read-only
 - `POST /api/v1/engine/missions/{mission_id}/submit`
-- `POST /api/v1/engine/missions/{mission_id}/start-attempt` — старт серверного таймера текущей попытки мини-игры (cipher/memory/impulse); идемпотентно; ответ: `missionId`, `attemptDeadlineAt` (ISO или null), `missionStatus`, `bootstrap`
+- `POST /api/v1/engine/missions/{mission_id}/start-attempt` — старт серверного таймера текущей попытки мини-игры (cipher/memory/impulse/commutation); идемпотентно; ответ: `missionId`, `attemptDeadlineAt` (ISO или null), `missionStatus`, `bootstrap`
 - `GET /api/v1/engine/missions/{mission_id}/qr-payload` — подписанный QR-payload для миссии в `in_progress`
 - `GET /api/v1/engine/fallback-offers`
 - `POST /api/v1/engine/fallback-offers/{offer_id}/purchases`
@@ -536,14 +536,14 @@ Approval states: `pending`, `approved`, `rejected`, `expired`, `cancelled`,
   Если профиль привязан к миссии (`missions.minigame_profile_id`), архивация
   возвращает 409: иначе привязанная миссия молча теряет настройки.
 
-Валидация settings по game_type: whitelist в admin_minigame_profiles.py (_validate_settings). Для cipher: drumCount (2..12), falseChoicesPerDrum (0..36), timeLimitSeconds (1..3600|null). alphabet/combination в профиле отсутствуют. Для memory: grid_size (чётный 4..8), time_limit_seconds (1..3600|null). Для impulse: sequence_length (3..12), node_count (4/6/9), flash_duration_ms (180..900), gap_ms (60..600), time_limit_seconds (1..3600|null).
+Валидация settings по game_type: whitelist в admin_minigame_profiles.py (_validate_settings). Для cipher: drumCount (2..12), falseChoicesPerDrum (0..36), timeLimitSeconds (1..3600|null). alphabet/combination в профиле отсутствуют. Для memory: grid_size (чётный 4..8), time_limit_seconds (1..3600|null). Для impulse: sequence_length (3..12), node_count (4/6/9), flash_duration_ms (180..900), gap_ms (60..600), time_limit_seconds (1..3600|null). Для commutation: grid_size (4/5/6), time_limit_seconds (1..3600|null).
 
 Связь миссии и профиля (`admin_missions._validate_mission_profile_link`):
 
-- для `mission_type` `cipher`/`memory`/`impulse` профиль обязан существовать и
+- для `mission_type` `cipher`/`memory`/`impulse`/`commutation` профиль обязан существовать и
   иметь `game_type`, совпадающий с форматом миссии; при привязке через
   create/PATCH он также обязан быть `published`; иначе 422;
-- публикация требует наличия профиля у `cipher`/`memory`/`impulse` (422 без профиля) и
+- публикация требует наличия профиля у `cipher`/`memory`/`impulse`/`commutation` (422 без профиля) и
   не перепроверяет статус уже привязанного профиля: legacy-миссии с
   draft/archived-профилем продолжают работать по `content.ui`
   (`_resolve_minigame_settings`), их сопровождение не блокируется;

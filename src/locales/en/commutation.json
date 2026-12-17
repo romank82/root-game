@@ -1,0 +1,45 @@
+{
+  "header": {
+    "activeMissionEyebrow": "ACTIVE MISSION",
+    "completedEyebrow": "ACTIVE MISSION / COMPLETED",
+    "timeUpEyebrow": "ACTIVE MISSION / TIME IS UP",
+    "timerLabel": "until mission end"
+  },
+  "game": {
+    "wrongFallback": "LINK NOT SET. TRY AGAIN",
+    "hintTitle": "BUILD THE COMMUTATION",
+    "hint": "Tap a tile to rotate it 90°. Connect IN and OUT, then power the line.",
+    "grid": "GRID {{size}}×{{size}}",
+    "connected": "LINK OK",
+    "disconnected": "NO LINK"
+  },
+  "timer": {
+    "seconds": "⏱ {{seconds}} s",
+    "attemptCurrent": "ATTEMPT {{current}}",
+    "attemptOfMax": "ATTEMPT {{current}} / {{max}}",
+    "attemptLastMark": " (LAST)"
+  },
+  "success": {
+    "label": "SYSTEM POWERED",
+    "titleFallback": "Commutation complete",
+    "textFallback": "Progress and rewards are confirmed by the server.",
+    "receivedLabel": "RECEIVED",
+    "noAwards": "Progress confirmed by the server."
+  },
+  "timeUp": {
+    "label": "TIME IS UP",
+    "title": "Link not built",
+    "wrongFallback": "Attempt not counted."
+  },
+  "errors": {
+    "serverUnavailable": "SERVER UNAVAILABLE. CHECK YOUR CONNECTION.",
+    "noMissionEyebrow": "COMMUTATION / MINI-GAME UNAVAILABLE",
+    "noMissionTitle": "NO ACTIVE COMMUTATION MISSION",
+    "noMissionBody": "The published commutation mission has not arrived from the game bootstrap or contains invalid public content."
+  },
+  "buttons": {
+    "submit": "POWER THE LINE →",
+    "submitting": "CHECKING…",
+    "backToContour": "BACK TO CONTOUR →"
+  }
+}
