@@ -121,6 +121,12 @@ function AdminApp() {
   // Для memory (Sprint Memory-2c): размер чётной сетки 4..8.
   const [mgGridSize, setMgGridSize] = useState('4')
 
+  // Для impulse: длина последовательности, узлы, скорость показа, пауза.
+  const [mgSequenceLength, setMgSequenceLength] = useState('5')
+  const [mgNodeCount, setMgNodeCount] = useState('9')
+  const [mgFlashDuration, setMgFlashDuration] = useState('420')
+  const [mgGap, setMgGap] = useState('180')
+
   // Для code_repair (пока заглушка):
   const [mgMaxBlocks, setMgMaxBlocks] = useState('3')
   const [savingMinigameProfile, setSavingMinigameProfile] = useState(false)
@@ -214,6 +220,10 @@ function AdminApp() {
       setMgTimeLimit('60')
       setMgGridSize('4')
       setMgMaxBlocks('3')
+      setMgSequenceLength('5')
+      setMgNodeCount('9')
+      setMgFlashDuration('420')
+      setMgGap('180')
       setMinigameProfileError(null)
       setMinigameProfileNotice(null)
       return
@@ -234,6 +244,14 @@ function AdminApp() {
     } else if (p.gameType === 'memory') {
       // Sprint Memory-2c: memory хранит сложность в snake_case (Memory-2a).
       setMgGridSize(String(s.grid_size ?? '4'))
+      setMgTimeLimit(
+        s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
+      )
+    } else if (p.gameType === 'impulse') {
+      setMgSequenceLength(String(s.sequence_length ?? '5'))
+      setMgNodeCount(String(s.node_count ?? '9'))
+      setMgFlashDuration(String(s.flash_duration_ms ?? '420'))
+      setMgGap(String(s.gap_ms ?? '180'))
       setMgTimeLimit(
         s.time_limit_seconds != null ? String(s.time_limit_seconds) : '',
       )
@@ -330,6 +348,16 @@ function AdminApp() {
           time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
         }
       }
+      case 'impulse': {
+        // Impulse: параметры сложности/показа (snake_case, как memory).
+        return {
+          sequence_length: Number(mgSequenceLength),
+          node_count: Number(mgNodeCount),
+          flash_duration_ms: Number(mgFlashDuration),
+          gap_ms: Number(mgGap),
+          time_limit_seconds: mgTimeLimit.trim() ? Number(mgTimeLimit) : null,
+        }
+      }
       case 'text_answer': {
         return {}
       }
@@ -348,6 +376,10 @@ function AdminApp() {
     setMgTimeLimit('60')
     setMgGridSize('4')
     setMgMaxBlocks('3')
+    setMgSequenceLength('5')
+    setMgNodeCount('9')
+    setMgFlashDuration('420')
+    setMgGap('180')
     setMinigameProfileError(null)
     setMinigameProfileNotice(null)
   }
@@ -914,6 +946,7 @@ function AdminApp() {
                     >
                       <option value="cipher">cipher</option>
                       <option value="memory">memory</option>
+                      <option value="impulse">impulse</option>
                     </select>
                   </label>
                   {minigameProfileGameType === 'cipher' && (
@@ -980,6 +1013,67 @@ function AdminApp() {
                           value={mgGridSize}
                           disabled={!canWrite}
                           onChange={(e) => setMgGridSize(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Время на решение (сек, пусто = без лимита)
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          value={mgTimeLimit}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgTimeLimit(e.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  {minigameProfileGameType === 'impulse' && (
+                    <>
+                      <label>
+                        Длина последовательности (3–12) *
+                        <input
+                          type="number"
+                          min={3}
+                          max={12}
+                          value={mgSequenceLength}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgSequenceLength(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Узлов на поле *
+                        <select
+                          value={mgNodeCount}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgNodeCount(e.target.value)}
+                        >
+                          <option value="4">4</option>
+                          <option value="6">6</option>
+                          <option value="9">9</option>
+                        </select>
+                      </label>
+                      <label>
+                        Длительность вспышки, мс (180–900) *
+                        <input
+                          type="number"
+                          min={180}
+                          max={900}
+                          value={mgFlashDuration}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgFlashDuration(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Пауза между вспышками, мс (60–600) *
+                        <input
+                          type="number"
+                          min={60}
+                          max={600}
+                          value={mgGap}
+                          disabled={!canWrite}
+                          onChange={(e) => setMgGap(e.target.value)}
                         />
                       </label>
                       <label>

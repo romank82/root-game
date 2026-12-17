@@ -11,6 +11,7 @@ export type Screen =
   | 'camera-test'
   | 'cipher'
   | 'memory'
+  | 'impulse'
   | 'risk'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unavailable' | 'error'

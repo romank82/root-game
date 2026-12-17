@@ -1,0 +1,44 @@
+{
+  "header": {
+    "activeMissionEyebrow": "ACTIVE MISSION",
+    "completedEyebrow": "ACTIVE MISSION / COMPLETED",
+    "timeUpEyebrow": "ACTIVE MISSION / TIME IS UP",
+    "timerLabel": "until mission end"
+  },
+  "game": {
+    "wrongFallback": "SIGNAL LOST. TRY AGAIN",
+    "watch": "WATCH THE SIGNAL…",
+    "repeat": "REPEAT THE SEQUENCE",
+    "tapHint": "Tap the nodes in the same order they flashed.",
+    "progress": "{{done}} / {{total}}"
+  },
+  "timer": {
+    "seconds": "⏱ {{seconds}} s",
+    "attemptCurrent": "ATTEMPT {{current}}",
+    "attemptOfMax": "ATTEMPT {{current}} / {{max}}",
+    "attemptLastMark": " (LAST)"
+  },
+  "success": {
+    "label": "IMPULSE STABLE",
+    "titleFallback": "Sequence repeated",
+    "textFallback": "Progress and rewards are confirmed by the server.",
+    "receivedLabel": "RECEIVED",
+    "noAwards": "Progress confirmed by the server."
+  },
+  "timeUp": {
+    "label": "TIME IS UP",
+    "title": "Signal lost",
+    "wrongFallback": "Attempt not counted."
+  },
+  "errors": {
+    "serverUnavailable": "SERVER UNAVAILABLE. CHECK YOUR CONNECTION.",
+    "noMissionEyebrow": "IMPULSE / MINI-GAME UNAVAILABLE",
+    "noMissionTitle": "NO ACTIVE IMPULSE MISSION",
+    "noMissionBody": "The published impulse mission has not arrived from the game bootstrap or contains invalid public content."
+  },
+  "buttons": {
+    "submit": "CHECK →",
+    "submitting": "CHECKING…",
+    "backToContour": "BACK TO CONTOUR →"
+  }
+}

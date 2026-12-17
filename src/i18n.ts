@@ -15,6 +15,7 @@ import ruInventory from './locales/ru/inventory.json'
 import ruTransfer from './locales/ru/transfer.json'
 import ruBriefing from './locales/ru/briefing.json'
 import ruMemory from './locales/ru/memory.json'
+import ruImpulse from './locales/ru/impulse.json'
 import ruRisk from './locales/ru/risk.json'
 import enCommon from './locales/en/common.json'
 import enErrors from './locales/en/errors.json'
@@ -30,6 +31,7 @@ import enInventory from './locales/en/inventory.json'
 import enTransfer from './locales/en/transfer.json'
 import enBriefing from './locales/en/briefing.json'
 import enMemory from './locales/en/memory.json'
+import enImpulse from './locales/en/impulse.json'
 import enRisk from './locales/en/risk.json'
 import zhCommon from './locales/zh/common.json'
 import zhErrors from './locales/zh/errors.json'
@@ -45,6 +47,7 @@ import zhInventory from './locales/zh/inventory.json'
 import zhTransfer from './locales/zh/transfer.json'
 import zhBriefing from './locales/zh/briefing.json'
 import zhMemory from './locales/zh/memory.json'
+import zhImpulse from './locales/zh/impulse.json'
 import zhRisk from './locales/zh/risk.json'
 
 const resources = {
@@ -63,6 +66,7 @@ const resources = {
     transfer: ruTransfer,
     briefing: ruBriefing,
     memory: ruMemory,
+    impulse: ruImpulse,
     risk: ruRisk,
   },
   en: {
@@ -80,6 +84,7 @@ const resources = {
     transfer: enTransfer,
     briefing: enBriefing,
     memory: enMemory,
+    impulse: enImpulse,
     risk: enRisk,
   },
   zh: {
@@ -97,6 +102,7 @@ const resources = {
     transfer: zhTransfer,
     briefing: zhBriefing,
     memory: zhMemory,
+    impulse: zhImpulse,
     risk: zhRisk,
   },
 }
@@ -113,7 +119,7 @@ i18n
       caches: ['localStorage'],
     },
     defaultNS: 'common',
-    ns: ['common', 'errors', 'terminal', 'profile', 'shop', 'team', 'scanner', 'cipher', 'memory', 'map', 'inventory', 'transfer', 'briefing', 'risk'],
+    ns: ['common', 'errors', 'terminal', 'profile', 'shop', 'team', 'scanner', 'cipher', 'memory', 'impulse', 'map', 'inventory', 'transfer', 'briefing', 'risk'],
     interpolation: { escapeValue: false },
   })
 

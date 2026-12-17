@@ -3980,3 +3980,79 @@ h2 {
   font-size: 12px;
   letter-spacing: 0.02em;
 }
+
+/* === Impulse (Импульс): последовательность вспышек === */
+.impulse-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.impulse-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(234, 242, 239, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
+.impulse-board {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 380px;
+  margin: 4px auto 14px;
+}
+
+.impulse-node {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(234, 242, 239, 0.28);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    transform 90ms ease,
+    background 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.impulse-node:disabled {
+  cursor: default;
+}
+
+.impulse-node.is-lit {
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(46, 230, 160, 0.95),
+    rgba(46, 230, 160, 0.4) 62%,
+    rgba(46, 230, 160, 0.1)
+  );
+  border-color: rgba(124, 247, 196, 0.9);
+  box-shadow:
+    0 0 34px rgba(46, 230, 160, 0.55),
+    0 0 90px rgba(46, 230, 160, 0.22),
+    inset 0 0 26px rgba(255, 255, 255, 0.24);
+  transform: scale(1.035);
+}
+
+.impulse-node.is-wrong {
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(255, 139, 126, 0.95),
+    rgba(255, 139, 126, 0.32) 62%,
+    rgba(255, 139, 126, 0.08)
+  );
+  border-color: rgba(255, 139, 126, 0.9);
+  box-shadow: 0 0 30px rgba(255, 139, 126, 0.5);
+}

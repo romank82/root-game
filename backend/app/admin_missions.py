@@ -128,7 +128,7 @@ def _validate_mission_profile_link(
     """
     normalized_type = (mission_type or "").strip()
     if not profile_id:
-        if require_profile and normalized_type in ("cipher", "memory"):
+        if require_profile and normalized_type in ("cipher", "memory", "impulse"):
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -143,7 +143,7 @@ def _validate_mission_profile_link(
             status_code=422,
             detail="Указанный профиль мини-игры (minigame_profile_id) не существует.",
         )
-    if normalized_type not in ("cipher", "memory"):
+    if normalized_type not in ("cipher", "memory", "impulse"):
         return
     if require_published and profile.status != "published":
         raise HTTPException(
@@ -811,11 +811,12 @@ def _validate_for_publish(
                 ),
             )
 
-    # Sprint 8.17.19 + Memory-2c: для cipher- и memory-миссии профиль мини-игры
+    # Sprint 8.17.19 + Memory-2c + Impulse: для cipher/memory/impulse-миссии
+    # профиль мини-игры
     # обязателен. Legacy-published без профиля не ломаем задним числом, но любая
     # новая публикация / редактирование content или validation_config требует
     # профиль (см. docs/roadmap-detailed.md, расхождение №2).
-    if mission.mission_type in ("cipher", "memory"):
+    if mission.mission_type in ("cipher", "memory", "impulse"):
         _validate_mission_profile_link(
             session,
             mission.mission_type,
@@ -861,6 +862,7 @@ def _validate_for_publish(
             # Sprint Memory-2c: memory проверяется сервером по сессии
             # (progress.memory_session), validator фиксирован.
             "memory": "memory_match",
+            "impulse": "impulse_match",
         }
         expected_validator = expected_validator_by_type.get(mission.mission_type)
         if expected_validator is not None and validator != expected_validator:
@@ -961,10 +963,9 @@ def _validate_for_publish(
                                 ),
                             )
 
-        elif validator == "memory_match":
-            # Sprint Memory-Validation-Fix-2: memory валидируется по серверной
-            # сессии (progress.memory_session) при проверке ответа;
-            # validation_config не требуется — no-op.
+        elif validator in ("memory_match", "impulse_match"):
+            # Memory/impulse валидируются по серверной сессии при проверке
+            # ответа; настраиваемых полей в validation_config нет — no-op.
             pass
 
         else:
@@ -973,7 +974,7 @@ def _validate_for_publish(
                 detail=(
                     "Миссию нельзя опубликовать: validation_config.validator "
                     "должен быть normalized_text_match, ordered_blocks_match, "
-                    "cipher_match или memory_match."
+                    "cipher_match, memory_match или impulse_match."
                 ),
             )
 

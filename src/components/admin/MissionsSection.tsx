@@ -179,8 +179,9 @@ function formFromMission(mission: AdminMission): MissionForm {
   const isTeam = mission.missionType === 'team'
   // Sprint Memory-2c: missionType memory (пары карточек).
   const isMemory = mission.missionType === 'memory'
+  const isImpulse = mission.missionType === 'impulse'
   const hasContentObject =
-    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory) &&
+    (isTextAnswer || isCodeRepair || isCipher || isTeam || isMemory || isImpulse) &&
     mission.content !== null &&
     typeof mission.content === 'object'
   const ui =
@@ -213,7 +214,8 @@ function formFromMission(mission: AdminMission): MissionForm {
     mission.missionType === 'text_answer' ||
     mission.missionType === 'code_repair' ||
     mission.missionType === 'cipher' ||
-    mission.missionType === 'memory'
+    mission.missionType === 'memory' ||
+    mission.missionType === 'impulse'
 
   let validationConfig: string
   let validationValidator: string
@@ -237,7 +239,9 @@ function formFromMission(mission: AdminMission): MissionForm {
             ? 'cipher_match'
             : mission.missionType === 'memory'
               ? 'memory_match'
-              : 'normalized_text_match'
+              : mission.missionType === 'impulse'
+                ? 'impulse_match'
+                : 'normalized_text_match'
 
     const acceptedRaw = Array.isArray(cfg.acceptedAnswers)
       ? cfg.acceptedAnswers
@@ -495,6 +499,19 @@ function formToPayload(
         wrongAnswerText: form.contentWrongAnswerText.trim(),
       },
     }
+  } else if (form.missionType === 'impulse') {
+    // Impulse: контент — только тексты; длина/узлы/скорость/лимит живут в
+    // профиле мини-игры и серверной сессии (impulseSession).
+    content = {
+      schemaVersion: 1,
+      ui: {
+        label: form.contentLabel.trim(),
+        instruction: form.contentInstruction.trim(),
+        successTitle: form.contentSuccessTitle.trim(),
+        successText: form.contentSuccessText.trim(),
+        wrongAnswerText: form.contentWrongAnswerText.trim(),
+      },
+    }
   } else if (form.missionType === 'team') {
     // Контракт team-контента (content_contract.team): content.ui допускает
     // label, instruction, successTitle, failureText (успех/провал команды).
@@ -520,6 +537,7 @@ function formToPayload(
     form.missionType === 'code_repair' ||
     form.missionType === 'cipher' ||
     form.missionType === 'memory' ||
+    form.missionType === 'impulse' ||
     // Командная миссия тоже использует структурированные поля контента:
     // Заголовок, Инструкция, Текст при успехе/провале (content.ui).
     form.missionType === 'team'
@@ -534,7 +552,8 @@ function formToPayload(
     form.missionType === 'text_answer' ||
     form.missionType === 'code_repair' ||
     form.missionType === 'cipher' ||
-    form.missionType === 'memory'
+    form.missionType === 'memory' ||
+    form.missionType === 'impulse'
   // team НЕ попадает в isStructuredValidation: validation-config для команды
   // собирается не из validator-полей, а из JSON (гео-конфиг команды, см.
   // admin_missions._validate_team_mission_config).
@@ -642,6 +661,12 @@ function formToPayload(
       // порядок открытий сервер сверяет с progress.memory_session.
       validation_config = {
         validator: 'memory_match',
+      }
+    } else if (form.missionType === 'impulse') {
+      // Impulse: порядок вспышек сверяется с progress.impulse_session,
+      // настраиваемых полей в validation_config нет.
+      validation_config = {
+        validator: 'impulse_match',
       }
     } else {
       validation_config = {
@@ -1132,6 +1157,7 @@ export function MissionsSection({
       if (
         nextForm.missionType !== 'cipher' &&
         nextForm.missionType !== 'memory' &&
+        nextForm.missionType !== 'impulse' &&
         nextForm.missionType !== 'team'
       ) {
         nextForm = {
@@ -1639,7 +1665,9 @@ export function MissionsSection({
                         ? 'cipher_match'
                         : nextType === 'memory'
                           ? 'memory_match'
-                          : 'normalized_text_match'
+                          : nextType === 'impulse'
+                            ? 'impulse_match'
+                            : 'normalized_text_match'
                   // Бэкенд требует согласованность: слой team ⟺ тип team
                   // (admin_missions.py). При выборе команды синхронизируем слой.
                   const currentProfile = minigameProfiles.find(
@@ -1668,6 +1696,7 @@ export function MissionsSection({
               >
                 {form.missionType !== 'cipher' &&
                   form.missionType !== 'memory' &&
+                  form.missionType !== 'impulse' &&
                   form.missionType !== 'team' && (
                     <option value={form.missionType} disabled>
                       {form.missionType} — устаревший тип
@@ -1675,6 +1704,7 @@ export function MissionsSection({
                   )}
                 <option value="cipher">cipher — кодовый замок</option>
                 <option value="memory">memory — память / пары карточек</option>
+                <option value="impulse">impulse — импульс / последовательность</option>
                 <option value="team">team — командная миссия</option>
               </select>
             </label>
@@ -2075,7 +2105,9 @@ export function MissionsSection({
                 />
               </label>
             </>
-          ) : form.missionType === 'cipher' || form.missionType === 'memory' ? (
+          ) : form.missionType === 'cipher' ||
+            form.missionType === 'memory' ||
+            form.missionType === 'impulse' ? (
             <>
               <label className="admin-span-2">
                 Заголовок
@@ -2096,7 +2128,8 @@ export function MissionsSection({
               </label>
 
               {form.missionType !== 'cipher' &&
-                form.missionType !== 'memory' && (
+                form.missionType !== 'memory' &&
+                form.missionType !== 'impulse' && (
                 <>
                   <label>
                     Количество барабанов
@@ -2174,7 +2207,8 @@ export function MissionsSection({
               </label>
 
               {form.missionType !== 'cipher' &&
-                form.missionType !== 'memory' && (
+                form.missionType !== 'memory' &&
+                form.missionType !== 'impulse' && (
                 <div className="admin-validation-list">
                   <div className="admin-section-heading">
                     <h4>Алфавит символов (публичный)</h4>
@@ -2276,7 +2310,8 @@ export function MissionsSection({
           ) : form.missionType === 'text_answer' ||
             form.missionType === 'code_repair' ||
             form.missionType === 'cipher' ||
-            form.missionType === 'memory' ? (
+            form.missionType === 'memory' ||
+            form.missionType === 'impulse' ? (
             <section className="admin-validation-config">
               <div className="admin-section-heading">
                 <h3>Правила проверки ответа</h3>
@@ -2302,6 +2337,7 @@ export function MissionsSection({
                   </option>
                   <option value="cipher_match">cipher_match</option>
                   <option value="memory_match">memory_match</option>
+                  <option value="impulse_match">impulse_match</option>
                 </select>
               </label>
 

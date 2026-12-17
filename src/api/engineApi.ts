@@ -60,6 +60,16 @@ export type EngineMission = {
     // Лимит времени на попытку memory (null = без лимита).
     timeLimitSeconds: number | null
   } | null
+  // Impulse: серверная последовательность вспышек (индексы узлов) и параметры
+  // показа. Создаётся при accept и пересоздаётся после промаха; без неё экран
+  // импульса неиграбелен.
+  impulseSession?: {
+    sequence: number[]
+    nodeCount: number
+    flashDurationMs: number | null
+    gapMs: number | null
+    timeLimitSeconds: number | null
+  } | null
   geoZoneId: string | null
   arObjectId: string | null
   spawn: EngineMissionSpawn | null

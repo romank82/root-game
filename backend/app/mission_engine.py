@@ -1141,6 +1141,10 @@ def _build_bootstrap(
                     mission,
                     progress[mission.id],
                 ),
+                "impulseSession": _serialize_impulse_session_for_bootstrap(
+                    mission,
+                    progress[mission.id],
+                ),
                 "status": progress[mission.id].status,
                 # Почему миссия открылась после провала предыдущей
                 # (None — открыта обычным путём или ещё заблокирована).
@@ -1355,6 +1359,36 @@ def _serialize_memory_session_for_bootstrap(
     }
 
 
+def _serialize_impulse_session_for_bootstrap(
+    mission: Mission,
+    player_mission: PlayerMission,
+) -> dict | None:
+    """Публичная сессия impulse: последовательность, поле и скорость показа.
+
+    sequence отдаётся намеренно: игрок должен увидеть вспышки (как correctCode
+    у cipher). Сервер сверяет ответ с progress.impulse_session, поэтому клиент
+    не может подменить проверку.
+    """
+    if mission.mission_type != "impulse":
+        return None
+    session_data = (player_mission.progress or {}).get("impulse_session")
+    if not isinstance(session_data, dict):
+        return None
+    sequence = session_data.get("sequence")
+    node_count = session_data.get("node_count")
+    if not isinstance(sequence, list) or not sequence:
+        return None
+    if not isinstance(node_count, int) or node_count <= 0:
+        return None
+    return {
+        "sequence": sequence,
+        "nodeCount": node_count,
+        "flashDurationMs": session_data.get("flash_duration_ms"),
+        "gapMs": session_data.get("gap_ms"),
+        "timeLimitSeconds": session_data.get("time_limit_seconds"),
+    }
+
+
 def _validate_submission(
     mission: Mission,
     answer: str | None,
@@ -1411,6 +1445,17 @@ def _validate_submission(
         session_data = None
         if player_mission is not None:
             session_data = (player_mission.progress or {}).get("memory_session")
+        return handler.validate_submission(session_data=session_data, sequence=sequence)
+
+    if validator == "impulse_match":
+        # Impulse: порядок вспышек сверяется с серверной сессией, созданной при
+        # accept (progress.impulse_session); validation_config не используется.
+        handler = get_handler("impulse")
+        if handler is None:
+            return False
+        session_data = None
+        if player_mission is not None:
+            session_data = (player_mission.progress or {}).get("impulse_session")
         return handler.validate_submission(session_data=session_data, sequence=sequence)
 
     return False
@@ -1863,6 +1908,7 @@ def _consume_entry_resources(
 MINIGAME_SESSION_PROGRESS_KEYS: dict[str, str] = {
     "cipher": "cipher_session",
     "memory": "memory_session",
+    "impulse": "impulse_session",
 }
 
 
@@ -2727,7 +2773,8 @@ def start_mission_attempt(player_id: str, mission_id: str) -> dict:
     время попытки не увеличивает.
 
     Лимит берётся из уже выданной серверной сессии
-    (``cipher_session.timeLimitSeconds`` / ``memory_session.time_limit_seconds``).
+    (``cipher_session.timeLimitSeconds`` / ``memory_session.time_limit_seconds`` /
+    ``impulse_session.time_limit_seconds``).
     Если лимита нет (legacy-миссия или профиль без лимита) —
     ``attemptDeadlineAt = null``, таймера нет.
 

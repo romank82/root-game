@@ -91,6 +91,33 @@ class CipherHandler:
         )
 
 
+def _normalize_node_indices(sequence: list | None, required_length: int) -> list[int] | None:
+    """Привести sequence impulse к list[int] индексов узлов.
+
+    В отличие от memory, индексы не ограничены длиной sequence: это номера
+    узлов поля, а длина проверяется отдельно. Строковые цифры принимаем:
+    MissionSubmitPayload объявляет sequence как list[str].
+    """
+    if not isinstance(sequence, list):
+        return None
+    if len(sequence) != required_length:
+        return None
+    indices: list[int] = []
+    for raw in sequence:
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, int):
+            index = raw
+        elif isinstance(raw, str) and raw.strip().isdigit():
+            index = int(raw.strip())
+        else:
+            return None
+        if index < 0:
+            return None
+        indices.append(index)
+    return indices
+
+
 def _normalize_card_indices(sequence: list | None, pairs_total: int) -> list[int] | None:
     """Привести sequence memory к list[int] индексов карточек.
 
@@ -197,10 +224,107 @@ class MemoryHandler:
         return len(found_cards) == len(pairs)
 
 
+class ImpulseHandler:
+    """Impulse (последовательность сигналов): вспышки узлов + повтор порядка.
+
+    Отличие от cipher: там игрок ищет/собирает код, здесь — удерживает порядок
+    вспышек. Отличие от memory: нет пар и раскладки, есть временная цепочка.
+
+    sequence отдаётся клиенту намеренно: игра на внимание и скорость, а не на
+    разгадку (как correctCode у cipher). Сервер всё равно сверяет ответ по
+    progress["impulse_session"], поэтому подмена client-side не проходит.
+    """
+
+    def generate_session(self, settings: dict) -> dict:
+        """Сгенерировать последовательность узлов.
+
+        settings (snake_case, как у memory-профиля):
+          sequence_length: int 3..12,
+          node_count: int 4..9,
+          flash_duration_ms: int 180..900,
+          gap_ms: int 60..600,
+          time_limit_seconds: int 1..3600 | None.
+
+        Возврат: {"sequence": list[int], "node_count": int,
+                  "flash_duration_ms": int, "gap_ms": int,
+                  "time_limit_seconds": int | None}.
+        """
+        sequence_length = _clamp_int(settings.get("sequence_length"), 5, 3, 12)
+        node_count = _clamp_int(settings.get("node_count"), 9, 4, 9)
+        # Поле рисуется сеткой 2x2 / 3x2 / 3x3, поэтому допустимы только
+        # 4/6/9. Старые/битые настройки не должны давать неиграбельную сессию.
+        if node_count not in (4, 6, 9):
+            node_count = 9
+        flash_duration_ms = _clamp_int(
+            settings.get("flash_duration_ms"), 420, 180, 900
+        )
+        gap_ms = _clamp_int(settings.get("gap_ms"), 180, 60, 600)
+
+        sequence: list[int] = []
+        for index in range(sequence_length):
+            node = random.randrange(node_count)
+            # Две одинаковые вспышки подряд сливаются в одну — избегаем,
+            # когда узлов больше одного (на поле из 4+ узлов всегда можно).
+            if index > 0 and node == sequence[index - 1] and node_count > 1:
+                node = (node + 1 + random.randrange(node_count - 1)) % node_count
+            sequence.append(node)
+
+        time_limit = settings.get("time_limit_seconds")
+        if time_limit is not None:
+            try:
+                time_limit = int(time_limit)
+            except (TypeError, ValueError):
+                time_limit = None
+            if time_limit is not None:
+                time_limit = max(1, min(time_limit, 3600))
+
+        return {
+            "sequence": sequence,
+            "node_count": node_count,
+            "flash_duration_ms": flash_duration_ms,
+            "gap_ms": gap_ms,
+            "time_limit_seconds": time_limit,
+        }
+
+    def validate_submission(self, session_data: dict | None, sequence: list | None) -> bool:
+        """Проверить, что игрок повторил последовательность точно.
+
+        session_data: player_mission.progress["impulse_session"] или None.
+        sequence: порядок нажатых узлов (индексы), строки или int.
+        Возврат: bool. Без side-effect'ов.
+        """
+        if not isinstance(session_data, dict):
+            return False
+        correct = session_data.get("sequence")
+        if not isinstance(correct, list) or not correct:
+            return False
+        node_count = session_data.get("node_count", 0)
+        if not isinstance(node_count, int) or node_count <= 0:
+            return False
+        indices = _normalize_node_indices(sequence, len(correct))
+        if indices is None:
+            return False
+        if any(index >= node_count for index in indices):
+            return False
+        return indices == correct
+
+
+def _clamp_int(raw: object, default: int, low: int, high: int) -> int:
+    """Привести значение настройки к int в границах [low, high]."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    if isinstance(raw, bool):
+        return default
+    return max(low, min(value, high))
+
+
 # Реестр: game_type -> handler. Новая мини-игра = новый класс + одна строка здесь.
 MINIGAME_HANDLERS: dict[str, MinigameHandler] = {
     "cipher": CipherHandler(),
     "memory": MemoryHandler(),
+    "impulse": ImpulseHandler(),
 }
 
 

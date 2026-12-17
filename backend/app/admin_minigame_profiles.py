@@ -34,7 +34,7 @@ MINIGAME_PROFILES_MANAGE_PERMISSION = "minigame_profiles.manage"
 
 # Сверено с mission_type в content_contract.py / admin_missions.py.
 # Sprint Memory-2a: добавлен game_type "memory" (пары карточек).
-VALID_GAME_TYPES = frozenset({"cipher", "code_repair", "text_answer", "memory"})
+VALID_GAME_TYPES = frozenset({"cipher", "code_repair", "text_answer", "memory", "impulse"})
 
 
 def _validate_settings(game_type: str, settings: dict) -> dict:
@@ -49,6 +49,14 @@ def _validate_settings(game_type: str, settings: dict) -> dict:
         "text_answer": set(),  # пока заглушка
         # Sprint Memory-2a: параметры сложности memory (пары карточек).
         "memory": {"grid_size", "time_limit_seconds"},
+        # Impulse: последовательность сигналов (snake_case, как у memory).
+        "impulse": {
+            "sequence_length",
+            "node_count",
+            "flash_duration_ms",
+            "gap_ms",
+            "time_limit_seconds",
+        },
     }
     allowed = allowed_by_type.get(game_type)
     if allowed is None:
@@ -73,6 +81,46 @@ def _validate_settings(game_type: str, settings: dict) -> dict:
             not isinstance(time_limit, int) or not (1 <= time_limit <= 3600)
         ):
             raise HTTPException(422, "timeLimitSeconds должен быть null или int 1..3600.")
+    # Impulse: последовательность сигналов.
+    if game_type == "impulse":
+        sequence_length = settings.get("sequence_length", 5)
+        if (
+            not isinstance(sequence_length, int)
+            or isinstance(sequence_length, bool)
+            or not (3 <= sequence_length <= 12)
+        ):
+            raise HTTPException(422, "sequence_length должен быть int 3..12.")
+        node_count = settings.get("node_count", 9)
+        if (
+            not isinstance(node_count, int)
+            or isinstance(node_count, bool)
+            or node_count not in (4, 6, 9)
+        ):
+            raise HTTPException(422, "node_count должен быть 4, 6 или 9.")
+        flash_duration_ms = settings.get("flash_duration_ms", 420)
+        if (
+            not isinstance(flash_duration_ms, int)
+            or isinstance(flash_duration_ms, bool)
+            or not (180 <= flash_duration_ms <= 900)
+        ):
+            raise HTTPException(422, "flash_duration_ms должен быть int 180..900.")
+        gap_ms = settings.get("gap_ms", 180)
+        if (
+            not isinstance(gap_ms, int)
+            or isinstance(gap_ms, bool)
+            or not (60 <= gap_ms <= 600)
+        ):
+            raise HTTPException(422, "gap_ms должен быть int 60..600.")
+        time_limit_seconds = settings.get("time_limit_seconds")
+        if time_limit_seconds is not None and (
+            not isinstance(time_limit_seconds, int)
+            or isinstance(time_limit_seconds, bool)
+            or not (1 <= time_limit_seconds <= 3600)
+        ):
+            raise HTTPException(
+                422,
+                "time_limit_seconds должен быть null или int 1..3600.",
+            )
     # Sprint Memory-2a: валидация значений memory.
     if game_type == "memory":
         # grid_size отсутствует → дефолт 4 (чётная сетка обязательна: сетка

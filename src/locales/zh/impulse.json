@@ -1,0 +1,44 @@
+{
+  "header": {
+    "activeMissionEyebrow": "进行中的任务",
+    "completedEyebrow": "进行中的任务 / 已完成",
+    "timeUpEyebrow": "进行中的任务 / 时间到",
+    "timerLabel": "任务剩余时间"
+  },
+  "game": {
+    "wrongFallback": "信号中断。再试一次",
+    "watch": "注意观察信号……",
+    "repeat": "重复信号顺序",
+    "tapHint": "按照节点闪烁的顺序点击节点。",
+    "progress": "{{done}} / {{total}}"
+  },
+  "timer": {
+    "seconds": "⏱ {{seconds}} 秒",
+    "attemptCurrent": "第 {{current}} 次尝试",
+    "attemptOfMax": "第 {{current}} / {{max}} 次尝试",
+    "attemptLastMark": "（最后一次）"
+  },
+  "success": {
+    "label": "脉冲稳定",
+    "titleFallback": "顺序已重复",
+    "textFallback": "进度和奖励已由服务器确认。",
+    "receivedLabel": "已获得",
+    "noAwards": "进度已由服务器确认。"
+  },
+  "timeUp": {
+    "label": "时间到",
+    "title": "信号丢失",
+    "wrongFallback": "本次尝试未计入。"
+  },
+  "errors": {
+    "serverUnavailable": "服务器不可用。请检查连接。",
+    "noMissionEyebrow": "脉冲 / 小游戏不可用",
+    "noMissionTitle": "没有进行中的脉冲任务",
+    "noMissionBody": "已发布的脉冲任务尚未从游戏 bootstrap 返回，或其公开内容无效。"
+  },
+  "buttons": {
+    "submit": "检查 →",
+    "submitting": "检查中……",
+    "backToContour": "返回控制区 →"
+  }
+}

@@ -4006,6 +4006,124 @@ class MissionEngineIntegrationTests(unittest.TestCase):
         ):
             self.assertIn(correct, drum)
             self.assertEqual(len(drum), 4)  # 1 верный + 3 ложных
+    def _create_impulse_mission(self, ids: dict[str, str]) -> str:
+        """Создать published impulse-миссию с геозоной (без профиля → дефолты)."""
+        from app.models import GeoZone, Mission
+
+        suffix = uuid.uuid4().hex
+        mission_id = f"impulse-{suffix}"
+        zone_id = f"impulse-zone-{suffix}"
+        with self.SessionLocal.begin() as session:
+            session.add(
+                GeoZone(
+                    id=zone_id,
+                    slug=f"impulse-zone-{suffix}",
+                    title="Impulse fixture geo zone",
+                    description="Impulse accept fixture geo zone",
+                    zone_type="radius",
+                    status="published",
+                    sort_order=51,
+                    latitude=55.751244,
+                    longitude=37.618423,
+                    radius_meters=500,
+                    search_radius_meters=1500,
+                    location_constraints={},
+                )
+            )
+            session.add(
+                Mission(
+                    id=mission_id,
+                    season_id=ids["season"],
+                    slug=f"impulse-{suffix}",
+                    mission_type="impulse",
+                    title="Impulse mission",
+                    description="Impulse fixture mission",
+                    content={"schemaVersion": 1, "ui": {}},
+                    validation_config={"validator": "impulse_match"},
+                    status="published",
+                    sort_order=51,
+                    geo_zone_id=zone_id,
+                )
+            )
+        return mission_id
+
+    def _read_impulse_session(self, player_id: str, mission_id: str) -> dict:
+        from app.models import PlayerMission
+
+        with self.SessionLocal() as session:
+            player_mission = session.scalar(
+                select(PlayerMission).where(
+                    PlayerMission.player_id == player_id,
+                    PlayerMission.mission_id == mission_id,
+                )
+            )
+            self.assertIsNotNone(player_mission)
+            session_data = (player_mission.progress or {}).get("impulse_session")
+            self.assertIsNotNone(session_data)
+            return session_data
+
+    def test_impulse_accept_generates_session(self) -> None:
+        """accept создаёт impulse_session с дефолтными параметрами."""
+        ids = self._fixture()
+        mission_id = self._create_impulse_mission(ids)
+
+        accepted = self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        self.assertTrue(accepted["accepted"])
+
+        session_data = self._read_impulse_session(ids["player"], mission_id)
+        self.assertEqual(session_data["node_count"], 9)
+        self.assertEqual(len(session_data["sequence"]), 5)
+        self.assertEqual(session_data["flash_duration_ms"], 420)
+        self.assertEqual(session_data["gap_ms"], 180)
+        self.assertIsNone(session_data["time_limit_seconds"])
+        for index in session_data["sequence"]:
+            self.assertGreaterEqual(index, 0)
+            self.assertLess(index, 9)
+
+    def test_impulse_submit_matches_generated_sequence(self) -> None:
+        """Верный порядок → accepted/completed; неверный → новая сессия."""
+        ids = self._fixture()
+        mission_id = self._create_impulse_mission(ids)
+
+        self.mission_engine.accept_mission(
+            ids["player"],
+            mission_id,
+            latitude=55.751244,
+            longitude=37.618423,
+        )
+        session_data = self._read_impulse_session(ids["player"], mission_id)
+        sequence = [str(index) for index in session_data["sequence"]]
+
+        # Неверный порядок: первая попытка отклоняется и пересоздаёт сессию.
+        wrong = list(sequence)
+        wrong[0], wrong[1] = wrong[1], wrong[0]
+        rejected = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=wrong,
+        )
+        self.assertFalse(rejected["accepted"])
+        self.assertEqual(rejected["missionStatus"], "in_progress")
+        after = self._read_impulse_session(ids["player"], mission_id)
+        self.assertNotEqual(after["sequence"], session_data["sequence"])
+
+        # Верный порядок новой сессии → миссия завершена.
+        accepted = self.mission_engine.submit_mission(
+            ids["player"],
+            mission_id,
+            answer=None,
+            sequence=[str(index) for index in after["sequence"]],
+        )
+        self.assertTrue(accepted["accepted"])
+        self.assertEqual(accepted["missionStatus"], "completed")
+
+
 class CipherMatchValidatorUnitTests(unittest.TestCase):
     """Direct unit tests for _validate_submission cipher_match validator.
 

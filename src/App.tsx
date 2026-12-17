@@ -21,6 +21,7 @@ import { MapScreen } from './components/screens/MapScreen'
 import { CameraTestScreen } from './components/screens/CameraTestScreen'
 import { CipherScreen } from './components/screens/CipherScreen'
 import { MemoryScreen } from './components/screens/MemoryScreen'
+import { ImpulseScreen } from './components/screens/ImpulseScreen'
 import { RiskScreen } from './components/screens/RiskScreen'
 import { TeamSessionScreen } from './components/screens/TeamSessionScreen'
 import type { MissionLayer } from './constants/missionLayerColors'
@@ -81,7 +82,8 @@ function App() {
       screen !== 'scanner' &&
       screen !== 'camera-test' &&
       screen !== 'cipher' &&
-      screen !== 'memory'
+      screen !== 'memory' &&
+      screen !== 'impulse'
     ) {
       setSelectedMissionLayer(null)
     }
@@ -412,6 +414,17 @@ function App() {
 
       {screen === 'memory' && (
         <MemoryScreen
+          missions={missions}
+          onScreenChange={setScreen}
+          onSubmitMission={submitMission}
+          onStartAttempt={startMissionAttempt}
+          onExpireMission={expireMission}
+          selectedLayer={selectedMissionLayer}
+        />
+      )}
+
+      {screen === 'impulse' && (
+        <ImpulseScreen
           missions={missions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
