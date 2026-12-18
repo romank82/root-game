@@ -1436,7 +1436,7 @@ export function MissionsSection({
     }))
   }
 
-  async function saveMission() {
+  async function persistMission(): Promise<AdminMission | null> {
     onError('')
     onNotice('')
     setSubmitting(true)
@@ -1454,6 +1454,7 @@ export function MissionsSection({
         throw new Error('Заполните сезон и название миссии.')
       }
 
+      const wasNew = !selectedMission
       const mission = selectedMission
         ? await updateAdminMission(selectedMission.id, payload)
         : await createAdminMission(payload)
@@ -1474,26 +1475,32 @@ export function MissionsSection({
       setSelectedId(mission.id)
       setForm(formFromMission(mission))
       removeDraft(draftKeyFor(mission.id))
-      if (!selectedMission) {
+      if (wasNew) {
         // Новая миссия создана — черновик «новой миссии» больше не нужен.
         removeDraft(NEW_MISSION_DRAFT_KEY)
       }
       onDraftClear?.(mission.id)
       setIsDirty(false)
       onNotice(
-        selectedMission
-          ? 'Изменения сохранены.'
-          : 'Черновик миссии создан. Дальше: «Перевести» и «Опубликовать».',
+        wasNew
+          ? 'Черновик миссии создан. Дальше: «Перевести» и «Опубликовать».'
+          : 'Изменения сохранены.',
       )
+      return mission
     } catch (requestError) {
       onError(
         requestError instanceof Error
           ? requestError.message
           : 'Не удалось сохранить миссию.',
       )
+      return null
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function saveMission() {
+    await persistMission()
   }
 
   async function changePublication(action: 'publish' | 'unpublish') {
@@ -1501,9 +1508,21 @@ export function MissionsSection({
       return
     }
 
+    let targetMission = selectedMission
+    // Публикация должна видеть актуальные поля формы: иначе добавленный
+    // AR-объект (или другое изменение) останется только в UI, а publish
+    // проверит старую сохранённую версию и снова вернёт ошибку.
+    if (action === 'publish' && isDirty) {
+      const savedMission = await persistMission()
+      if (!savedMission) {
+        return
+      }
+      targetMission = savedMission
+    }
+
     if (
       action === 'publish' &&
-      (selectedMission.translationStatus ?? 'none') !== 'complete'
+      (targetMission.translationStatus ?? 'none') !== 'complete'
     ) {
       onError('')
       onNotice(
@@ -1520,15 +1539,15 @@ export function MissionsSection({
     try {
       const mission =
         action === 'publish'
-          ? await publishAdminMission(selectedMission.id)
-          : await unpublishAdminMission(selectedMission.id)
+          ? await publishAdminMission(targetMission.id)
+          : await unpublishAdminMission(targetMission.id)
 
       setMissions((current) =>
         current.map((entry) => (entry.id === mission.id ? mission : entry)),
       )
       setForm(formFromMission(mission))
-      removeDraft(draftKeyFor(selectedMission.id))
-      onDraftClear?.(selectedMission.id)
+      removeDraft(draftKeyFor(targetMission.id))
+      onDraftClear?.(targetMission.id)
       setIsDirty(false)
       onNotice(
         action === 'publish'
