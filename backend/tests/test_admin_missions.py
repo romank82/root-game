@@ -610,14 +610,50 @@ class AdminMissionsApiTests(unittest.TestCase):
                 ar_object_id=targets["ar_object"],
                 content={
                     "schemaVersion": 1,
-                    "ui": {"label": "СЛУЧАЙНАЯ"},
+                    "ui": {
+                        "label": "СЛУЧАЙНАЯ",
+                        "instruction": "Повтори мини-игру.",
+                        "successTitle": "Готово",
+                        "successText": "Принято.",
+                        "wrongAnswerText": "Ошибка.",
+                    },
                 },
                 validation_config={"validator": "random_match"},
             ),
             request=None,
             admin=admin,
         )["mission"]["id"]
-        self._complete_translations(mission_id, admin)
+        put_mission_translations(
+            mission_id,
+            MissionTranslationsPayload(
+                translations={
+                    "en": {
+                        "title": "Random mission",
+                        "description": "English description",
+                        "contentUi": {
+                            "label": "RANDOM",
+                            "instruction": "Repeat the mini-game.",
+                            "successTitle": "Done",
+                            "successText": "Accepted.",
+                            "wrongAnswerText": "Wrong.",
+                        },
+                    },
+                    "zh": {
+                        "title": "随机任务",
+                        "description": "中文描述",
+                        "contentUi": {
+                            "label": "随机",
+                            "instruction": "重复小游戏。",
+                            "successTitle": "完成",
+                            "successText": "已接受。",
+                            "wrongAnswerText": "错误。",
+                        },
+                    },
+                }
+            ),
+            request=None,
+            admin=admin,
+        )
 
         published = publish_admin_mission(
             mission_id,

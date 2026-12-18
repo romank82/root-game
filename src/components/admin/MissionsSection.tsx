@@ -1483,7 +1483,7 @@ export function MissionsSection({
       onNotice(
         selectedMission
           ? 'Изменения сохранены.'
-          : 'Черновик миссии создан.',
+          : 'Черновик миссии создан. Дальше: «Перевести» и «Опубликовать».',
       )
     } catch (requestError) {
       onError(
@@ -1498,6 +1498,18 @@ export function MissionsSection({
 
   async function changePublication(action: 'publish' | 'unpublish') {
     if (!selectedMission) {
+      return
+    }
+
+    if (
+      action === 'publish' &&
+      (selectedMission.translationStatus ?? 'none') !== 'complete'
+    ) {
+      onError('')
+      onNotice(
+        'Для публикации нужны переводы (en, zh). Завершите их и нажмите «Опубликовать» ещё раз.',
+      )
+      setTranslationsModalOpen(true)
       return
     }
 
@@ -1706,50 +1718,60 @@ export function MissionsSection({
                     .filter(
                       (p) =>
                         form.randomMinigameProfileIds.includes(p.id) ||
-                        (p.status === 'published' &&
-                          RANDOM_MINIGAME_GAME_TYPES.includes(p.gameType)),
+                        RANDOM_MINIGAME_GAME_TYPES.includes(p.gameType),
                     )
                     .map((p) => {
                       const checked = form.randomMinigameProfileIds.includes(p.id)
+                      // Выбрать можно только опубликованный профиль.
+                      // Черновики/архив показываем, чтобы было видно, что они
+                      // есть, но недоступны до публикации.
+                      const selectable =
+                        p.status === 'published' || checked
                       return (
                         <label
                           key={p.id}
-                          style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+                          style={{
+                            display: 'flex',
+                            gap: 8,
+                            alignItems: 'center',
+                            opacity: selectable ? 1 : 0.55,
+                          }}
                         >
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={!canWrite}
+                            disabled={!canWrite || !selectable}
                             onChange={() => {
-                              if (checked) {
-                                setDraftForm({
-                                  ...form,
-                                  randomMinigameProfileIds:
-                                    form.randomMinigameProfileIds.filter(
+                              setDraftForm((current) => {
+                                const selected =
+                                  current.randomMinigameProfileIds
+                                if (selected.includes(p.id)) {
+                                  return {
+                                    ...current,
+                                    randomMinigameProfileIds: selected.filter(
                                       (id) => id !== p.id,
                                     ),
-                                })
-                                return
-                              }
-                              // Один профиль на игру: при выборе нового
-                              // снимаем уже отмеченный профиль того же gameType.
-                              const sameGameIds = minigameProfiles
-                                .filter(
-                                  (candidate) =>
-                                    form.randomMinigameProfileIds.includes(
-                                      candidate.id,
-                                    ) &&
-                                    candidate.gameType === p.gameType,
-                                )
-                                .map((candidate) => candidate.id)
-                              setDraftForm({
-                                ...form,
-                                randomMinigameProfileIds: [
-                                  ...form.randomMinigameProfileIds.filter(
-                                    (id) => !sameGameIds.includes(id),
-                                  ),
-                                  p.id,
-                                ],
+                                  }
+                                }
+                                // Один профиль на игру: при выборе нового
+                                // снимаем уже отмеченный профиль того же
+                                // gameType (без затирания остальных выборов).
+                                const sameGameIds = minigameProfiles
+                                  .filter(
+                                    (candidate) =>
+                                      selected.includes(candidate.id) &&
+                                      candidate.gameType === p.gameType,
+                                  )
+                                  .map((candidate) => candidate.id)
+                                return {
+                                  ...current,
+                                  randomMinigameProfileIds: [
+                                    ...selected.filter(
+                                      (id) => !sameGameIds.includes(id),
+                                    ),
+                                    p.id,
+                                  ],
+                                }
                               })
                             }}
                           />
@@ -1760,9 +1782,10 @@ export function MissionsSection({
                     })}
                 </div>
                 <small className="admin-muted">
-                  Отметьте минимум два профиля, по одному на игру. Игра
-                  выбирается один раз при взятии миссии и не меняется между
-                  попытками.
+                  Отметьте минимум два профиля, по одному на игру. Выбрать
+                  можно только опубликованные профили; черновики и архив
+                  показаны для справки. Игра выбирается один раз при взятии
+                  миссии и не меняется между попытками.
                 </small>
               </div>
             ) : (
@@ -2677,8 +2700,13 @@ export function MissionsSection({
           )}
         <section className="admin-runtime-policy">
             <div className="admin-section-heading">
-              <h3>Взятие миссии</h3>
+              <h3>Взятие миссии — цена и ключи</h3>
             </div>
+            <p className="admin-muted" style={{ marginBottom: 10 }}>
+              Здесь настраиваются только условия взятия: цена в ROOT и
+              требуемые ключи. Публикация самой миссии — кнопкой
+              «Опубликовать» внизу формы, под наградами.
+            </p>
 
             {loadingMissionPolicy && (
               <p className="admin-muted">Загрузка правил…</p>
@@ -2771,25 +2799,34 @@ export function MissionsSection({
                   </button>
                 </div>
 
-                <div className="admin-actions" style={{ marginTop: 16 }}>
-                  <button
-                    className="admin-primary"
-                    onClick={handleSavePolicy}
-                    disabled={savingPolicy}
-                  >
-                    {savingPolicy ? 'Сохранение…' : 'Сохранить'}
-                  </button>
-
-                  {missionPolicy !== null && missionPolicy.status === 'draft' && (
+                {selectedId !== null ? (
+                  <div className="admin-actions" style={{ marginTop: 16 }}>
                     <button
-                      className="admin-secondary"
-                      onClick={handlePublishPolicy}
-                      disabled={publishingPolicy || savingPolicy}
+                      className="admin-primary"
+                      onClick={handleSavePolicy}
+                      disabled={savingPolicy}
                     >
-                      {publishingPolicy ? 'Публикация…' : 'Опубликовать'}
+                      {savingPolicy ? 'Сохранение…' : 'Сохранить правила входа'}
                     </button>
-                  )}
-                </div>
+
+                    {missionPolicy !== null && missionPolicy.status === 'draft' && (
+                      <button
+                        className="admin-secondary"
+                        onClick={handlePublishPolicy}
+                        disabled={publishingPolicy || savingPolicy}
+                      >
+                        {publishingPolicy
+                          ? 'Публикация…'
+                          : 'Опубликовать правила входа'}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="admin-muted" style={{ marginTop: 12 }}>
+                    Сначала сохраните миссию — затем здесь можно будет
+                    настроить цену входа и ключи.
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -2885,7 +2922,10 @@ export function MissionsSection({
             ))}
           </section>
 
-          <div className="admin-actions">
+          <div className="admin-section-heading" style={{ marginTop: 28 }}>
+            <h3>Сохранение и публикация миссии</h3>
+          </div>
+          <div className="admin-actions" style={{ marginTop: 12 }}>
             <button
               className="admin-primary"
               onClick={saveMission}
@@ -2908,14 +2948,10 @@ export function MissionsSection({
               <button
                 className="admin-publish"
                 onClick={() => changePublication('publish')}
-                disabled={
-                  !canWrite ||
-                  submitting ||
-                  (selectedMission.translationStatus ?? 'none') !== 'complete'
-                }
+                disabled={!canWrite || submitting}
                 title={
                   (selectedMission.translationStatus ?? 'none') !== 'complete'
-                    ? 'Требуется перевод (en, zh). Откройте «Перевести».'
+                    ? 'Перед публикацией нужно завершить переводы (en, zh).'
                     : undefined
                 }
               >
@@ -2932,6 +2968,14 @@ export function MissionsSection({
                 Снять с публикации
               </button>
             )}
+
+            {selectedMission?.status === 'draft' &&
+              (selectedMission.translationStatus ?? 'none') !== 'complete' && (
+                <p className="admin-muted" style={{ width: '100%', margin: 0 }}>
+                  Публикация станет доступна после переводов (en, zh): нажмите
+                  «Перевести» или «Опубликовать» — откроется окно переводов.
+                </p>
+              )}
           </div>
       </section>
 
