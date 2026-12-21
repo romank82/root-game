@@ -5,6 +5,7 @@ export type GeoPosition = {
   lat: number
   lng: number
   accuracy: number
+  timestamp: number
 }
 
 export type GeoPermissionStatus = 'granted' | 'denied' | 'prompt' | 'unknown'
@@ -53,6 +54,7 @@ export function useGeoPosition() {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             accuracy: pos.coords.accuracy,
+            timestamp: pos.timestamp,
           })
           setPermission('granted')
           setError(null)

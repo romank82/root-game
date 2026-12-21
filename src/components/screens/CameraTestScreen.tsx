@@ -14,16 +14,20 @@ import { MissionTimer } from '../MissionTimer'
 import Game3DScene from '../Game3DScene'
 import QuantumShield from '../game/QuantumShield'
 import { getMissionLayerColor } from '../../constants/missionLayerColors'
+import { SpatialAR } from '../spatial-ar/SpatialAR'
+import { canUseSpatialMission, findSpatialMission, spatialTarget, type SpatialTarget } from '../../utils/spatialMission'
 
 interface CameraTestScreenProps {
   missions: EngineMission[]
-  geoPosition: { lat: number; lng: number; accuracy: number } | null
+  geoPosition: { lat: number; lng: number; accuracy: number; timestamp: number } | null
   onExpireMission: (
     missionId: string,
   ) => Promise<{ ok: boolean; error?: string }>
   onScreenChange: (screen: Screen) => void
   // Слой, выбранный на радаре; null — ближайшая активная миссия.
   selectedLayer: MissionLayer | null
+  geoError: string | null
+  onSpatialGameOpen: (target: SpatialTarget) => void
 }
 
 // Радиус, до которого куб виден и активен (в метрах).
@@ -70,7 +74,57 @@ function calculateDistanceM(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-export function CameraTestScreen({
+export function CameraTestScreen(props: CameraTestScreenProps) {
+  const [target, setTarget] = useState<SpatialTarget | null>(null)
+  const [, setClock] = useState(0)
+  const [supported, setSupported] = useState<boolean | null>(null)
+  const current = useActiveMission(props.missions, props.geoPosition, props.selectedLayer ?? undefined)
+  const pinned = findSpatialMission(target, props.missions)
+  const eligible = canUseSpatialMission(target ? pinned : current, props.geoPosition, props.geoError)
+  const latest = useRef({ props, target })
+  latest.current = { props, target }
+  useEffect(() => {
+    let cancelled = false
+    if (import.meta.env.VITE_SPATIAL_AR_ENABLED === '0' || !window.isSecureContext || !navigator.xr) {
+      setSupported(false)
+      return
+    }
+    navigator.xr.isSessionSupported('immersive-ar').then(value => {
+      if (!cancelled) setSupported(value)
+    }).catch(() => { if (!cancelled) setSupported(false) })
+    return () => { cancelled = true }
+  }, [])
+  useEffect(() => { if (!target) return; const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [target])
+  if (target) {
+    const scene = (pinned?.content?.arScene ?? {}) as { object_type?: string; objectType?: string }
+    return <SpatialAR
+      objectType={scene.objectType ?? scene.object_type ?? null}
+      color={getMissionLayerColor(pinned?.missionLayer)}
+      canInteract={eligible}
+      onExit={() => setTarget(null)}
+      onInteract={() => {
+        const snapshot = latest.current
+        const confirmed = findSpatialMission(snapshot.target, snapshot.props.missions)
+        if (snapshot.target && canUseSpatialMission(confirmed, snapshot.props.geoPosition, snapshot.props.geoError)) {
+          snapshot.props.onSpatialGameOpen(snapshot.target)
+        } else setTarget(null)
+      }}
+    />
+  }
+  return <>
+    {import.meta.env.VITE_SPATIAL_AR_ENABLED !== '0' && supported !== null && current && spatialTarget(current) && (
+      <div style={{ padding: '8px 12px', fontSize: 12 }}>
+        {supported ? <button type="button" className="ar-start-button" disabled={!eligible} onClick={() => {
+          if (canUseSpatialMission(current, props.geoPosition, props.geoError)) setTarget(spatialTarget(current))
+        }}>Пространственный AR (эксперимент)</button> : <p>Пространственный AR недоступен в этом браузере. Обычная камера работает как прежде.</p>}
+        {supported && !eligible && <p>Подойдите в зону миссии и дождитесь точного GPS.</p>}
+      </div>
+    )}
+    <LegacyCameraScreen {...props} />
+  </>
+}
+
+function LegacyCameraScreen({
   missions,
   geoPosition,
   onExpireMission,

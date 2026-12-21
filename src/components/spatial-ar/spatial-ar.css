@@ -1,0 +1,35 @@
+.spatial-ar {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: end center;
+  padding: 12px;
+  box-sizing: border-box;
+  pointer-events: none;
+  color: #edf4ef;
+}
+.spatial-ar__panel {
+  width: min(100%, 420px);
+  padding: 12px;
+  border: 1px solid #d0ad54;
+  border-radius: 14px;
+  background: rgba(13, 19, 16, 0.93);
+  box-shadow: 0 12px 36px rgba(0,0,0,.32);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.spatial-ar__panel p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.spatial-ar__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.spatial-ar__buttons button {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #d0ad54;
+  border-radius: 8px;
+  color: #161912;
+  background: #e2ca71;
+  font: 600 13px system-ui, sans-serif;
+}
+.spatial-ar__buttons button:disabled { opacity: .55; }
+.spatial-ar--active .spatial-ar__panel { background: rgba(13, 19, 16, .76); }
+.spatial-ar--active .spatial-ar__panel p { max-width: 38ch; }

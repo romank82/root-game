@@ -27,6 +27,7 @@ import { LaserScreen } from './components/screens/LaserScreen'
 import { RiskScreen } from './components/screens/RiskScreen'
 import { TeamSessionScreen } from './components/screens/TeamSessionScreen'
 import type { MissionLayer } from './constants/missionLayerColors'
+import { filterSpatialGameMissions, type SpatialTarget } from './utils/spatialMission'
 
 function App() {
   const { t } = useTranslation(['common'])
@@ -74,6 +75,8 @@ function App() {
   const { position: geoPosition, error: geoError } = useGeoPosition()
 
   const [moreOpen, setMoreOpen] = useState(false)
+  const [spatialGameTarget, setSpatialGameTarget] = useState<SpatialTarget | null>(null)
+  const spatialMissions = filterSpatialGameMissions(missions, spatialGameTarget)
   // Слой, выбранный игроком на радаре. Поднят в App, чтобы AR-камера и
   // экраны мини-игр выбирали ту же миссию, что и сканер.
   const [selectedMissionLayer, setSelectedMissionLayer] =
@@ -91,6 +94,10 @@ function App() {
     ) {
       setSelectedMissionLayer(null)
     }
+  }, [screen])
+
+  useEffect(() => {
+    if (!['cipher', 'memory', 'impulse', 'commutation', 'laser'].includes(screen)) setSpatialGameTarget(null)
   }, [screen])
 
   useEffect(() => {
@@ -383,17 +390,19 @@ function App() {
           onScreenChange={setScreen}
           onExpireMission={expireMission}
           selectedLayer={selectedMissionLayer}
+          geoError={geoError}
+          onSpatialGameOpen={(target) => { setSpatialGameTarget(target); setScreen(target.game) }}
         />
       )}
 
       {screen === 'cipher' && (
         <CipherScreen
-          missions={missions}
+          missions={spatialMissions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
-          selectedLayer={selectedMissionLayer}
+          selectedLayer={spatialGameTarget ? null : selectedMissionLayer}
         />
       )}
 
@@ -418,45 +427,45 @@ function App() {
 
       {screen === 'memory' && (
         <MemoryScreen
-          missions={missions}
+          missions={spatialMissions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
-          selectedLayer={selectedMissionLayer}
+          selectedLayer={spatialGameTarget ? null : selectedMissionLayer}
         />
       )}
 
       {screen === 'laser' && (
         <LaserScreen
-          missions={missions}
+          missions={spatialMissions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
-          selectedLayer={selectedMissionLayer}
+          selectedLayer={spatialGameTarget ? null : selectedMissionLayer}
         />
       )}
 
       {screen === 'commutation' && (
         <CommutationScreen
-          missions={missions}
+          missions={spatialMissions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
-          selectedLayer={selectedMissionLayer}
+          selectedLayer={spatialGameTarget ? null : selectedMissionLayer}
         />
       )}
 
       {screen === 'impulse' && (
         <ImpulseScreen
-          missions={missions}
+          missions={spatialMissions}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
           onStartAttempt={startMissionAttempt}
           onExpireMission={expireMission}
-          selectedLayer={selectedMissionLayer}
+          selectedLayer={spatialGameTarget ? null : selectedMissionLayer}
         />
       )}
 
