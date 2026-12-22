@@ -17,6 +17,11 @@ Type=simple
 WorkingDirectory=/opt/root-game/backend
 EnvironmentFile=/opt/root-game/backend/.env
 Environment=PYTHONUNBUFFERED=1
+# Provision persistent upload storage before starting the API.
+# ADS_MEDIA_ROOT explicitly set in EnvironmentFile overrides this default.
+StateDirectory=root-game/ads-media
+StateDirectoryMode=0750
+Environment=ADS_MEDIA_ROOT=/var/lib/root-game/ads-media
 # --forwarded-allow-ips: trust X-Forwarded-* from the local nginx only.
 # With "*" gunicorn/uvicorn accepted X-Forwarded-For from any client and
 # used its FIRST element -- an attacker-controlled value. That made the
