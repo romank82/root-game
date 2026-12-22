@@ -1,0 +1,49 @@
+.ads-admin { min-width: 0; color: #eff9f3; }
+.ads-admin [hidden] { display: none !important; }
+.ads-admin h2 { margin-bottom: 10px; }
+.ads-admin h3 { margin: 20px 0 12px; }
+.ads-admin p { line-height: 1.55; overflow-wrap: anywhere; }
+.ads-admin > p { max-width: 75ch; color: #b5cebf; }
+.ads-admin [role="alert"], .ads-admin [role="status"] {
+  padding: 12px 14px; border: 1px solid #416b55; border-radius: 9px; background: #142c23; color: #ebfff1;
+}
+.ads-admin [role="alert"] { border-color: #9c625a; background: #35211f; color: #ffe6e0; }
+.ads-admin .ads-nav, .ads-admin .ads-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 18px 0;
+}
+.ads-admin .ads-nav { padding-bottom: 14px; border-bottom: 1px solid #365446; }
+.ads-admin button {
+  width: auto; min-height: 40px; padding: 8px 13px; border: 1px solid #436957; border-radius: 8px;
+  background: #1b3329; color: #effaf3; cursor: pointer; line-height: 1.35;
+}
+.ads-admin .ads-nav button[aria-pressed="true"], .ads-admin button[type="submit"] { background: #98eac1; color: #11291e; border-color: #98eac1; font-weight: 700; }
+.ads-admin button:disabled { opacity: .62; cursor: not-allowed; }
+.ads-admin :is(button,input,select,summary):focus-visible { outline: 2px solid #98eac1; outline-offset: 3px; }
+.ads-admin .admin-form { display: grid; gap: 16px; margin: 18px 0; }
+.ads-admin .ads-group {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 14px 16px; align-items: start; min-inline-size: 0; padding: 14px 16px 16px;
+  border: 1px solid #365446; border-radius: 10px; background: #101f1a;
+}
+.ads-admin .ads-group legend { padding: 0 7px; font-weight: 700; color: #e2f7ea; }
+.ads-admin label { display: grid; gap: 6px; min-width: 0; line-height: 1.4; font-size: .9rem; color: #d4e8dc; }
+.ads-admin label:has(input[type="checkbox"]) { display: flex; gap: 9px; align-items: center; min-height: 40px; }
+.ads-admin input[type="checkbox"] { width: 17px; height: 17px; flex: 0 0 17px; accent-color: #98eac1; }
+.ads-admin :is(select,input:not([type="checkbox"])) {
+  width: 100%; min-width: 0; min-height: 40px; color: #f3fcf7; background: #0c1713; border: 1px solid #426250;
+  border-radius: 7px; padding: 8px 10px; color-scheme: dark; box-sizing: border-box;
+}
+.ads-admin .ads-group button { justify-self: start; }
+.ads-admin .ads-overview { margin: 22px 0 0; padding: 4px 16px 16px; border: 1px solid #365446; border-radius: 10px; background: #101f1a; }
+.ads-admin .ads-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; margin: 0 0 16px; }
+.ads-admin .ads-metrics div { min-width: 0; padding: 12px; background: #172b22; border-radius: 8px; }
+.ads-admin .ads-metrics dt { font-size: .8rem; color: #b5cebf; }
+.ads-admin .ads-metrics dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.ads-admin .ads-overview form:not(.admin-form) { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 14px 0; }
+.ads-admin .ads-overview > button { margin: 0 8px 10px 0; }
+.ads-admin details { margin-top: 12px; padding: 10px 12px; border: 1px solid #365446; border-radius: 8px; overflow-wrap: anywhere; }
+.ads-admin summary { cursor: pointer; font-weight: 600; }
+.ads-admin details li { margin-top: 8px; line-height: 1.55; }
+
+.ads-admin .ads-checklist p { margin: 0 0 4px; font-weight: 600; }
+.ads-admin .ads-checklist label { min-height: 32px; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import './AdsSection.css'
 
 const root = (import.meta.env.VITE_API_BASE_URL ?? '') + '/api/v1/admin/ads'
 const formats = ['xlsx', 'pdf'] as const
@@ -49,6 +50,7 @@ function utcField(value: string) { return new Date(value).toISOString().slice(0,
 function dateField(value: string) { return new Date(`${value}Z`).toISOString() }
 
 export function AdsSection() {
+  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'reports'>('campaigns')
   const [access, setAccess] = useState<Access | null>(null)
   const [advertisers, setAdvertisers] = useState<Advertiser[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
@@ -120,35 +122,47 @@ export function AdsSection() {
     event.preventDefault(); const form = new FormData(event.currentTarget)
     void perform(async () => { await send(`/campaigns/${campaignId}/budget`, 'PATCH', { budget_nano: asNano(String(form.get('budget'))) }); await refresh(); setNotice('Бюджет обновлён') })
   }
-  return <section className="admin-panel" aria-label="Реклама">
+  return <section className="admin-panel ads-admin" aria-label="Реклама">
     <h2>Реклама</h2>
-    <p>В первой версии показы доступны только в разделе «Заработать ROOT» после включения функции. Настройки входа и показа до миссии сохранены для следующего этапа.</p>
+    <p>Создавайте кампании, управляйте бюджетами и смотрите отчёты. Сохранение черновика не запускает показы.</p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!access && !error && <p>Загрузка…</p>}
     {access && !access.read && <p>Для просмотра рекламного раздела требуется право ads.read.</p>}
     {access?.read && <>
+      <nav className="ads-nav" aria-label="Разделы рекламы">
+        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['reports', 'Отчёты']] as const)
+          .filter(([id]) => id !== 'reports' || access.reports)
+          .map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+      </nav>
+      <div hidden={tab !== 'advertisers'}>
       <h3>Рекламодатели</h3>
-      <label>Запись <select value={advertiserId} disabled={busy} onChange={event => setAdvertiserId(event.target.value)}><option value="">Новый рекламодатель</option>{advertisers.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+      <label>Выберите рекламодателя <select value={advertiserId} disabled={busy} onChange={event => setAdvertiserId(event.target.value)}><option value="">Новый рекламодатель</option>{advertisers.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <form className="admin-form" key={advertiserId} onSubmit={saveAdvertiser}>
-        <fieldset disabled={!access.manage || busy}>
+        <fieldset className="ads-group" disabled={!access.manage || busy}><legend>Контактные данные</legend>
           <label>Название <input name="name" defaultValue={advertiser?.name} required maxLength={200} /></label>
           <label>Контактное лицо <input name="contact_name" defaultValue={advertiser?.contact_name ?? ''} maxLength={200} /></label>
           <label>Контакт в Telegram (справочно) <input name="telegram_contact" defaultValue={advertiser?.telegram_contact ?? ''} maxLength={200} /></label>
           <button type="submit">Сохранить рекламодателя</button>
         </fieldset>
       </form>
-      <h3>Кампании</h3>
+      </div>
+      <div hidden={tab === 'advertisers'}>
+      <h3>Выбор кампании</h3>
       <label>Кампания <select value={campaignId} disabled={busy} onChange={event => chooseCampaign(event.target.value)}><option value="">Новая кампания</option>{campaigns.map(c => <option key={c.id} value={c.id}>{c.name} · {stages[c.display_status]}</option>)}</select></label>
-      <form className="admin-form" key={`${campaignId}:${selected?.updated_at ?? advertiserId}`} onSubmit={saveCampaign}>
-        <fieldset disabled={busy || !canEdit}>
+      <form hidden={tab !== 'campaigns'} className="admin-form" key={`${campaignId}:${selected?.updated_at ?? advertiserId}`} onSubmit={saveCampaign}>
+        <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Кампания и расписание</legend>
           <label>Название <input name="name" defaultValue={selected?.name} required maxLength={200} /></label>
           <label>Рекламодатель <select name="advertiser_id" defaultValue={selected?.advertiser_id ?? advertiserId} required><option value="">Выберите</option>{advertisers.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>Начало (UTC) <input name="starts_at" type="datetime-local" defaultValue={selected ? utcField(selected.starts_at) : ''} required /></label>
           <label>Окончание (UTC) <input name="ends_at" type="datetime-local" defaultValue={selected ? utcField(selected.ends_at) : ''} required /></label>
+          </fieldset>
+          <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Аудитория и площадки</legend>
           <label>Язык <select name="language" defaultValue={selected?.language ?? 'ru'}><option value="ru">Русский</option><option value="en">Английский</option><option value="zh">Китайский</option></select></label>
           <label>Страны ISO через запятую (пусто — весь мир) <input name="countries" defaultValue={selected?.countries?.join(', ') ?? ''} /></label>
-          <div>Площадки {([['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const).map(([p, title]) => <label key={p}><input type="checkbox" name="placements" value={p} defaultChecked={(selected?.placements ?? ['earn_root']).includes(p)} />{title}</label>)}</div>
+          <div className="ads-checklist"><p>Площадки показа</p>{([['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const).map(([p, title]) => <label key={p}><input type="checkbox" name="placements" value={p} defaultChecked={(selected?.placements ?? ['earn_root']).includes(p)} />{title}</label>)}</div>
           <label><input type="checkbox" name="required" defaultChecked={selected?.required} />Обязательная при входе/до миссии</label>
+          </fieldset>
+          <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Материал и условия просмотра</legend>
           <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl('') }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>
           <label>Файл или разрешённый HTTPS-адрес <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} required maxLength={2048} /></label>
           <label>Загрузить медиа <input type="file" accept={mediaType === 'image' ? 'image/png,image/jpeg' : 'video/mp4'} onChange={event => {
@@ -161,9 +175,13 @@ export function AdsSection() {
           <label>Действие <select name="completion_mode" defaultValue={selected?.completion_mode ?? 'view'}><option value="view">Только просмотр</option><option value="click">Только переход</option><option value="view_and_click">Просмотр и переход</option></select></label>
           <label>Секунды просмотра (для видео — полная длительность, с округлением вверх) <input name="view_seconds" type="number" min={0} max={600} defaultValue={selected?.view_seconds ?? 10} required /></label>
           <label>Ссылка рекламодателя (HTTPS) <input name="click_url" type="url" defaultValue={selected?.click_url ?? ''} /></label>
+          </fieldset>
+          <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Вознаграждение и стоимость</legend>
           <label>Награда ROOT <input name="reward" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.reward_nano)} required /></label>
           <label>Стоимость для заказчика (ROOT, учёт) <input name="price" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.price_nano)} required /></label>
           <label><input type="checkbox" name="payment_received" disabled={!access.budget} defaultChecked={selected?.payment_received} />Оплата отмечена вручную</label>
+          </fieldset>
+          <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Лимиты и повторы</legend>
           <label>Лимит игрока <input name="player_limit" type="number" min={1} defaultValue={selected ? selected.player_limit ?? '' : 1} /></label>
           <label>Лимит игрока за период <input name="period_limit" type="number" min={1} defaultValue={selected?.period_limit ?? ''} /></label>
           <label>Размер периода, секунд <input name="period_seconds" type="number" min={1} defaultValue={selected?.period_seconds ?? ''} /></label>
@@ -172,8 +190,12 @@ export function AdsSection() {
           <button type="submit">Сохранить условия</button>
         </fieldset>
       </form>
-      {selected && <>
-        <p>Бюджет {rootAmount(selected.budget_nano)} ROOT · Начислено {rootAmount(selected.spent_nano)} · В резерве {rootAmount(selected.reserved_nano)} · Доступно {rootAmount(selected.available_nano)}</p>
+      <div hidden={tab !== 'campaigns'}>{selected && <div className="ads-overview">
+        <h3>Бюджет и состояние кампании</h3>
+        <dl className="ads-metrics">
+          {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
+            .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
+        </dl>
         {access.budget && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
         {access.manage && (Object.entries({ publish: 'Опубликовать / возобновить', pause: 'Приостановить', complete: 'Завершить', archive: 'В архив' }) as [string, string][]).filter(([action]) => ({ publish: ['draft','paused'], pause: ['active','scheduled'], complete: ['active','paused','scheduled'], archive: ['draft','completed'] }[action] ?? []).includes(selected.status) || (action === 'archive' && selected.ends_at <= new Date().toISOString() && selected.status !== 'archived')).map(([action, title]) => <button key={action} type="button" disabled={busy} onClick={() => {
           if (!window.confirm(`${title}: «${selected.name}»?`)) return
@@ -181,8 +203,9 @@ export function AdsSection() {
         }}>{title}</button>)}
         {stats && <p>Показы: {stats.impressions} · Уникальные зрители: {stats.unique_viewers} · Завершения: {stats.completed} · Переходы: {stats.clicks}</p>}
         {history.length > 0 && <details><summary>История изменений бюджета</summary><ul>{history.map(row => <li key={row.id}>{row.created_at}: {rootAmount(row.old_budget_nano)} → {rootAmount(row.new_budget_nano)} ROOT · {row.actor_id}</li>)}</ul></details>}
-        {access.reports && <ReportTools key={selected.id} campaign={selected} />}
-      </>}
+      </div>}</div>
+      <div hidden={tab !== 'reports'}>{access.reports && (selected ? <ReportTools key={selected.id} campaign={selected} /> : <p>Выберите кампанию, чтобы открыть отчёты.</p>)}</div>
+      </div>
     </>}
   </section>
 }
@@ -212,7 +235,7 @@ function ReportTools({ campaign }: { campaign: Campaign }) {
     event.preventDefault(); const form = new FormData(event.currentTarget)
     const start = String(form.get('start')) + 'T00:00:00Z', end = String(form.get('end')) + 'T00:00:00Z', format = String(form.get('format'))
     const recipient_id = String(form.get('recipient_id'))
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
+    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ?? 'summary'
     void perform(async () => {
       if (action === 'send' || action === 'subscription') {
         if (!recipient_id) throw new Error('Выберите подтверждённого получателя')
@@ -239,23 +262,25 @@ function ReportTools({ campaign }: { campaign: Campaign }) {
       }
     })
   }
-  return <section><h3>Отчёты</h3>
+  return <section className="ads-overview"><h3>Отчёты</h3><div className="ads-actions">
     <button disabled={busy} onClick={() => void perform(refreshReportState)}>Обновить получателей, расписание и доставки</button>
     <button disabled={busy} onClick={() => void perform(async () => {
       const invite = await send(`${advertiserPath}/invite`, 'POST', {})
       setResult(`Одноразовое приглашение (до ${invite.expires_at}): ${invite.invite_url}`)
-    })}>Пригласить получателя</button>
-    <form className="admin-form" onSubmit={submit}>
+    })}>Пригласить получателя</button></div>
+    <form className="admin-form" onSubmit={submit}><fieldset className="ads-group"><legend>Период и экспорт</legend>
       <label>Начало отчёта (UTC) <input required type="date" name="start" defaultValue={utcField(campaign.starts_at).slice(0, 10)} /></label>
       <label>До (не включительно, UTC) <input required type="date" name="end" defaultValue={new Date(Date.now() + 86400000).toISOString().slice(0, 10)} /></label>
       <label>Формат <select name="format">{formats.map(f => <option key={f}>{f}</option>)}</select></label>
-      <button disabled={busy} value="summary">Сводка за период</button>
-      <button disabled={busy} value="download">Скачать</button>
+      <button type="submit" disabled={busy} value="summary">Сводка за период</button>
+      <button type="submit" disabled={busy} value="download">Скачать</button>
+      </fieldset><fieldset className="ads-group"><legend>Доставка в Telegram</legend>
       <label>Получатель <select name="recipient_id"><option value="">Выберите получателя</option>{recipients.map(recipient => <option key={recipient.id} value={recipient.id}>{recipient.id} · {recipient.confirmed_at}</option>)}</select></label>
-      <button disabled={busy} value="send">Поставить отправку в очередь</button>
+      <button type="submit" disabled={busy} value="send">Поставить отправку в очередь</button>
       <label>Расписание <select name="frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="final">После завершения</option></select></label>
       <label><input type="checkbox" name="enabled" defaultChecked />Включить расписание</label>
-      <button disabled={busy} value="subscription" formNoValidate>Сохранить расписание</button>
+      <button type="submit" disabled={busy} value="subscription" formNoValidate>Сохранить расписание</button>
+      </fieldset>
     </form>
     {summary && <p>За период: показы {summary.impressions} · уникальные {summary.unique_viewers} · завершения {summary.completed} · переходы {summary.clicks}</p>}
     {recipients.length > 0 && <details><summary>Получатели</summary><ul>{recipients.map(r => <li key={r.id}>{r.id} · подтверждён {r.confirmed_at} <button disabled={busy} onClick={() => {
