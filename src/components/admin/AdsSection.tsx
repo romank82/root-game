@@ -25,6 +25,7 @@ const stages: Record<string, string> = { draft: 'Черновик', active: 'А�
 async function request(path: string, options?: RequestInit) {
   const response = await fetch(root + path, { credentials: 'same-origin', ...options })
   if (!response.ok) {
+    if (path === '/media' && response.status === 413) throw new Error('Сервер отклонил размер файла (HTTP 413). Лимиты: 5 МиБ для изображения, 20 МиБ для MP4. Если файл меньше, проверьте настройки прокси.')
     const error = await response.json().catch(() => null)
     throw new Error(typeof error?.detail === 'string' ? error.detail : `Ошибка HTTP ${response.status}: проверьте данные и права`)
   }
@@ -58,6 +59,7 @@ export function AdsSection() {
   const [campaignId, setCampaignId] = useState('')
   const [mediaType, setMediaType] = useState<Campaign['media_type']>('image')
   const [mediaUrl, setMediaUrl] = useState('')
+  const [uploadMessage, setUploadMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [history, setHistory] = useState<History[]>([])
   const [busy, setBusy] = useState(false)
@@ -84,7 +86,7 @@ export function AdsSection() {
   }, [campaignId, campaigns])
   function chooseCampaign(id: string) {
     const row = campaigns.find(c => c.id === id)
-    setCampaignId(id); setMediaUrl(row?.media_url ?? ''); setMediaType(row?.media_type ?? 'image')
+    setUploadMessage(null); setCampaignId(id); setMediaUrl(row?.media_url ?? ''); setMediaType(row?.media_type ?? 'image')
   }
   async function perform(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('')
@@ -163,15 +165,29 @@ export function AdsSection() {
           <label><input type="checkbox" name="required" defaultChecked={selected?.required} />Обязательная при входе/до миссии</label>
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Материал и условия просмотра</legend>
-          <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl('') }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>
+          <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl(''); setUploadMessage(null) }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>
           <label>Файл или разрешённый HTTPS-адрес <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} required maxLength={2048} /></label>
           <label>Загрузить медиа <input type="file" accept={mediaType === 'image' ? 'image/png,image/jpeg' : 'video/mp4'} onChange={event => {
-            const file = event.target.files?.[0]; if (!file) return
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (!file) return
+            const limit = mediaType === 'image' ? 5 : 20
+            if (file.size > limit * 1024 ** 2) {
+              setUploadMessage({ text: `Файл превышает лимит ${limit} МиБ. Выберите файл меньшего размера.`, error: true })
+              return
+            }
+            setUploadMessage({ text: 'Загрузка файла…', error: false })
             void perform(async () => {
-              const result: { url: string; media_type: Campaign['media_type'] } = await (await request('/media', { method: 'POST', headers: { 'Content-Type': file.type }, body: file })).json()
-              setMediaType(result.media_type); setMediaUrl(result.url)
+              try {
+                const result: { url: string; media_type: Campaign['media_type'] } = await (await request('/media', { method: 'POST', headers: { 'Content-Type': file.type }, body: file })).json()
+                setMediaType(result.media_type); setMediaUrl(result.url)
+                setUploadMessage({ text: 'Файл загружен, адрес материала заполнен.', error: false })
+              } catch (error) {
+                setUploadMessage({ text: error instanceof Error ? error.message : 'Не удалось загрузить файл.', error: true })
+              }
             })
           }} /></label>
+          {uploadMessage && <p role={uploadMessage.error ? 'alert' : 'status'}>{uploadMessage.text}</p>}
           <label>Действие <select name="completion_mode" defaultValue={selected?.completion_mode ?? 'view'}><option value="view">Только просмотр</option><option value="click">Только переход</option><option value="view_and_click">Просмотр и переход</option></select></label>
           <label>Секунды просмотра (для видео — полная длительность, с округлением вверх) <input name="view_seconds" type="number" min={0} max={600} defaultValue={selected?.view_seconds ?? 10} required /></label>
           <label>Ссылка рекламодателя (HTTPS) <input name="click_url" type="url" defaultValue={selected?.click_url ?? ''} /></label>
