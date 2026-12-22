@@ -211,6 +211,32 @@ class AdminSystemSettingsTests(unittest.TestCase):
             self._count_setting_audit(SENSITIVE_KEY, super_admin.id), 1
         )
 
+    def test_ads_mandatory_limits_are_independent_bounded_and_audited(self):
+        from app.rewarded_ads_policy import mandatory_limit
+
+        admin = self._make_admin()
+        self._grant(admin.id, SYSTEM_SETTINGS_MANAGE_PERMISSION)
+        key = 'ads.entry_mandatory_limit'
+        with self.SessionLocal() as db:
+            self.assertEqual((mandatory_limit(db, 'entry'), mandatory_limit(db, 'mission')), (1, 1))
+        for value in (0, 20):
+            with self.subTest(value=value):
+                result = update_non_sensitive_system_setting(
+                    key=key, payload=UpdateSystemSettingPayload(value=value, reason='Test limits'),
+                    request=self._request(), actor=admin,
+                )
+                self.assertEqual(result['setting']['value'], value)
+                with self.SessionLocal() as db:
+                    self.assertEqual((mandatory_limit(db, 'entry'), mandatory_limit(db, 'mission')), (value, 1))
+        with self.assertRaises(HTTPException) as error:
+            update_non_sensitive_system_setting(
+                key=key, payload=UpdateSystemSettingPayload(value=21, reason='Test out of bounds'),
+                request=self._request(), actor=admin,
+            )
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(self._get_setting(key).value_json, 20)
+        self.assertEqual(self._count_setting_audit(key, admin.id), 2)
+
     def test_non_super_admin_blocked_on_sensitive_setting(self) -> None:
         admin = self._make_admin()
         self._grant(admin.id, SYSTEM_SETTINGS_MANAGE_PERMISSION)

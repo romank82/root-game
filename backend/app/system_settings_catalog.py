@@ -17,6 +17,15 @@ class SystemSettingDefinition:
 
 
 SYSTEM_SETTING_CATALOG: dict[str, SystemSettingDefinition] = {
+    **{
+        f'ads.{placement}_mandatory_limit': SystemSettingDefinition(
+            key=f'ads.{placement}_mandatory_limit', value_type='integer', default_value=1,
+            category='ads', title=title, description='Максимум на одно действие (0–20).',
+            is_sensitive=False,
+        )
+        for placement, title in [('entry', 'Обязательные показы при входе'),
+                                 ('mission', 'Обязательные показы перед миссией')]
+    },
     "missions.max_active_solo": SystemSettingDefinition(
         key="missions.max_active_solo",
         value_type="integer",
@@ -725,6 +734,8 @@ def get_definition(key: str) -> SystemSettingDefinition | None:
 # validate_catalog_values() проверяет ВЕСЬ каталог при каждом PUT, поэтому
 # жёсткий нижний порог мог бы заблокировать любые правки настроек.
 _INTEGER_MAX_BY_KEY: dict[str, int] = {
+    "ads.entry_mandatory_limit": 20,
+    "ads.mission_mandatory_limit": 20,
     # ROOT-суммы
     "economy.transfer_min_amount": 1_000_000_000,
     "economy.transfer_max_amount": 1_000_000_000,

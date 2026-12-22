@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">
+  <rect width="640" height="320" fill="#264f42"/>
+  <path d="M0 245h640M0 259h640M0 273h640" stroke="#436b59"/>
+  <text x="32" y="170" font-family="system-ui,sans-serif" fill="#f0f4ec" font-size="30">CHIMERA · TEST FIXTURE</text>
+</svg>

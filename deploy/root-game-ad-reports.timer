@@ -1,0 +1,10 @@
+[Unit]
+Description=Check due CHIMERA advertiser reports every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00 UTC
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

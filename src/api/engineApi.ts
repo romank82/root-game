@@ -385,6 +385,7 @@ export async function submitEngineMission(
 }
 
 export type AcceptMissionPayload = {
+  ad_break_id?: string
   latitude: number
   longitude: number
   accuracy?: number | null

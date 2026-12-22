@@ -15,6 +15,7 @@ export type Screen =
   | 'commutation'
   | 'laser'
   | 'risk'
+  | 'earn-root'
 
 export type AuthStatus = 'checking' | 'authenticated' | 'unavailable' | 'error'
 export type ApiStatus = 'checking' | 'online' | 'offline'

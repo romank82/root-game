@@ -5,6 +5,9 @@ from sqlalchemy import engine_from_config, pool
 
 from app.db import Base, DATABASE_URL
 import app.models  # noqa: F401 — импорт регистрирует модели в Base.metadata
+import app.rewarded_ads_models  # noqa: F401
+import app.rewarded_ads_context_models  # noqa: F401
+import app.ad_report_models  # noqa: F401
 
 config = context.config
 

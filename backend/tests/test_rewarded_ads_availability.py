@@ -1,0 +1,91 @@
+"""Ensure default deployment does not expose new player placements."""
+import os
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app import rewarded_ads_routes as routes, rewarded_ads_context_routes as context_routes
+from app.config import settings
+
+
+class RewardedAdsAvailabilityTest(TestCase):
+    def setUp(self):
+        app = FastAPI()
+        app.state.limiter = routes.limiter
+        app.include_router(routes.router)
+        app.include_router(context_routes.router)
+        app.dependency_overrides[routes.get_current_player_id] = lambda: 'test-player'
+        self.client = TestClient(app)
+
+    def test_default_flags_do_not_access_database(self):
+        with patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '0', 'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0'}, clear=False), patch.object(routes, '_run') as run:
+            flags = self.client.get('/api/v1/ads/availability')
+            self.assertEqual(flags.json(), {'earn_root': False, 'entry': False, 'mission': False})
+            payload = {'placement': 'earn_root', 'event_id': 'event', 'language': 'ru'}
+            offer = self.client.post('/api/v1/ads/offers', json=payload)
+            self.assertIsNone(offer.json()['offer'])
+            self.assertEqual(self.client.post('/api/v1/ads/sessions', json=(payload | {'campaign_id': 'any'})).status_code, 404)
+            run.assert_not_called()
+
+    def test_other_placements_still_off_when_voluntary_enabled(self):
+        with patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0'}), patch.object(routes, '_run') as run:
+            self.assertEqual(self.client.get('/api/v1/ads/availability').json(), {'earn_root': True, 'entry': False, 'mission': False})
+            for placement in ('entry', 'mission'):
+                response = self.client.post('/api/v1/ads/offers', json={'placement': placement, 'event_id': 'event', 'language': 'ru'})
+                self.assertIsNone(response.json()['offer'])
+            run.assert_not_called()
+
+    def test_context_routes_are_unavailable_outside_test_even_with_flags(self):
+        from dataclasses import replace
+
+        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
+            'REWARDED_ADS_EARN_ROOT': '0', 'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '1',
+        }), patch.object(context_routes, 'SessionLocal') as db:
+            self.assertEqual(self.client.get('/api/v1/ads/availability').json(), {
+                'earn_root': False, 'entry': False, 'mission': False,
+            })
+            for placement in ('entry', 'mission'):
+                response = self.client.post(f'/api/v1/ads/{placement}/prepare', json={
+                    'action_id': 'action', 'language': 'ru',
+                })
+                self.assertEqual(response.json(), {'break_id': None})
+            db.begin.assert_not_called()
+
+    def test_enabled_context_uses_server_issued_break_through_player_routes(self):
+        from dataclasses import replace
+
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '0', 'REWARDED_ADS_ALLOW_CREDITS': '0',
+        }), patch.object(context_routes, 'SessionLocal'), patch.object(context_routes.context, 'prepare', return_value={
+            'break_id': 'server-break', 'admitted': False,
+        }) as prepare, patch.object(routes, '_run', return_value={'offer': None}) as run, patch.object(
+            context_routes.context, 'admit_entry', return_value=True,
+        ) as admit:
+            self.assertIs(self.client.get('/api/v1/ads/availability').json()['entry'], True)
+            data = {'action_id': 'launch', 'language': 'ru'}
+            self.assertEqual(self.client.post('/api/v1/ads/entry/prepare', json=data).json()['break_id'], 'server-break')
+            self.assertEqual(prepare.call_args.kwargs['action_key'], 'launch')
+            offer = self.client.post('/api/v1/ads/offers', json={'placement': 'entry', 'event_id': 'server-break', 'language': 'ru'})
+            self.assertEqual(offer.status_code, 200)
+            self.assertEqual(run.call_args.kwargs['break_id'], 'server-break')
+            self.assertIs(run.call_args.kwargs['allow_credits'], False)
+            response = self.client.post('/api/v1/ads/entry/admit', json={'action_id': 'launch', 'break_id': 'server-break'})
+            self.assertEqual(response.json(), {'admitted': True})
+            self.assertEqual(admit.call_args.kwargs['action_key'], 'launch')
+            self.assertEqual(admit.call_args.kwargs['player_id'], 'test-player')
+
+    def test_credit_policy_is_shared_by_offer_and_completion(self):
+        from dataclasses import replace
+
+        payload = {'placement': 'earn_root', 'event_id': 'fixture-credit', 'language': 'ru'}
+        for environment, expected in [('production', False), ('development', False), ('test', True)]:
+            with self.subTest(environment=environment), patch('app.config.settings', replace(settings, app_env=environment)), patch.dict(os.environ, {
+                'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ALLOW_CREDITS': '1',
+            }), patch.object(routes, '_run', return_value={'offer': None}) as run:
+                self.assertEqual(self.client.post('/api/v1/ads/offers', json=payload).status_code, 200)
+                self.assertIs(run.call_args.kwargs['allow_credits'], expected)
+                with patch.object(routes.ads, 'complete') as complete, patch.object(routes.ads, 'serialize_session', return_value={}), patch.object(routes, '_run', side_effect=lambda fn: fn(None)):
+                    self.assertEqual(self.client.post('/api/v1/ads/sessions/fixture/complete').status_code, 200)
+                    self.assertIs(complete.call_args.kwargs['allow_credits'], expected)

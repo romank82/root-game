@@ -175,6 +175,11 @@ from app.admin_geo_audit import router as admin_geo_audit_router
 from app.admin_deposits import router as admin_deposits_router
 from app.admin_withdrawals import router as admin_withdrawals_router
 from app.admin_support import router as admin_support_router
+from app.rewarded_ads_media import router as rewarded_ads_media_router
+from app.rewarded_ads_routes import router as rewarded_ads_player_router
+from app.rewarded_ads_context_routes import router as rewarded_ads_context_router
+from app.admin_rewarded_ads import router as admin_rewarded_ads_router
+from app.admin_ad_reports import router as ad_reports_router
 from app.admin_teams import router as admin_teams_router
 
 SESSION_COOKIE_NAME = "chimera_session"
@@ -461,6 +466,7 @@ class AcceptMissionPayload(BaseModel):
     latitude: float
     longitude: float
     accuracy: float | None = None
+    ad_break_id: str | None = Field(default=None, max_length=64)
 
 class TransferPayload(BaseModel):
     """POST /api/v1/players/transfer (10.1-b).
@@ -1167,6 +1173,7 @@ def accept_engine_mission(
             latitude=payload.latitude,
             longitude=payload.longitude,
             accuracy=payload.accuracy,
+            **({"ad_break_id": payload.ad_break_id} if payload.ad_break_id else {}),
         )
     except MissionEngineError as error:
         raise HTTPException(
@@ -2661,6 +2668,11 @@ app.include_router(admin_deposits_router)
 app.include_router(admin_withdrawals_router)
 app.include_router(admin_teams_router)
 app.include_router(admin_support_router)
+app.include_router(rewarded_ads_player_router)
+app.include_router(rewarded_ads_context_router)
+app.include_router(rewarded_ads_media_router)
+app.include_router(admin_rewarded_ads_router)
+app.include_router(ad_reports_router)
 
 
 # ============================================================================

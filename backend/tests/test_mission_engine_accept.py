@@ -276,6 +276,192 @@ class MissionEngineAcceptTests(unittest.TestCase):
                     seconds=3600
                 )
 
+    def test_ad_break_consumed_in_accept_transaction(self):
+        from dataclasses import replace
+        from app.config import settings
+        from app.models import Mission
+        from app.rewarded_ads_context import prepare
+        from app.rewarded_ads_context_models import AdContextAction
+        from app.rewarded_ads_policy import mission_action_key
+
+        ids = self._fixture(mission_type='memory')
+        with self.SessionLocal.begin() as db:
+            db.get(Mission, ids['mission']).mission_layer = 'solo'
+            episode = prepare(db, player_id=ids['player'], placement='mission',
+                              action_key=mission_action_key(ids['mission'], 0), language='ru')
+        args = (ids['player'], ids['mission'], self.PLAYER_LATITUDE, self.PLAYER_LONGITUDE)
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {'REWARDED_ADS_MISSION': '1'}):
+            with self.assertRaises(MissionEngineError) as error:
+                self.mission_engine.accept_mission(*args)
+            self.assertEqual(error.exception.status_code, 409)
+            with patch.object(self.mission_engine, 'generate_spawn_point', side_effect=RuntimeError('fixture failure')):
+                with self.assertRaisesRegex(RuntimeError, 'fixture failure'):
+                    self.mission_engine.accept_mission(*args, ad_break_id=episode['break_id'])
+            with self.SessionLocal() as db:
+                self.assertIsNone(db.scalar(select(AdContextAction).where(AdContextAction.break_id == episode['break_id'])).consumed_at)
+            accepted = self.mission_engine.accept_mission(*args, ad_break_id=episode['break_id'])
+            repeated = self.mission_engine.accept_mission(*args, ad_break_id=episode['break_id'])
+        self.assertEqual(accepted['spawn'], repeated['spawn'])
+        with self.SessionLocal() as db:
+            self.assertIsNotNone(db.scalar(select(AdContextAction).where(AdContextAction.break_id == episode['break_id'])).consumed_at)
+
+    def test_contextual_ad_round_trip_via_http(self):
+        from app import main, rewarded_ads_context_routes, rewarded_ads_routes
+        from dataclasses import replace
+        from app.config import settings
+        from app.models import Mission, PlayerMission, Wallet, WalletTransaction
+        from app.geo_team_runtime_models import MissionRuntimePolicy
+        from app.rewarded_ads_models import AdCampaign, Advertiser
+        from datetime import datetime, timedelta, timezone
+        from fastapi.testclient import TestClient
+
+        ids = self._fixture(mission_type='memory')
+        start = datetime.now(timezone.utc)
+        campaign_id = uuid.uuid4().hex
+        with self.SessionLocal.begin() as db:
+            db.get(Mission, ids['mission']).mission_layer = 'solo'
+            db.add(Wallet(id=campaign_id, player_id=ids['player'], currency='ROOT',
+                          available_balance=5, available_balance_nano=500_000_000))
+            db.add(MissionRuntimePolicy(id=campaign_id, mission_id=ids['mission'], version=1,
+                                         status='published', entry_root_atomic=2, max_attempts=3,
+                                         repeatability_policy='one_time',
+                                         required_items_json={'schemaVersion': 1, 'items': []},
+                                         challenge_policy_json={}, reward_policy_json={},
+                                         feature_flags_json={}))
+            db.add(PlayerMission(id=uuid.uuid4().hex, player_id=ids['player'],
+                                 mission_id=ids['mission'], status='available'))
+            db.add(Advertiser(id=campaign_id, name='Fixture'))
+            db.flush()
+            db.add(AdCampaign(id=campaign_id, advertiser_id=campaign_id, name='Fixture',
+                              status='active', starts_at=start - timedelta(days=1),
+                              ends_at=start + timedelta(days=1), language='zh', placements=['mission'],
+                              required=True, media_type='image', media_url='/fixture.png', view_seconds=1,
+                              reward_nano=0, budget_nano=0, player_limit=1))
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {'REWARDED_ADS_MISSION': '1', 'REWARDED_ADS_ALLOW_CREDITS': '0'}), \
+             patch.object(rewarded_ads_routes, 'SessionLocal', self.SessionLocal), \
+             patch.object(rewarded_ads_context_routes, 'SessionLocal', self.SessionLocal), \
+             patch.dict(main.app.dependency_overrides, {
+                 main.get_current_player_id: lambda: ids['player'],
+                 rewarded_ads_routes.get_current_player_id: lambda: ids['player'],
+             }), TestClient(main.app) as client:
+            api = '/api/v1/ads'
+            prepare = client.post(f'{api}/mission/prepare', json={'action_id': ids['mission'], 'language': 'zh'})
+            self.assertEqual(prepare.status_code, 200, prepare.text)
+            event = prepare.json()['break_id']
+            scope = {'placement': 'mission', 'event_id': event}
+            offer = client.post(f'{api}/offers', json=scope | {'language': 'zh'})
+            self.assertTrue(offer.json()['offer']['required'])
+            accept = f"/api/v1/engine/missions/{ids['mission']}/accept"
+            payload = {'latitude': self.PLAYER_LATITUDE, 'longitude': self.PLAYER_LONGITUDE, 'ad_break_id': event}
+            self.assertEqual(client.post(accept, json=payload).status_code, 409)
+            with self.SessionLocal() as db:
+                pm = db.scalar(select(PlayerMission).where(PlayerMission.mission_id == ids['mission']))
+                self.assertIsNone(pm.started_at)
+            reserve = client.post(f'{api}/sessions', json=scope | {'campaign_id': campaign_id})
+            self.assertEqual(reserve.status_code, 200, reserve.text)
+            session_path = f"{api}/sessions/{reserve.json()['session_id']}"
+            cancelled = client.post(f'{session_path}/cancel')
+            self.assertEqual(cancelled.status_code, 200, cancelled.text)
+            self.assertEqual(cancelled.json()['status'], 'cancelled')
+            self.assertEqual(client.post(accept, json=payload).status_code, 409)
+            with self.SessionLocal() as db:
+                pm = db.scalar(select(PlayerMission).where(PlayerMission.mission_id == ids['mission']))
+                self.assertEqual(pm.status, 'available')
+                self.assertIsNone(pm.started_at)
+                self.assertIsNone(pm.deadline_at)
+                self.assertEqual(pm.entry_count, 0)
+                self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 500_000_000)
+                self.assertIsNone(db.scalar(select(WalletTransaction.id).where(WalletTransaction.wallet_id == campaign_id)))
+
+            prepare_again = client.post(f'{api}/mission/prepare', json={'action_id': ids['mission'], 'language': 'zh'})
+            self.assertEqual(prepare_again.status_code, 200, prepare_again.text)
+            fresh_break = prepare_again.json()['break_id']
+            self.assertNotEqual(fresh_break, event)
+            self.assertEqual(client.post(accept, json=payload).status_code, 409)
+            scope = {'placement': 'mission', 'event_id': fresh_break}
+            next_offer = client.post(f'{api}/offers', json=scope | {'language': 'zh'})
+            self.assertEqual(next_offer.status_code, 200, next_offer.text)
+            self.assertEqual(next_offer.json()['offer']['campaign_id'], campaign_id)
+            self.assertTrue(next_offer.json()['offer']['required'])
+            reserve = client.post(f'{api}/sessions', json=scope | {'campaign_id': campaign_id})
+            self.assertEqual(reserve.status_code, 200, reserve.text)
+            session_path = f"{api}/sessions/{reserve.json()['session_id']}"
+            payload['ad_break_id'] = fresh_break
+            from app import rewarded_ads_service as service
+            tick_at = datetime.now(timezone.utc)
+            with patch.object(service, '_now', side_effect=[tick_at, tick_at + timedelta(seconds=1)]):
+                for _ in range(2):
+                    self.assertEqual(client.post(f'{session_path}/progress', json={'visible': True}).status_code, 200)
+            completed = client.post(f'{session_path}/complete')
+            self.assertEqual(completed.status_code, 200, completed.text)
+            self.assertEqual(completed.json()['status'], 'completed')
+            first = client.post(accept, json=payload)
+            self.assertEqual(first.status_code, 200, first.text)
+            repeat = client.post(accept, json=payload)
+            self.assertEqual(first.json()['spawn'], repeat.json()['spawn'])
+        with self.SessionLocal() as db:
+            self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 300_000_000)
+            entries = db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == campaign_id)).all()
+            self.assertEqual([(row.reference_type, row.amount_nano) for row in entries],
+                             [(self.mission_engine.ENTRY_DEBIT_REFERENCE_TYPE, 200_000_000)])
+
+    def test_entry_ad_resume_and_admission_via_http(self):
+        from dataclasses import replace
+        from datetime import datetime, timedelta, timezone
+        from fastapi.testclient import TestClient
+        from app import main, rewarded_ads_context_routes, rewarded_ads_routes
+        from app import rewarded_ads_service as service
+        from app.config import settings
+        from app.rewarded_ads_models import AdCampaign, Advertiser
+
+        ids = self._fixture()
+        now = datetime.now(timezone.utc)
+        campaign_id = uuid.uuid4().hex
+        with self.SessionLocal.begin() as db:
+            db.add(Advertiser(id=campaign_id, name='Test advertiser'))
+            db.flush()
+            db.add(AdCampaign(id=campaign_id, advertiser_id=campaign_id, name='Entry ad',
+                              status='active', starts_at=now - timedelta(days=1),
+                              ends_at=now + timedelta(days=1), language='en', placements=['entry'],
+                              required=True, media_type='image', media_url='/fixture.png', view_seconds=1,
+                              reward_nano=0, budget_nano=0, player_limit=1))
+        with patch('app.config.settings', replace(settings, app_env='test')), \
+             patch.dict(os.environ, {'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_ENTRY_LIMIT': '1',
+                                     'REWARDED_ADS_ALLOW_CREDITS': '0'}), \
+             patch.object(rewarded_ads_routes, 'SessionLocal', self.SessionLocal), \
+             patch.object(rewarded_ads_context_routes, 'SessionLocal', self.SessionLocal), \
+             patch.dict(main.app.dependency_overrides, {
+                 rewarded_ads_routes.get_current_player_id: lambda: ids['player'],
+             }), TestClient(main.app) as client:
+            api = '/api/v1/ads'
+            request = {'action_id': 'fixture-launch', 'language': 'en'}
+            prepared = client.post(f'{api}/entry/prepare', json=request)
+            self.assertEqual(prepared.status_code, 200, prepared.text)
+            episode = prepared.json()
+            self.assertFalse(episode['admitted'])
+            body = {'action_id': request['action_id'], 'break_id': episode['break_id']}
+            self.assertEqual(client.post(f'{api}/entry/admit', json=body).status_code, 409)
+            query = {'placement': 'entry', 'event_id': episode['break_id'], 'language': 'en'}
+            offer = client.post(f'{api}/offers', json=query)
+            self.assertEqual(offer.status_code, 200, offer.text)
+            self.assertTrue(offer.json()['offer']['required'])
+            reserve = client.post(f'{api}/sessions', json=query | {'campaign_id': campaign_id})
+            self.assertEqual(reserve.status_code, 200, reserve.text)
+            session_id = reserve.json()['session_id']
+            self.assertEqual(client.post(f'{api}/entry/prepare', json=request).json(), episode)
+            resumed = client.post(f'{api}/offers', json=query).json()
+            self.assertEqual(resumed['session']['session_id'], session_id)
+            session_path = f'{api}/sessions/{session_id}'
+            tick = datetime.now(timezone.utc)
+            with patch.object(service, '_now', side_effect=[tick, tick + timedelta(seconds=1)]):
+                for _ in range(2):
+                    self.assertEqual(client.post(f'{session_path}/progress', json={'visible': True}).status_code, 200)
+            self.assertEqual(client.post(f'{session_path}/complete').json()['status'], 'completed')
+            for _ in range(2):
+                self.assertEqual(client.post(f'{api}/entry/admit', json=body).json(), {'admitted': True})
+            self.assertEqual(client.post(f'{api}/entry/prepare', json=request).json(), episode | {'admitted': True})
+            self.assertIsNone(client.post(f'{api}/offers', json=query).json()['offer'])
+
     # ---- 8.4.e: сценарии ------------------------------------------------
     def test_accept_generates_spawn_point(self) -> None:
         ids = self._fixture(search_radius_meters=3000)
@@ -455,6 +641,24 @@ class MissionEngineAcceptTests(unittest.TestCase):
             self._call_accept(ids)
 
         self.assertEqual(error.exception.status_code, 409)
+
+    def test_legacy_and_team_accept_do_not_require_contextual_ad(self):
+        from app.config import settings
+        from dataclasses import replace
+
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {
+            'REWARDED_ADS_MISSION': '1',
+        }), patch('app.rewarded_ads_context.consume_mission_break') as consume:
+            for kind in ('text_answer', 'code_repair'):
+                with self.subTest(mission_type=kind):
+                    ids = self._fixture(mission_type=kind)
+                    result = self._call_accept(ids)
+                    self._assert_spawn_invariants(result, ids, search_radius_meters=3000)
+            team = self._fixture(mission_type='team')
+            with self.assertRaises(MissionEngineError) as error:
+                self._call_accept(team)
+            self.assertEqual(error.exception.status_code, 409)
+            consume.assert_not_called()
 
     def test_accept_validation_coordinates(self) -> None:
         ids = self._fixture()

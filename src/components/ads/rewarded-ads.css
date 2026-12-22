@@ -1,0 +1,22 @@
+.rewarded-ad {
+  width: min(100%, 620px);
+  margin: 0 auto;
+  padding: 20px;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.rewarded-ad header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+.rewarded-ad header span { color: var(--accent); font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; }
+.rewarded-ad header strong { font-size: .8rem; color: var(--muted); }
+.rewarded-ad h2 { margin: .7rem 0; overflow-wrap: anywhere; }
+.rewarded-ad p { margin: .65rem 0; }
+.rewarded-ad__media { display: block; background: #090b0c; width: 100%; height: min(45vh, 380px); object-fit: contain; border-radius: 10px; }
+.rewarded-ad__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.rewarded-ad__actions button { border: 1px solid var(--stroke); border-radius: 10px; padding: 9px 14px; min-height: 44px; background: var(--surface); color: var(--text); }
+.rewarded-ad__actions button:first-child { border-color: var(--accent); }
+.rewarded-ad__actions button:disabled { opacity: .55; }
+.rewarded-ad__error { color: #ffc0b8; }
+.rewarded-ad__progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rewarded-ad__progress progress { flex: 1 1 30%; accent-color: var(--accent); }
+@media (max-width: 480px) { .rewarded-ad { padding: 14px; } }

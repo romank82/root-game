@@ -3,6 +3,7 @@ import type { Screen } from '../types/game'
 
 interface MoreSheetProps {
   open: boolean
+  showEarnRoot?: boolean
   onClose: () => void
   onScreenChange: (screen: Screen) => void
 }
@@ -21,12 +22,12 @@ const MORE_ITEMS: MoreItem[] = [
   { screen: 'risk', labelKey: 'common:tabs.risk', icon: '⚄' },
 ]
 
-export function MoreSheet({ open, onClose, onScreenChange }: MoreSheetProps) {
+export function MoreSheet({ open, onClose, onScreenChange, showEarnRoot }: MoreSheetProps) {
   const { t } = useTranslation(['common'])
 
   if (!open) return null
 
-  const items = MORE_ITEMS
+  const items: MoreItem[] = showEarnRoot ? [...MORE_ITEMS, { screen: 'earn-root', labelKey: 'common:tabs.earnRoot', icon: '◎' }] : MORE_ITEMS
 
   return (
     <div className="scrim" onClick={onClose}>

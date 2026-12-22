@@ -854,6 +854,30 @@ def handle_start(
     sender_id = sender.get("id")
     language = sender.get("language_code")
 
+    if argument.startswith('adreport_'):
+        # A report invitation only grants access in the recipient's private chat.
+        if chat.get('type') != 'private' or sender_id != chat_id:
+            return
+        from app.ad_report_delivery import INVITE_PREFIX, confirm_recipient
+
+        try:
+            with session.begin_nested():
+                confirmed = confirm_recipient(session, argument[len(INVITE_PREFIX):], chat_id)
+                if confirmed:
+                    remember_chat(session, chat_id=chat_id, player_id=None,
+                                  language=language, enable_notifications=True)
+        except Exception:
+            # Do not let DB exceptions expose invitation or recipient details
+            # in broad webhook logs; leave the invitation retryable.
+            confirmed = False
+        messages = {
+            'ru': ('Отчёты рекламодателя подключены.', 'Ссылка недействительна или истекла.'),
+            'en': ('Advertiser reports are enabled.', 'This invitation is invalid or expired.'),
+            'zh': ('广告报告已启用。', '邀请无效或已过期。'),
+        }
+        send_message(chat_id, messages[normalize_language(language)][0 if confirmed else 1], language=language)
+        return
+
     player = (
         _find_player_by_telegram_id(session, str(sender_id))
         if sender_id is not None

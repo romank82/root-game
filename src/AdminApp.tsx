@@ -36,6 +36,7 @@ import { PayoutBatchesSection } from './components/admin/PayoutBatchesSection'
 import { PayoutTonConnectProvider } from './components/admin/PayoutTonConnect'
 import { StarsPaymentsSection } from './components/admin/StarsPaymentsSection'
 import { GeoAuditSection } from './components/admin/GeoAuditSection'
+import { AdsSection } from './components/admin/AdsSection'
 
 // 13.7-j: валидные вкладки админки. 'economy' удалена — реестр операций
 // перенесён в карточку игрока (PlayersSection), настройки — в CMS.
@@ -58,6 +59,7 @@ const ADMIN_SECTIONS = [
   'payout-batches',
   'stars-payments',
   'geo-audit',
+  'ads',
   'support',
 ] as const
 
@@ -620,6 +622,9 @@ function AdminApp() {
             >
               Каталог
             </button>
+            <button className={section === 'ads' ? 'is-active' : ''} onClick={() => setSection('ads')}>
+              Реклама
+            </button>
             <button
               className={section === 'settings' ? 'is-active' : ''}
               onClick={() => setSection('settings')}
@@ -758,6 +763,8 @@ function AdminApp() {
           minigameProfiles={minigameProfiles}
         />
       )}
+
+      {section === 'ads' && <AdsSection />}
 
       {section === 'settings' && (
         <SettingsSection

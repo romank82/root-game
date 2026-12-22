@@ -1,0 +1,87 @@
+// Runs against a local Chromium DevTools endpoint and a localhost fixture only.
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const port = Number(process.argv[2] ?? 9227)
+const page = new URL(process.argv[3] ?? 'http://127.0.0.1:4175/')
+assert.equal(page.hostname, '127.0.0.1')
+assert.equal(page.protocol, 'http:')
+const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
+const target = targets.find(item => item.type === 'page' && item.url.startsWith(page.origin))
+assert.ok(target, 'Open the fixture URL in the local test browser')
+const socket = new WebSocket(target.webSocketDebuggerUrl)
+const pending = new Map()
+let serial = 0
+socket.addEventListener('message', event => {
+  const message = JSON.parse(event.data)
+  const promise = pending.get(message.id)
+  if (promise) {
+    pending.delete(message.id)
+    if (message.error) promise.reject(new Error(message.error.message))
+    else promise.resolve(message.result)
+  }
+})
+await new Promise((resolve, reject) => {
+  socket.addEventListener('open', resolve, { once: true })
+  socket.addEventListener('error', reject, { once: true })
+})
+const command = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++serial
+  pending.set(id, { resolve, reject })
+  socket.send(JSON.stringify({ id, method, params }))
+})
+async function evaluate(expression) {
+  const result = await command('Runtime.evaluate', { expression, returnByValue: true })
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text)
+  return result.result.value
+}
+async function wait(expression, label) {
+  for (let i = 0; i < 100; i++) {
+    if (await evaluate(expression)) return
+    await delay(120)
+  }
+  throw new Error(`Timed out: ${label} / ${await evaluate('document.body.innerText')}`)
+}
+const button = label => `Array.from(document.querySelectorAll('button')).find(item => !item.disabled && item.textContent.trim() === ${JSON.stringify(label)})`
+async function click(label) {
+  await wait(`Boolean(${button(label)})`, `button ${label}`)
+  await evaluate(`(${button(label)}).click()`)
+}
+const has = text => `document.body.innerText.includes(${JSON.stringify(text)})`
+const status = text => `document.querySelector('#fixture-status')?.textContent === ${JSON.stringify(text)}`
+try {
+  await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true })
+  await click('Начать')
+  await wait('Boolean(document.querySelector("img")?.naturalWidth)', 'advertisement image loaded')
+  await click('Завершить')
+  await wait(status('fixture-completed:0'), 'completion acknowledgement')
+  await click('Продолжить')
+  await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted')
+  await click('Выйти')
+  await wait(status('fixture-finished'), 'exit after complete')
+  await click('Сбросить стенд')
+  await click('Пропустить')
+  await wait(has('Сейчас доступных предложений нет.'), 'skip')
+  await click('Сбросить стенд')
+  await click('Начать')
+  await wait('Boolean(document.querySelector("img")?.naturalWidth)', 'second playback')
+  await click('Выйти')
+  await wait(status('fixture-cancelled'), 'close without credit')
+  await click('Проверить ссылку')
+  await click('Начать')
+  assert.equal(await evaluate(`Boolean(${button('Завершить')})`), false)
+  await click('Открыть сайт рекламодателя')
+  await wait(`document.documentElement.dataset.fixtureOpenedLink === 'https://example.invalid/advertiser-fixture'`, 'Telegram openLink called')
+  await wait(has('Переход зарегистрирован'), 'click acknowledgement')
+  await click('Завершить')
+  await wait(status('fixture-completed:0'), 'click-only completion')
+  await click('Проверить недоступный файл')
+  await click('Начать')
+  await wait(has('Рекламный материал недоступен.'), 'media failure')
+  await click('Повторить')
+  await wait(has('Сейчас доступных предложений нет.'), 'server rechecks missing asset')
+  assert.equal(await evaluate("document.querySelector('#fixture-status').textContent"), 'fixture-ready')
+  console.log('Browser smoke passed: image, queue, skip, cancel, mocked link and missing-media recovery (375 px).')
+} finally {
+  socket.close()
+}

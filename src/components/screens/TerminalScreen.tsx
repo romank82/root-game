@@ -62,7 +62,7 @@ interface TerminalScreenProps {
   ) => Promise<MissionSubmission | null>
   onAcceptMission: (
     missionId: string,
-  ) => Promise<{ accepted: boolean; error?: string }>
+  ) => Promise<{ accepted: boolean; cancelled?: boolean; error?: string }>
   onExpireMission: (
     missionId: string,
   ) => Promise<{ ok: boolean; error?: string }>
@@ -216,6 +216,7 @@ export function TerminalScreen({
     setAcceptingId(mission.id)
     const result = await onAcceptMission(mission.id)
     setAcceptingId(null)
+    if (result.cancelled) return
     if (!result.accepted) {
       setAcceptError(result.error ?? t('terminal:errors.takeMissionFailed'))
       return

@@ -9,6 +9,10 @@ import { getEngineBootstrap, type EngineBootstrap } from './api/engineApi'
 import { Topbar } from './components/Topbar'
 import { MobileNavigation } from './components/MobileNavigation'
 import { MoreSheet } from './components/MoreSheet'
+import { RewardedAdQueue } from './components/ads/RewardedAdQueue'
+import { adsRequest } from './api/rewardedAds'
+import { AdInterruption, type Interruption } from './components/ads/AdInterruption'
+import { adLanguage, adStrings } from './components/ads/strings'
 import { BriefingScreen } from './components/screens/BriefingScreen'
 import { TerminalScreen } from './components/screens/TerminalScreen'
 import { InventoryScreen } from './components/screens/InventoryScreen'
@@ -30,7 +34,7 @@ import type { MissionLayer } from './constants/missionLayerColors'
 import { filterSpatialGameMissions, type SpatialTarget } from './utils/spatialMission'
 
 function App() {
-  const { t } = useTranslation(['common'])
+  const { t, i18n } = useTranslation(['common'])
   const {
     screen,
     setScreen,
@@ -75,6 +79,73 @@ function App() {
   const { position: geoPosition, error: geoError } = useGeoPosition()
 
   const [moreOpen, setMoreOpen] = useState(false)
+  const [adEventId, setAdEventId] = useState('')
+  const [earnAdsEnabled, setEarnAdsEnabled] = useState(false)
+  const closeEarnRoot = useCallback(() => setScreen('terminal'), [setScreen])
+  const [placements, setPlacements] = useState({ entry: false, mission: false })
+  const [interruption, setInterruption] = useState<(Interruption & { actionId: string }) | null>(null)
+  const startingMission = useRef(false)
+  const entryChecked = useRef(false)
+  const entryPending = useRef(false)
+  const entryAdmitting = useRef(false)
+  const entryKey = useRef<string | null>(null)
+  const answer = useRef<((ok: boolean) => void) | null>(null)
+  const adLang = adLanguage(i18n.resolvedLanguage ?? i18n.language ?? 'ru')
+  const confirmAd = useCallback((value: Interruption & { actionId: string }) => new Promise<boolean>(resolve => {
+    if (answer.current) { resolve(false); return }
+    answer.current = resolve
+    setInterruption(value)
+  }), [])
+  function closeAd(ok: boolean) {
+    if (interruption?.placement === 'entry') entryPending.current = false
+    const callback = answer.current
+    answer.current = null
+    setInterruption(null)
+    callback?.(ok)
+  }
+  async function acceptWithAds(missionId: string) {
+    if (entryPending.current) return { accepted: false }
+    if (!placements.mission) return acceptMission(missionId)
+    if (startingMission.current) return { accepted: false }
+    startingMission.current = true
+    try {
+      const result = await adsRequest<{ break_id: string | null; empty?: boolean }>('mission/prepare', { action_id: missionId, language: adLang })
+      if (!result.break_id) return await acceptMission(missionId)
+      if (!result.empty && !await confirmAd({ placement: 'mission', id: result.break_id, actionId: missionId })) return { accepted: false, cancelled: true }
+      return await acceptMission(missionId, result.break_id)
+    } catch {
+      // A failed request to prepare ads is not proof that the mission can start.
+      // The player can retry without this attempt triggering GPS or a debit.
+      return { accepted: false, error: adStrings(adLang).error }
+    } finally { startingMission.current = false }
+  }
+  useEffect(() => {
+    if (!accepted || authStatus !== 'authenticated' || !placements.entry || entryChecked.current) return
+    entryChecked.current = true
+    entryPending.current = true
+    let key = entryKey.current ?? crypto.randomUUID()
+    try {
+      key = sessionStorage.getItem('chimera-entry-ad') ?? key
+      sessionStorage.setItem('chimera-entry-ad', key)
+    } catch { /* The launch ID can remain in memory. */ }
+    entryKey.current = key
+    void adsRequest<{ break_id: string | null; admitted?: boolean }>('entry/prepare', { action_id: key, language: adLang }).then(result => {
+      if (result.break_id && !result.admitted) setInterruption({ placement: 'entry', id: result.break_id, actionId: key })
+      else entryPending.current = false
+    }).catch(() => { entryPending.current = false })
+  }, [accepted, authStatus, placements.entry, adLang])
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !accepted) return
+    let alive = true
+    void adsRequest<{ earn_root: boolean; entry: boolean; mission: boolean }>('availability').then(config => {
+      if (alive) {
+        if (config.entry === true && !entryChecked.current) entryPending.current = true
+        setEarnAdsEnabled(config.earn_root === true)
+        setPlacements({ entry: config.entry === true, mission: config.mission === true })
+      }
+    }).catch(() => { if (alive) setEarnAdsEnabled(false) })
+    return () => { alive = false }
+  }, [authStatus, accepted])
   const [spatialGameTarget, setSpatialGameTarget] = useState<SpatialTarget | null>(null)
   const spatialMissions = filterSpatialGameMissions(missions, spatialGameTarget)
   // Слой, выбранный игроком на радаре. Поднят в App, чтобы AR-камера и
@@ -341,6 +412,18 @@ function App() {
         />
       )}
 
+      {screen === 'earn-root' && earnAdsEnabled && adEventId && (
+        <RewardedAdQueue
+          key={adEventId}
+          placement="earn_root"
+          eventId={adEventId}
+          language={i18n.resolvedLanguage ?? i18n.language}
+          onReward={refreshBootstrap}
+          onFinish={closeEarnRoot}
+          onAbort={closeEarnRoot}
+        />
+      )}
+
       {screen === 'terminal' && (
         <TerminalScreen
           echo={echo}
@@ -351,7 +434,7 @@ function App() {
           inventory={inventory}
           onScreenChange={setScreen}
           onSubmitMission={submitMission}
-          onAcceptMission={acceptMission}
+          onAcceptMission={acceptWithAds}
           onExpireMission={expireMission}
           onSyncState={refreshBootstrap}
         />
@@ -518,10 +601,30 @@ function App() {
         />
       )}
 
+      {interruption && <AdInterruption key={interruption.id} value={interruption}
+        onReward={refreshBootstrap}
+        onAbort={() => {
+          if (entryAdmitting.current) return
+          if (interruption.placement === 'entry') window.Telegram?.WebApp?.close?.()
+          closeAd(false)
+        }}
+        onFinish={() => {
+          if (interruption.placement === 'mission') { closeAd(true); return }
+          if (entryAdmitting.current) return
+          entryAdmitting.current = true
+          void adsRequest('entry/admit', { action_id: interruption.actionId, break_id: interruption.id })
+            .then(() => closeAd(true)).catch(() => { window.Telegram?.WebApp?.close?.(); closeAd(false) })
+            .finally(() => { entryAdmitting.current = false })
+        }} />}
+
       <MoreSheet
+        showEarnRoot={accepted && earnAdsEnabled}
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        onScreenChange={setScreen}
+        onScreenChange={(next) => {
+          if (next === 'earn-root') setAdEventId(crypto.randomUUID())
+          setScreen(next)
+        }}
       />
 
       {accepted && screen !== 'briefing' && (

@@ -20,6 +20,7 @@
     "unavailableTitle": "GEOLOCATION UNAVAILABLE"
   },
   "tabs": {
+        "earnRoot": "Earn ROOT",
     "terminal": "Contour",
     "profile": "Profile",
     "shop": "Shop",

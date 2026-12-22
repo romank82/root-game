@@ -1,0 +1,20 @@
+[Unit]
+Description=CHIMERA advertiser report delivery
+Documentation=file:/opt/root-game/docs/rewarded-ads-reporting.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+ConditionPathExists=/opt/root-game/backend/.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/root-game/backend
+EnvironmentFile=/opt/root-game/backend/.env
+# No custom override of the application environment or database URL here.
+# Require an operator opt-in in addition to installing/enabling the timer.
+ExecCondition=/bin/sh -c 'test "$$ADS_REPORTS_TIMER_SEND" = 1'
+ExecStart=/opt/root-game/backend/venv/bin/python -m app.ad_report_delivery --send --limit 20
+TimeoutStartSec=4min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+Nice=10

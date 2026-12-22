@@ -132,7 +132,7 @@ export function useGameState() {
   )
 
   const acceptMission = useCallback(
-    async (missionId: string): Promise<{ accepted: boolean; error?: string }> => {
+    async (missionId: string, adBreakId?: string): Promise<{ accepted: boolean; error?: string }> => {
       // 1. Запрос GPS
       let coords: GeolocationPosition
       try {
@@ -156,6 +156,7 @@ export function useGameState() {
       // 2. Вызов accept
       try {
         await acceptEngineMission(missionId, {
+          ...(adBreakId ? { ad_break_id: adBreakId } : {}),
           latitude: coords.coords.latitude,
           longitude: coords.coords.longitude,
           accuracy: coords.coords.accuracy,

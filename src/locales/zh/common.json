@@ -20,6 +20,7 @@
     "unavailableTitle": "地理定位不可用"
   },
   "tabs": {
+        "earnRoot": "赚取 ROOT",
     "terminal": "轮廓",
     "profile": "个人资料",
     "shop": "商店",

@@ -2706,6 +2706,7 @@ def _accept_mission_once(
     latitude: float,
     longitude: float,
     accuracy: float | None,
+    ad_break_id: str | None = None,
 ) -> dict[str, Any]:
     # Валидация координат
     if not (-90.0 <= latitude <= 90.0):
@@ -2725,7 +2726,18 @@ def _accept_mission_once(
         )
 
     with session.begin():
+        from app import rewarded_ads_policy as ad_policy
+
         mission = _load_mission_for_accept(session, mission_id)
+        gate_ads = ad_policy.enabled('mission') and ad_policy.supports_mission(mission)
+        if gate_ads:
+            from app.rewarded_ads_context import lock_player
+            from app.rewarded_ads_service import AdsError
+
+            try:
+                lock_player(session, player_id)
+            except AdsError as error:
+                raise MissionEngineError(error.status, str(error)) from error
         player = _ensure_player(session, player_id)
         # 13.2-b-2: страна игрока — restricted с mission в списке.
         if is_feature_restricted(session, player.country, "mission"):
@@ -2848,6 +2860,20 @@ def _accept_mission_once(
         if resolved is not None:
             player.country = resolved
             player.country_source = "auto"
+
+        if gate_ads:
+            from app.rewarded_ads_context import consume_mission_break
+
+            if not ad_break_id:
+                raise MissionEngineError(409, 'Сначала откройте рекламный экран миссии.')
+            try:
+                consume_mission_break(
+                    session, player_id=player_id, break_id=ad_break_id,
+                    action_key=ad_policy.mission_action_key(mission_id, player_mission.entry_count),
+                    allow_credits=ad_policy.allow_credits(),
+                )
+            except AdsError as error:
+                raise MissionEngineError(error.status, str(error)) from error
 
         # Сгенерировать spawn
         spawn = generate_spawn_point(
@@ -3411,6 +3437,7 @@ def accept_mission(
     latitude: float,
     longitude: float,
     accuracy: float | None = None,
+    ad_break_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Игрок берёт миссию: генерируется spawn-точка в радиусе от его GPS.
@@ -3453,6 +3480,7 @@ def accept_mission(
             latitude=latitude,
             longitude=longitude,
             accuracy=accuracy,
+            ad_break_id=ad_break_id,
         )
 
 
