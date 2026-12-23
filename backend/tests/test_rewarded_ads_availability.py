@@ -18,6 +18,9 @@ class RewardedAdsAvailabilityTest(TestCase):
         app.include_router(context_routes.router)
         app.dependency_overrides[routes.get_current_player_id] = lambda: 'test-player'
         self.client = TestClient(app)
+        patcher = patch.object(routes.ads, 'get_reward_pool', return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_default_flags_do_not_access_database(self):
         with patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '0', 'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0'}, clear=False), patch.object(routes, '_run') as run:
@@ -92,4 +95,5 @@ class RewardedAdsAvailabilityTest(TestCase):
                 self.assertIs(run.call_args.kwargs['allow_credits'], expected)
                 with patch.object(routes.ads, 'complete') as complete, patch.object(routes.ads, 'serialize_session', return_value={}), patch.object(routes, '_run', side_effect=lambda fn: fn(None)):
                     self.assertEqual(self.client.post('/api/v1/ads/sessions/fixture/complete').status_code, 200)
+                    self.assertIs(complete.call_args.kwargs['enforce_earn_controls'], True)
                     self.assertIs(complete.call_args.kwargs['allow_credits'], expected)

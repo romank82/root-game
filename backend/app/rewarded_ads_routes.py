@@ -1,5 +1,4 @@
 """Player API for opt-in and contextual advertising."""
-import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,11 +20,13 @@ def get_current_player_id(request: Request) -> str:
 
 
 def _earn_enabled():
-    return os.getenv('REWARDED_ADS_EARN_ROOT') == '1'
+    with SessionLocal() as db:
+        return policy.earn_enabled(ads.get_reward_pool(db))
 
 
 def _allow_credits():
-    return policy.allow_credits()
+    with SessionLocal() as db:
+        return policy.earn_credits_enabled(ads.get_reward_pool(db))
 
 
 def _run(action, **kwargs):
@@ -74,7 +75,7 @@ def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
         return _run(context.offer_for_break, player_id=player_id, placement=payload.placement,
-                    break_id=payload.event_id, allow_credits=_allow_credits())
+                    break_id=payload.event_id, allow_credits=policy.allow_credits())
     if payload.placement != 'earn_root' or not _earn_enabled():
         return {'event_id': payload.event_id, 'offer': None, 'session': None}
     return _run(ads.offer, player_id=player_id, allow_credits=_allow_credits(), **payload.model_dump())
@@ -86,7 +87,7 @@ def skip(request: Request, payload: CampaignPayload, player_id: str = Depends(ge
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
         _run(context.skip_for_break, player_id=player_id, placement=payload.placement,
-             break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=_allow_credits())
+             break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=policy.allow_credits())
         return {'skipped': True}
     _require_earn(payload.placement)
     _run(ads.skip, player_id=player_id, **payload.model_dump())
@@ -99,10 +100,10 @@ def start(request: Request, payload: CampaignPayload, player_id: str = Depends(g
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
         return _run(context.start_for_break, player_id=player_id, placement=payload.placement,
-                    break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=_allow_credits())
+                    break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=policy.allow_credits())
     _require_earn(payload.placement)
     return _run(lambda db: ads.serialize_session(ads.start(db, player_id=player_id,
-        allow_credits=_allow_credits(), **payload.model_dump())))
+        enforce_earn_controls=True, **payload.model_dump())))
 
 
 @router.post('/sessions/{id}/progress')
@@ -122,7 +123,7 @@ def click(request: Request, id: str, player_id: str = Depends(get_current_player
 @limiter.limit('20/minute')
 def complete(request: Request, id: str, player_id: str = Depends(get_current_player_id)):
     return _run(lambda db: ads.serialize_session(ads.complete(db, player_id=player_id,
-        ad_session_id=id, allow_credits=_allow_credits())))
+        ad_session_id=id, enforce_earn_controls=True, allow_credits=policy.allow_credits())))
 
 
 @router.post('/sessions/{id}/cancel')

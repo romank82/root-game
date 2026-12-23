@@ -14,7 +14,7 @@ from app.models import AdminUser
 from app.rewarded_ads_media import validate_media_url
 from app.rewarded_ads_models import AdBudgetChange, AdCampaign, AdSession, Advertiser
 from app.rewarded_ads_service import get_reward_pool, reserved_amount, reward_pool_totals
-from app.rewarded_ads_policy import allow_credits
+from app import rewarded_ads_policy as policy
 router = APIRouter(prefix='/api/v1/admin/ads', tags=['admin-ads'])
 READ, MANAGE, BUDGET, REPORTS = ('ads.read', 'ads.manage', 'ads.budget', 'ads.reports')
 MAX_NANO = 2 ** 63 - 1
@@ -162,7 +162,7 @@ def _allow_budget(admin):
 def _pool_response(pool, spent, held):
     return dict(budget_nano=str(pool.budget_nano), spent_nano=str(spent),
                 reserved_nano=str(held), available_nano=str(max(0, pool.budget_nano - spent - held)),
-                credits_enabled=allow_credits())
+                earn_enabled=policy.earn_enabled(pool), credits_enabled=policy.earn_credits_enabled(pool))
 
 
 @router.get('/pool')
@@ -190,6 +190,42 @@ def change_pool(payload: BudgetPayload, request: Request, admin=Depends(require_
             _audit(db, admin, request, 'ad_reward_pool', '1', 'budget', BUDGET,
                    before, {'budget_nano': str(new_budget)})
         return _pool_response(pool, spent, held)
+
+
+class ControlsPayload(Input):
+    earn_enabled: bool = Field(default=False, strict=True)
+    credits_enabled: bool = Field(default=False, strict=True)
+
+
+@router.patch('/controls')
+def change_controls(payload: ControlsPayload, request: Request, admin=Depends(require_permission(BUDGET))):
+    from app.config import settings
+
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(422, 'Не указаны настройки для изменения')
+    with SessionLocal.begin() as db:
+        pool = get_reward_pool(db, lock=True)
+        if pool is None:
+            raise HTTPException(503, 'Общий пул рекламных наград не настроен')
+        spent, held = reward_pool_totals(db, _now())
+        if updates.get('credits_enabled') is True:
+            from os import getenv
+
+            if getenv('REWARDED_ADS_CREDITS_EMERGENCY_STOP') == '1':
+                raise HTTPException(409, 'Действует аварийная блокировка начислений на сервере')
+            if settings.app_env not in {'test', 'production'}:
+                raise HTTPException(409, 'Начисления недоступны в этом окружении')
+            if pool.budget_nano <= spent + held:
+                raise HTTPException(409, 'Сначала задайте положительный доступный остаток общего пула')
+        before = _pool_response(pool, spent, held)
+        for name, value in updates.items():
+            setattr(pool, name, value)
+        after = _pool_response(pool, spent, held)
+        _audit(db, admin, request, 'ad_reward_pool', '1', 'controls', BUDGET,
+               {name: before[name] for name in updates},
+               {name: {'requested': value, 'effective': after[name]} for name, value in updates.items()})
+        return after
 
 
 @router.get('/access')

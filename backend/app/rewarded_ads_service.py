@@ -7,6 +7,7 @@ from uuid import uuid4
 from sqlalchemy import and_, func, select
 
 from app.models import GamePlayer, Wallet, WalletTransaction
+from app import rewarded_ads_policy as policy
 from app.rewarded_ads_media import MEDIA_PREFIX, validate_media_url
 from app.rewarded_ads_models import AdBreak, AdCampaign, AdRewardPool, AdRotationCursor, AdSession
 from app.rewarded_ads_rules import Campaign, next_campaign
@@ -239,7 +240,7 @@ def skip(db, *, player_id, placement, event_id, campaign_id):
     _visit(br, campaign_id)
 
 
-def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=False, now=None):
+def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=False, now=None, enforce_earn_controls=False):
     _player(db, player_id)
     br = _break(db, player_id, placement, event_id)
     if br is None:
@@ -252,7 +253,11 @@ def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=Fals
         _expire(prior, now)
         return prior
     # Lock order for writers: player → campaign → shared pool → wallet.
-    pool = get_reward_pool(db, lock=True) if campaign and campaign.reward_nano and allow_credits else None
+    pool = get_reward_pool(db, lock=True) if enforce_earn_controls or (campaign and campaign.reward_nano and allow_credits) else None
+    if enforce_earn_controls:
+        if placement != 'earn_root' or not policy.earn_enabled(pool):
+            raise AdsError('Эта площадка рекламы отключена', 404)
+        allow_credits = policy.earn_credits_enabled(pool)
     now = _now(now_override)
     if br.finished or br.selected_id != campaign_id or not _eligible(db, campaign, br, now, allow_credits, pool=pool):
         raise AdsError('Предложение больше недоступно')
@@ -327,12 +332,15 @@ def click(db, *, player_id, ad_session_id, now=None):
     return url
 
 
-def complete(db, *, player_id, ad_session_id, allow_credits=False, now=None):
+def complete(db, *, player_id, ad_session_id, allow_credits=False, now=None, enforce_earn_controls=False):
     row = _session(db, player_id, ad_session_id)
     if row.status != 'reserved':
         return row
     campaign = _campaign(db, row.campaign_id)
-    pool = get_reward_pool(db, lock=True) if row.reward_nano and allow_credits else None
+    persisted_controls = enforce_earn_controls and row.placement == 'earn_root'
+    pool = get_reward_pool(db, lock=True) if row.reward_nano and (allow_credits or persisted_controls) else None
+    if row.reward_nano and persisted_controls:
+        allow_credits = policy.earn_credits_enabled(pool)
     now = _now(now)
     _expire(row, now)
     if row.status != 'reserved':

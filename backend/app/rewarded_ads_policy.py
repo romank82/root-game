@@ -23,6 +23,22 @@ def allow_credits() -> bool:
             and os.getenv('REWARDED_ADS_PRODUCTION_CREDITS') == '1')
 
 
+def earn_enabled(pool) -> bool:
+    if pool is not None and pool.earn_enabled is not None:
+        return pool.earn_enabled
+    return os.getenv('REWARDED_ADS_EARN_ROOT') == '1'
+
+
+def earn_credits_enabled(pool) -> bool:
+    from app.config import settings
+
+    if settings.app_env not in {'test', 'production'} or os.getenv('REWARDED_ADS_CREDITS_EMERGENCY_STOP') == '1':
+        return False
+    if pool is not None and pool.credits_enabled is not None:
+        return pool.credits_enabled
+    return allow_credits()
+
+
 def mandatory_limit(db, placement: str) -> int:
     from app.models import SystemSetting
 

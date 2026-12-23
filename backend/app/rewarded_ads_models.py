@@ -120,6 +120,8 @@ class AdRewardPool(Base):
     __tablename__ = 'ad_reward_pool'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     budget_nano: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    earn_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    credits_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     __table_args__ = (CheckConstraint('id = 1 AND budget_nano >= 0', name='ck_ad_reward_pool_singleton'),)
 
 

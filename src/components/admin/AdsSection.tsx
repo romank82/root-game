@@ -15,7 +15,7 @@ type Campaign = {
   period_seconds: number | null; campaign_limit: number | null; cooldown_seconds: number
   status: string; display_status: string; budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string
 }
-type RewardPool = { budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string; credits_enabled: boolean }
+type RewardPool = { budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string; earn_enabled: boolean; credits_enabled: boolean }
 type Stats = { impressions: number; unique_viewers: number; completed: number; clicks: number }
 type History = { id: string; actor_id: string; old_budget_nano: string; new_budget_nano: string; created_at: string }
 type Recipient = { id: string; confirmed_at: string }
@@ -210,6 +210,7 @@ export function AdsSection() {
       </form>
       <div hidden={tab !== 'campaigns'}>{selected && <div className="ads-overview">
         <h3>Бюджет и состояние кампании</h3>
+        <p>«Активна» означает, что кампания опубликована и действует по расписанию. Показы в игре также зависят от переключателей в «Пуле наград», языка, страны и лимитов просмотра. Показы при входе и перед миссией пока доступны только в тестовом окружении.</p>
         <p>Бюджет кампании — её собственный лимит внутри общего пула наград.</p>
         <dl className="ads-metrics">
           {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
@@ -263,11 +264,39 @@ function RewardPoolSection({ canEdit }: { canEdit: boolean }) {
     void update(() => send('/pool', 'PATCH', { budget_nano: asNano(value) }), 'Лимит пула сохранён.')
   }
 
+  function changeControl(key: 'earn_enabled' | 'credits_enabled', enabled: boolean) {
+    if (!pool || !canEdit || busy || pool[key] === enabled) return
+    if (key === 'credits_enabled' && enabled && !window.confirm(
+      'Разрешить начисление ROOT за рекламу? Убедитесь, что лимит пула покрывается средствами проекта. Активные кампании с положительной наградой смогут начислять ROOT в пределах обоих бюджетов.',
+    )) return
+    const success = key === 'earn_enabled'
+      ? enabled ? 'Раздел «Заработать ROOT» включён.' : 'Раздел «Заработать ROOT» выключен.'
+      : enabled ? 'Начисления ROOT включены.' : 'Начисления ROOT остановлены. Уже выданные награды не изменились.'
+    void update(() => send('/controls', 'PATCH', { [key]: enabled }), success)
+  }
+
   return <section className="ads-overview" aria-label="Общий пул наград">
     <h3>Общий пул наград</h3>
     <p>Учётный лимит на награды всех рекламных кампаний. Изменение лимита не переводит ROOT и не включает выплаты. Стоимость рекламы для заказчика не пополняет пул; у каждой кампании остаётся свой бюджет.</p>
     {pool && <>
-      <p>{pool.credits_enabled ? 'Начисления разрешены в этом окружении.' : 'Начисления ROOT отключены сервером. Настройка лимита пула не включает выплаты.'}</p>
+      <fieldset className="ads-group" disabled={busy || !canEdit}>
+        <legend>Доступность и начисления</legend>
+        <div>
+          <p><strong>«Заработать ROOT»</strong> · {pool.earn_enabled ? 'включён' : 'выключен'}</p>
+          <p>Чтобы открыть раздел, игрок выбирает «Ещё». Если раздел выключен, новых предложений в нём не будет.</p>
+          {canEdit && <button type="button" onClick={() => changeControl('earn_enabled', !pool.earn_enabled)}>
+            {pool.earn_enabled ? 'Скрыть раздел' : 'Открыть раздел для игроков'}
+          </button>}
+        </div>
+        <div>
+          <p><strong>Начисления ROOT</strong> · {pool.credits_enabled ? 'разрешены' : 'остановлены'}</p>
+          <p>Без начислений кампании с положительной наградой не предлагаются. Уже выданные награды не отзываются.</p>
+          {canEdit && <button type="button" onClick={() => changeControl('credits_enabled', !pool.credits_enabled)}>
+            {pool.credits_enabled ? 'Остановить начисления' : 'Разрешить начисления'}
+          </button>}
+        </div>
+        {!canEdit && <p>Чтобы изменить эти настройки, нужно право <code>ads.budget</code>.</p>}
+      </fieldset>
       <dl className="ads-metrics">
         {([['Лимит пула', pool.budget_nano], ['Начислено', pool.spent_nano], ['В резерве', pool.reserved_nano], ['Доступно', pool.available_nano]] as const)
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}

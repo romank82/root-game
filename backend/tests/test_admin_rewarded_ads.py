@@ -58,6 +58,31 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.budget')
         self.assertEqual(self.audit.call_args.kwargs['before'], {'budget_nano': '100'})
 
+    def test_ad_controls_preserve_other_setting_and_are_audited(self):
+        import os
+        from dataclasses import replace
+        from app.config import settings
+
+        with self.db.begin() as db:
+            db.add(AdRewardPool(id=1, budget_nano=100))
+        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
+            'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_PRODUCTION_CREDITS': '1', 'REWARDED_ADS_CREDITS_EMERGENCY_STOP': '0',
+        }):
+            route = self.prefix + '/controls'
+            inherited = self.client.get(self.prefix + '/pool').json()
+            self.assertTrue(inherited['earn_enabled'] and inherited['credits_enabled'])
+            response = self.client.patch(route, json={'credits_enabled': False})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()['earn_enabled'])
+            self.assertFalse(response.json()['credits_enabled'])
+            self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.controls')
+            self.assertEqual(self.client.patch(route, json={'credits_enabled': None}).status_code, 422)
+            self.assertEqual(self.client.patch(route, json={}).status_code, 422)
+            self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
+            with patch.dict(os.environ, {'REWARDED_ADS_CREDITS_EMERGENCY_STOP': '1'}):
+                self.assertEqual(self.client.patch(route, json={'credits_enabled': True}).status_code, 409)
+                self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
+
     def test_campaign_lifecycle_and_audit(self):
         create = self.client.post(self.prefix + '/campaigns', json=self.payload)
         self.assertEqual(create.status_code, 201, create.text)

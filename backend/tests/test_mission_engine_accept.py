@@ -513,13 +513,17 @@ class MissionEngineAcceptTests(unittest.TestCase):
                     self.assertEqual(client.post(f'{path}/sessions/{sid}/progress', json={'visible': True}).status_code, 200)
             # Losing permission to credit must leave the paid view reserved,
             # not silently complete it without transferring the advertised reward.
-            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '0'}):
+            with self.SessionLocal.begin() as db:
+                db.get(AdRewardPool, 1).credits_enabled = False
+            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '1'}):
                 refused = client.post(f'{path}/sessions/{sid}/complete')
                 self.assertEqual(refused.status_code, 503, refused.text)
                 with self.SessionLocal() as db:
                     self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved + reward))
                     self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 0)
                     self.assertIsNone(db.scalar(select(WalletTransaction.id).where(WalletTransaction.wallet_id == campaign_id)))
+            with self.SessionLocal.begin() as db:
+                db.get(AdRewardPool, 1).credits_enabled = True
             for _ in range(2):
                 complete = client.post(f'{path}/sessions/{sid}/complete')
                 self.assertEqual(complete.status_code, 200, complete.text)
@@ -534,6 +538,7 @@ class MissionEngineAcceptTests(unittest.TestCase):
         from app.rewarded_ads_models import AdRewardPool
         with self.SessionLocal.begin() as db:
             db.get(AdRewardPool, 1).budget_nano = budget
+            db.get(AdRewardPool, 1).credits_enabled = None
 
     # ---- 8.4.e: сценарии ------------------------------------------------
     def test_accept_generates_spawn_point(self) -> None:
