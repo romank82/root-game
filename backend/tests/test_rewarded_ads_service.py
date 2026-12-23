@@ -258,6 +258,36 @@ class RewardedAdsServiceTests(TestCase):
             with self.db() as db, db.begin():
                 db.get(AdRewardPool, 1).budget_nano = previous_budget
 
+    def test_shared_pool_releases_cancellation_and_expiry_across_campaigns(self):
+        for release in ('cancel', 'expire'):
+            with self.subTest(release=release):
+                a, (first, _) = self.seed()
+                b, (next_player, _) = self.seed()
+                with self.db() as db, db.begin():
+                    pool = db.get(AdRewardPool, 1)
+                    original = pool.budget_nano
+                    spent, held = service.reward_pool_totals(db, NOW)
+                    pool.budget_nano = spent + held + 75_000_000
+                try:
+                    self.assertIsNotNone(self.offer(a, first, allow_credits=True)['offer'])
+                    sid = self.start(a, first, allow_credits=True)
+                    self.assertIsNone(self.offer(b, next_player, allow_credits=True)['offer'])
+                    available_at = NOW if release == 'cancel' else NOW + service.TTL
+                    with self.db() as db, db.begin():
+                        if release == 'cancel':
+                            self.assertEqual(service.cancel(db, player_id=first, ad_session_id=sid, now=NOW).status, 'cancelled')
+                        offer = service.offer(db, player_id=next_player, placement='earn_root', event_id='replacement',
+                                              language=b[:10], allow_credits=True, now=available_at)
+                        self.assertEqual(offer['offer']['campaign_id'], b)
+                    with self.db() as db, db.begin():
+                        row = service.start(db, player_id=next_player, placement='earn_root', event_id='replacement',
+                                            campaign_id=b, allow_credits=True, now=available_at)
+                        self.assertEqual(row.reward_nano, 75_000_000)
+                        self.assertEqual(service.cancel(db, player_id=next_player, ad_session_id=row.id, now=available_at).status, 'cancelled')
+                finally:
+                    with self.db() as db, db.begin():
+                        db.get(AdRewardPool, 1).budget_nano = original
+
     def test_concurrent_last_reservation_on_postgresql(self):
         if self.engine.dialect.name != 'postgresql':
             self.skipTest('requires disposable PostgreSQL database')
