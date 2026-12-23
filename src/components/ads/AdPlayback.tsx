@@ -22,9 +22,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
 }) {
   const t = adStrings(language)
   const [state, setState] = useState(initial)
-  const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [playing, setPlaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const active = useRef(false)
@@ -43,6 +41,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
   const complete = state.view_completed ?? (!offer.view_required || state.remaining_seconds <= 0)
   const media = mediaUrl(offer.media_url)
   const mediaFailed = offer.view_required && (!media || failed)
+  const showClose = Boolean(complete && (!offer.click_required || state.click_recorded) && !mediaFailed)
 
   function receive(next: Session) {
     if (!active.current) return
@@ -76,26 +75,21 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
           if (!active.current || token !== generation.current) return
           receive(next)
           const el = video.current
-          // A stalled connection or hidden interval can invalidate the last
-          // video position. Resume only from the server's accepted checkpoint.
           const checkpoint = next.position_seconds ?? 0
           if (el && !next.view_completed && el.currentTime - checkpoint > 4) {
             el.pause()
             userPosition.current = checkpoint
             el.currentTime = checkpoint
             queue.length = 0
-            setPlaying(false)
           }
         } catch {
           if (active.current && token === generation.current) {
-            // Resync video to the last server checkpoint after a network gap.
             video.current?.pause()
             if (video.current) {
               userPosition.current = confirmed.current.position_seconds ?? 0
               video.current.currentTime = userPosition.current
             }
             queue.length = 0
-            setPlaying(false)
             setError(t.error)
           }
         }
@@ -105,24 +99,38 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
   const sendRef = useRef(send)
   sendRef.current = send
 
+  function playVideo() {
+    const el = video.current
+    if (!el || offer.media_type !== 'video' || !offer.view_required || confirmed.current.view_completed) return
+    if (el.paused) void el.play().catch(() => undefined)
+  }
+
   useEffect(() => {
     active.current = true
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const visibility = () => {
-      if (document.hidden) video.current?.pause()
+      const el = video.current
+      if (document.hidden) el?.pause()
+      else if (el?.paused && offer.media_type === 'video' && !confirmed.current.view_completed) void el.play().catch(() => undefined)
       sendRef.current(true)
     }
     const interval = window.setInterval(() => sendRef.current(), 1800)
     document.addEventListener('visibilitychange', visibility)
-    // Click-only campaigns still need a confirmed impression.
     if (ready.current) queueMicrotask(() => sendRef.current(true))
     return () => {
       active.current = false
       generation.current += 1
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', visibility)
+      document.body.style.overflow = previousOverflow
       pendingProgress.current.length = 0
     }
-  }, [])
+  }, [offer.media_type, offer.view_required])
+
+  useEffect(() => {
+    if (offer.media_type === 'video' && offer.view_required) playVideo()
+  }, [offer.media_type, offer.view_required])
 
   function interact(kind: 'click' | 'complete') {
     if (!active.current || pending.current || document.hidden) return
@@ -164,46 +172,44 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
     })
   }
 
-  function markLoaded() { ready.current = true; setLoaded(true); send(true) }
+  function markLoaded() {
+    ready.current = true
+    playVideo()
+    send(true)
+  }
   function markFailed() { ready.current = false; setFailed(true) }
-  return <>
-    <h2>{offer.name}</h2>
-    <p>{t.reward} {formatAdRoot(state.reward_nano)}</p>
-    {offer.view_required && !complete && !mediaFailed && (offer.media_type === 'image'
-      ? <img src={media!} referrerPolicy="no-referrer" alt={offer.name} className="rewarded-ad__media" onLoad={markLoaded} onError={markFailed} />
-      : <video ref={video} playsInline src={media!} preload="metadata" disablePictureInPicture disableRemotePlayback className="rewarded-ad__media"
+
+  return <div className="rewarded-ad__player" onClick={() => { if (offer.media_type === 'video') playVideo() }}>
+    {media && !mediaFailed && (offer.media_type === 'image'
+      ? <img src={media} referrerPolicy="no-referrer" alt={offer.name} className="rewarded-ad__media rewarded-ad__media--fullscreen" onLoad={markLoaded} onError={markFailed} />
+      : <video ref={video} autoPlay playsInline src={media} preload="auto" disablePictureInPicture disableRemotePlayback className="rewarded-ad__media rewarded-ad__media--fullscreen"
           onLoadedMetadata={() => { if (video.current && userPosition.current > 0) video.current.currentTime = userPosition.current }}
           onLoadedData={markLoaded}
-          onPlaying={() => { setPlaying(true); markLoaded() }}
-          onPause={() => { setPlaying(false); if (!video.current?.ended) send(true) }}
+          onPlaying={markLoaded}
+          onPause={() => { if (!video.current?.ended) send(true) }}
           onWaiting={() => send(true)}
           onTimeUpdate={() => { const el = video.current; if (el && !el.seeking) userPosition.current = el.currentTime }}
           onSeeking={() => { const el = video.current; if (el && Math.abs(el.currentTime - userPosition.current) > .15) el.currentTime = userPosition.current }}
-          onEnded={() => { setPlaying(false); send(true, true) }} onError={markFailed} />)}
-    {offer.view_required && !complete && !mediaFailed && <p>{offer.media_type === 'image' ? t.image : t.video} {t.remaining} {state.remaining_seconds}</p>}
-    {offer.click_required && <p>{state.click_recorded ? t.clicked : t.linkRequired}</p>}
-    {mediaFailed && <p className="rewarded-ad__error" role="alert">{t.failed}</p>}
-    {error && <p className="rewarded-ad__error" role="alert">{error}</p>}
-    <div className="rewarded-ad__actions">
-      {offer.view_required && offer.media_type === 'video' && !complete && !mediaFailed && <button type="button" disabled={busy} onClick={() => {
-        const el = video.current
-        if (!el) return
-        setError(null)
-        if (el.paused) {
-          if (el.ended) {
-            const checkpoint = confirmed.current.position_seconds ?? 0
-            if (checkpoint < el.duration - .05) {
-              userPosition.current = checkpoint
-              el.currentTime = checkpoint
-            } else { send(true, true); return }
-          }
-          void el.play().catch(() => { if (active.current) setError(t.failed) })
-        } else el.pause()
-      }}>{playing ? t.pause : t.resume}</button>}
-      {offer.click_required && !mediaFailed && <button type="button" disabled={busy || !state.impression_recorded || (offer.view_required && !complete && !loaded)} onClick={() => interact('click')}>{t.open}</button>}
-      {complete && (!offer.click_required || state.click_recorded) && !mediaFailed && <button type="button" disabled={busy} onClick={() => interact('complete')}>{t.finish}</button>}
-      {mediaFailed && <button type="button" disabled={busy} onClick={onRefresh}>{t.retry}</button>}
-      <button type="button" disabled={busy} onClick={() => onExit(mediaFailed)}>{t.exit}</button>
-    </div>
-  </>
+          onEnded={() => send(true, true)} onError={markFailed} />)}
+    {offer.view_required && !complete && !mediaFailed && <div className="rewarded-ad__timer" aria-live="polite">
+      {t.remaining} {state.remaining_seconds}
+    </div>}
+    {complete && !showClose && !mediaFailed && <div className="rewarded-ad__timer" aria-live="polite">
+      {t.reward} {formatAdRoot(state.reward_nano)}
+    </div>}
+    {offer.click_required && !mediaFailed && <button type="button" className="rewarded-ad__cta" disabled={busy || !state.impression_recorded} onClick={event => {
+      event.stopPropagation()
+      interact('click')
+    }}>{state.click_recorded ? t.clicked : t.open}</button>}
+    {mediaFailed && <p className="rewarded-ad__error rewarded-ad__overlay-message" role="alert">{t.failed}</p>}
+    {error && <p className="rewarded-ad__error rewarded-ad__overlay-message" role="alert">{error}</p>}
+    {mediaFailed && <div className="rewarded-ad__recovery">
+      <button type="button" disabled={busy} onClick={onRefresh}>{t.retry}</button>
+      <button type="button" aria-label={t.exit} onClick={() => onExit(true)}>×</button>
+    </div>}
+    {showClose && <button type="button" className="rewarded-ad__close" aria-label={t.close} disabled={busy} onClick={event => {
+      event.stopPropagation()
+      interact('complete')
+    }}>×</button>}
+  </div>
 }

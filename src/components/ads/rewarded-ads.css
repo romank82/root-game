@@ -20,3 +20,39 @@
 .rewarded-ad__progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rewarded-ad__progress progress { flex: 1 1 30%; accent-color: var(--accent); }
 @media (max-width: 480px) { .rewarded-ad { padding: 14px; } }
+.rewarded-ad--fullscreen {
+  position: fixed; inset: 0; z-index: 3000; width: 100vw; max-width: none;
+  height: 100vh; height: 100dvh; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: #000; overflow: hidden;
+}
+.rewarded-ad__player { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; }
+.rewarded-ad__media--fullscreen { display: block; width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; background: #000; }
+.rewarded-ad__close {
+  position: absolute; z-index: 4; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  display: grid; place-items: center; width: 46px; height: 46px; min-height: 46px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(0, 0, 0, .72); color: #fff;
+  font-size: 34px; line-height: 1; cursor: pointer; box-shadow: 0 2px 14px rgba(0, 0, 0, .35);
+}
+.rewarded-ad__close:disabled { opacity: .55; }
+.rewarded-ad__timer {
+  position: absolute; z-index: 3; left: max(16px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom)); padding: 8px 12px;
+  border-radius: 999px; background: rgba(0, 0, 0, .68); color: #fff; font-size: .9rem;
+  pointer-events: none;
+}
+.rewarded-ad__cta {
+  position: absolute; z-index: 3; bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%); min-height: 44px; padding: 9px 16px;
+  border: 1px solid var(--accent); border-radius: 10px; background: rgba(0, 0, 0, .78); color: #fff;
+}
+.rewarded-ad__cta:disabled { opacity: .55; }
+.rewarded-ad__overlay-message {
+  position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(80%, 420px); margin: 0; padding: 12px 16px; border-radius: 10px;
+  background: rgba(0, 0, 0, .78); text-align: center;
+}
+.rewarded-ad__recovery {
+  position: absolute; z-index: 4; left: 50%; bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+}
+.rewarded-ad__recovery button { min-width: 44px; min-height: 44px; border: 1px solid var(--stroke); border-radius: 10px; background: rgba(0, 0, 0, .8); color: #fff; }

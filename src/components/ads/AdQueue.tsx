@@ -36,6 +36,7 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
   const session = useRef<Session | null>(null)
   const inFlight = useRef(false)
   const credited = useRef(new Set<string>())
+  const finished = useRef(false)
   const retry = useRef<null | (() => void)>(null)
   const [view, setView] = useState<'loading' | 'offer' | 'watch' | 'done' | 'empty' | 'expired'>('loading')
   const [offer, setOffer] = useState<AdOffer | null>(null)
@@ -53,6 +54,10 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
         callbacks.current.onReward(next.reward_nano)
       }
       setView('done')
+      if (!finished.current) {
+        finished.current = true
+        queueMicrotask(() => { if (active.current) callbacks.current.onFinish() })
+      }
     } else setView(next.status === 'reserved' ? 'watch' : 'expired')
   }
 
@@ -134,8 +139,9 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
   }
 
   const exit = (reason?: AdAbortReason) => <button type="button" onClick={() => abort(reason)}>{t.exit}</button>
-  return <section className="rewarded-ad" aria-label={t.label}>
-    <header><span>{t.label}</span>{offer && view !== 'empty' && <strong>{offer.required ? t.required : t.optional}</strong>}</header>
+  const watching = view === 'watch'
+  return <section className={`rewarded-ad${watching ? ' rewarded-ad--fullscreen' : ''}`} aria-label={t.label}>
+    {!watching && <header><span>{t.label}</span>{offer && view !== 'empty' && <strong>{offer.required ? t.required : t.optional}</strong>}</header>}
     {error && <p className="rewarded-ad__error" role="alert">{error}</p>}
     {view === 'loading' && <>
       {!error && <p role="status">{t.loading}</p>}
@@ -156,7 +162,6 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
     {view === 'watch' && offer && state && <AdPlayback key={state.session_id} offer={offer} initial={state} language={props.language} onResult={apply} onRefresh={load} onExit={technical => abort(technical ? 'unavailable' : 'user')} />}
     {view === 'done' && state && <><p role="status">{t.done}</p>
       {state.reward_nano !== '0' && <p>{t.credited} {formatAdRoot(state.reward_nano)}</p>}
-      <div className="rewarded-ad__actions"><button type="button" onClick={load}>{t.next}</button>{exit()}</div>
     </>}
     {view === 'expired' && <><p role="status">{t.expired}</p><div className="rewarded-ad__actions"><button type="button" onClick={load}>{t.next}</button>{exit('expired')}</div></>}
   </section>

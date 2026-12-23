@@ -134,6 +134,23 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).json()['status'], 'archived')
         self.assertEqual(self.client.post(path + '/status', json={'action': 'restore'}).json()['status'], 'draft')
 
+    def test_contextual_placements_are_reported_only_when_available(self):
+        import os
+        from dataclasses import replace
+        from app.config import settings
+
+        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '1',
+        }):
+            self.assertEqual(self.client.get(self.prefix + '/placements').json(), {
+                'earn_root': True, 'entry': False, 'mission': False,
+            })
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '0',
+        }):
+            self.assertEqual(self.client.get(self.prefix + '/placements').json(), {
+                'earn_root': True, 'entry': True, 'mission': False,
+            })
     def test_countries_are_served_as_iso_codes(self):
         codes = self.client.get(self.prefix + '/countries').json()['items']
         self.assertIn('RU', codes)

@@ -54,7 +54,7 @@ function Fixture() {
     <button type="button" onClick={() => reset('click')}>Проверить ссылку</button>
     <button type="button" onClick={() => reset('broken')}>Проверить недоступный файл</button>
     <RewardedAdQueue key={run} placement="earn_root" eventId={`fixture-${run}`} language="ru"
-      onFinish={() => setStatus('fixture-finished')} onAbort={() => setStatus('fixture-cancelled')}
+      onFinish={() => setStatus(current => current.startsWith('fixture-completed:') ? current : 'fixture-finished')} onAbort={() => setStatus('fixture-cancelled')}
       onReward={amount => setStatus(`fixture-completed:${amount}`)} />
   </>
 }

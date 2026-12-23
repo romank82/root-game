@@ -38,6 +38,9 @@ type Recipient = { id: string; chat_id: number; confirmed_at: string }
 type Delivery = { id: string; status: string; format: string; period_start: string; period_end: string; error_code: string | null }
 type Subscription = { id: string; recipient_id: string; frequency: string; format: string; enabled: boolean }
 const stages: Record<string, string> = { draft: 'Черновик', active: 'Активна', paused: 'Приостановлена', scheduled: 'Запланирована', completed: 'Завершена', archived: 'Архив', budget_exhausted: 'Бюджет исчерпан', budget_reserved: 'Остаток зарезервирован' }
+const placementsList = [['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const
+type PlacementKey = typeof placementsList[number][0]
+type PlacementAvailability = Record<PlacementKey, boolean>
 
 function pad2(value: number) { return String(value).padStart(2, '0') }
 function utcOffsetLabel() {
@@ -195,6 +198,9 @@ export function AdsSection() {
   const [uploadMessage, setUploadMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [startsLocal, setStartsLocal] = useState('')
   const [endsLocal, setEndsLocal] = useState('')
+  const [placementAvailability, setPlacementAvailability] = useState<PlacementAvailability>({ earn_root: true, entry: false, mission: false })
+  const [selectedPlacements, setSelectedPlacements] = useState<PlacementKey[]>(['earn_root'])
+  const [requiredPlacement, setRequiredPlacement] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
   const [history, setHistory] = useState<History[]>([])
   const [busy, setBusy] = useState(false)
@@ -354,6 +360,15 @@ export function AdsSection() {
   }, [access?.read, campaignsVersion])
 
   useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    load<PlacementAvailability>('/placements')
+      .then(result => { if (active) setPlacementAvailability(result) })
+      .catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [access?.read])
+
+  useEffect(() => {
     setStartsLocal(selected ? utcToLocalInput(selected.starts_at) : '')
     setEndsLocal(selected ? utcToLocalInput(selected.ends_at) : '')
     setSelectedCountries(selected?.countries ?? [])
@@ -362,6 +377,13 @@ export function AdsSection() {
     setUploadMessage(null)
     setCountrySearch('')
   }, [selected])
+
+  useEffect(() => {
+    const saved = (selected?.placements ?? ['earn_root']).filter((placement): placement is PlacementKey =>
+      placement in placementAvailability && placementAvailability[placement as PlacementKey])
+    setSelectedPlacements(saved.length > 0 ? saved : ['earn_root'])
+    setRequiredPlacement(Boolean(selected?.required && saved.some(placement => placement !== 'earn_root')))
+  }, [selected, placementAvailability])
 
   useEffect(() => {
     setStats(null)
@@ -413,6 +435,12 @@ export function AdsSection() {
       ? current.filter(value => value.toUpperCase() !== normalized)
       : [...current, normalized].sort())
   }
+  function togglePlacement(placement: PlacementKey) {
+    setSelectedPlacements(current => {
+      if (current.includes(placement)) return current.length > 1 ? current.filter(value => value !== placement) : current
+      return [...current, placement]
+    })
+  }
   function selectReportCampaign(id: string) {
     if (!id) { setReportCampaign(null); return }
     setReportCampaign(reportOptionsWithSelected.find(option => option.id === id) ?? null)
@@ -451,9 +479,9 @@ export function AdsSection() {
       if (new Date(startsAt) >= new Date(endsAt)) throw new Error('Окончание должно быть позже начала')
       const result: Campaign = await send('/campaigns' + (editing ? `/${editing.id}` : ''), editing ? 'PUT' : 'POST', {
         name: text('name'), advertiser_id: text('advertiser_id'), starts_at: startsAt, ends_at: endsAt,
-        language: text('language'), placements: form.getAll('placements'), countries: selectedCountries.length ? selectedCountries.map(code => code.toUpperCase()) : null,
+        language: text('language'), placements: selectedPlacements, countries: selectedCountries.length ? selectedCountries.map(code => code.toUpperCase()) : null,
         media_type: mediaType, media_url: mediaUrl, click_url: text('click_url') || null, completion_mode: text('completion_mode'),
-        required: form.has('required'), view_seconds: text('completion_mode') === 'click' ? 0 : Number(text('view_seconds')),
+        required: requiredPlacement && selectedPlacements.some(placement => placement !== 'earn_root'), view_seconds: text('completion_mode') === 'click' ? 0 : Number(text('view_seconds')),
         reward_nano: access?.budget ? asNano(text('reward')) : editing?.reward_nano ?? '0',
         price_nano: access?.budget ? asNano(text('price')) : editing?.price_nano ?? '0',
         payment_received: access?.budget ? form.has('payment_received') : editing?.payment_received ?? false,
@@ -588,7 +616,12 @@ export function AdsSection() {
         </div>
         {campaignsLoading && <p className="ads-hint">Загрузка…</p>}
         {!campaignsLoading && campaigns.length === 0 && <p className="ads-hint">Кампании не найдены.</p>}
-        {campaigns.length > 0 && <p className="ads-hint" role="status">Найдено: {campaigns.map(row => row.name).join('; ')}</p>}
+        {campaigns.length > 0 && <div className="ads-search-results" role="status">
+          <span>Найдено:</span>
+          {campaigns.map(row => <button key={row.id} type="button" disabled={busy} onClick={() => chooseCampaign(row)}>
+            {row.name} · {stages[row.display_status] ?? row.display_status} — {row.advertiser_name}
+          </button>)}
+        </div>}
         <Pagination offset={campaignOffset} limit={PAGE_LIMIT} total={campaignsTotal} busy={busy || campaignsLoading} onChange={setCampaignOffset} />
 
         <form className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
@@ -628,8 +661,13 @@ export function AdsSection() {
               </div>
               {filteredCountries.length === 0 && <p className="ads-hint">Страна не найдена. Проверьте название или ISO-код.</p>}
             </div>
-            <div className="ads-checklist ads-span"><p>Площадки показа</p>{([['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const).map(([p, title]) => <label key={p}><input type="checkbox" name="placements" value={p} defaultChecked={(selected?.placements ?? ['earn_root']).includes(p)} />{title}</label>)}</div>
-            <label><input type="checkbox" name="required" defaultChecked={selected?.required} />Обязательная при входе/до миссии</label>
+            <div className="ads-checklist ads-span"><p>Площадки показа</p>
+              {placementsList.filter(([placement]) => placementAvailability[placement]).map(([placement, title]) => <label key={placement}>
+                <input type="checkbox" checked={selectedPlacements.includes(placement)} onChange={() => togglePlacement(placement)} />{title}
+              </label>)}
+              {(!placementAvailability.entry || !placementAvailability.mission) && <p className="ads-hint ads-span">Показы при входе и перед миссией доступны только в тестовом окружении и при включённом флаге площадки.</p>}
+            </div>
+            {selectedPlacements.some(placement => placement !== 'earn_root') && <label><input type="checkbox" checked={requiredPlacement} onChange={event => setRequiredPlacement(event.target.checked)} />Обязательная при входе/до миссии</label>}
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Материал и условия просмотра</legend>
             <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl(''); setUploadMessage(null) }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>

@@ -25,6 +25,7 @@ window.fetch = async (input, init) => {
   const routes: Record<string, unknown> = {
     '/access': { read: true, manage: true, reports: true, budget: true },
     '/countries': { items: ['RU', 'US'] },
+    '/placements': { earn_root: true, entry: false, mission: false },
     '/advertisers': page([advertiser]), '/campaigns': page([campaign]),
     '/campaigns/options': page([campaignOption]),
     '/campaigns/fixture-campaign': campaign,
@@ -64,7 +65,13 @@ async function verify() {
   setInput.call(search, 'test')
   search.dispatchEvent(new Event('input', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 500))
-  require(document.body.innerText.includes('Найдено: Тестовая кампания'), 'Campaign search result is not shown')
+  const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-search-results button')]
+    .find(button => button.getClientRects().length > 0 && button.textContent?.includes('Тестовая кампания'))
+  require(result, 'Campaign search result is not shown')
+  result!.click()
+  await new Promise(resolve => setTimeout(resolve, 80))
+  const openedName = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[name=name]')].find(input => input.getClientRects().length > 0)
+  require(openedName?.value === 'Тестовая кампания', 'Search result did not open the campaign')
   const draft = document.querySelector<HTMLInputElement>('.ads-admin input[name=name]:not([value])')
   const campaignName = document.querySelector<HTMLInputElement>('.ads-admin form input[name=starts_at]')?.closest('form')?.querySelector<HTMLInputElement>('input[name=name]') ?? draft
   require(campaignName, 'Missing campaign name field')

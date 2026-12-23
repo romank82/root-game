@@ -308,6 +308,13 @@ def countries(_: AdminUser=Depends(require_permission(READ))):
     return {'items': sorted(ISO_COUNTRIES)}
 
 
+@router.get('/placements')
+def placements(_: AdminUser=Depends(require_permission(READ))):
+    # earn_root is configurable regardless of its runtime switch; entry/mission
+    # are only offered where the context policy actually allows showing them.
+    return {'earn_root': True, 'entry': policy.enabled('entry'), 'mission': policy.enabled('mission')}
+
+
 @router.get('/advertisers')
 def advertisers(q: str = Query('', max_length=200), limit: int = Query(25, ge=1, le=100),
                 offset: int = Query(0, ge=0), _: AdminUser=Depends(require_permission(READ))):

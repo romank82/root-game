@@ -9,6 +9,7 @@ const strings = {
     done: 'Предложение выполнено.', credited: 'Начислено:', error: 'Не удалось связаться с рекламным сервисом. Можно повторить запрос.',
     failed: 'Рекламный материал недоступен.', expired: 'Срок просмотра истёк. Награда не начислена.',
     popup: 'Не удалось открыть сайт. Разрешите всплывающие окна и попробуйте снова.',
+    close: 'Закрыть рекламу',
   },
   en: {
     empty: 'There are no offers available right now.',
@@ -20,6 +21,7 @@ const strings = {
     done: 'Offer completed.', credited: 'Credited:', error: 'Could not reach the ad service. You can retry the request.',
     failed: 'The ad material is unavailable.', expired: 'This viewing session has expired. No reward was credited.',
     popup: 'Could not open the website. Allow pop-ups and retry.',
+    close: 'Close ad',
   },
   zh: {
     empty: '当前暂无可用广告。',
@@ -31,6 +33,7 @@ const strings = {
     done: '已完成。', credited: '已到账：', error: '无法连接广告服务，可以重试。',
     failed: '无法加载广告素材。', expired: '观看会话已过期，未发放奖励。',
     popup: '无法打开网站。请允许弹出窗口后重试。',
+    close: '关闭广告',
   },
 }
 

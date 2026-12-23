@@ -36,52 +36,63 @@ async function evaluate(expression) {
   return result.result.value
 }
 async function wait(expression, label) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 150; i++) {
     if (await evaluate(expression)) return
     await delay(120)
   }
   throw new Error(`Timed out: ${label} / ${await evaluate('document.body.innerText')}`)
 }
-const button = label => `Array.from(document.querySelectorAll('button')).find(item => !item.disabled && item.textContent.trim() === ${JSON.stringify(label)})`
+const button = label => `Array.from(document.querySelectorAll('button')).find(item => !item.disabled && item.getClientRects().length > 0 && item.textContent.trim() === ${JSON.stringify(label)})`
 async function click(label) {
   await wait(`Boolean(${button(label)})`, `button ${label}`)
   await evaluate(`(${button(label)}).click()`)
 }
 const has = text => `document.body.innerText.includes(${JSON.stringify(text)})`
 const status = text => `document.querySelector('#fixture-status')?.textContent === ${JSON.stringify(text)}`
+const fullscreen = 'Boolean(document.querySelector(".rewarded-ad--fullscreen")?.getClientRects().length)'
+const closeButton = 'Boolean(document.querySelector(".rewarded-ad__close")?.getClientRects().length)'
 try {
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true })
+
+  // Image: fullscreen playback, then only the top-right X after the timer.
   await click('Начать')
-  await wait('Boolean(document.querySelector("img")?.naturalWidth)', 'advertisement image loaded')
-  await click('Завершить')
-  await wait(status('fixture-completed:0'), 'completion acknowledgement')
-  await click('Продолжить')
-  await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted')
-  await click('Выйти')
-  await wait(status('fixture-finished'), 'exit after complete')
+  await wait(fullscreen, 'fullscreen image ad')
+  await wait('Boolean(document.querySelector(".rewarded-ad__player img")?.naturalWidth)', 'advertisement image loaded')
+  assert.equal(await evaluate(`Boolean((${button('Завершить')}))`), false)
+  await wait(closeButton, 'close button after image timer')
+  await click('×')
+  await wait(status('fixture-completed:0'), 'image completion acknowledgement')
+
+  // Voluntary skip from the offer screen.
   await click('Сбросить стенд')
   await click('Пропустить')
-  await wait(has('Сейчас доступных предложений нет.'), 'skip')
-  await click('Сбросить стенд')
-  await click('Начать')
-  await wait('Boolean(document.querySelector("img")?.naturalWidth)', 'second playback')
+  await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted after skip')
   await click('Выйти')
-  await wait(status('fixture-cancelled'), 'close without credit')
+
+  // Leaving from the offer screen (before playback) still cancels.
+  await click('Сбросить стенд')
+  await click('Выйти')
+  await wait(status('fixture-cancelled'), 'exit before playback')
+
+  // A click campaign still requires the advertiser link, then its X.
   await click('Проверить ссылку')
   await click('Начать')
-  assert.equal(await evaluate(`Boolean(${button('Завершить')})`), false)
+  await wait(fullscreen, 'fullscreen click campaign')
   await click('Открыть сайт рекламодателя')
   await wait(`document.documentElement.dataset.fixtureOpenedLink === 'https://example.invalid/advertiser-fixture'`, 'Telegram openLink called')
-  await wait(has('Переход зарегистрирован'), 'click acknowledgement')
-  await click('Завершить')
-  await wait(status('fixture-completed:0'), 'click-only completion')
+  await wait(closeButton, 'close button after click campaign')
+  await click('×')
+  await wait(status('fixture-completed:0'), 'click campaign completion acknowledgement')
+
+  // Missing media must not look like a successful view.
   await click('Проверить недоступный файл')
   await click('Начать')
-  await wait(has('Рекламный материал недоступен.'), 'media failure')
+  await wait(has('Рекламный материал недоступен.'), 'missing media error')
   await click('Повторить')
-  await wait(has('Сейчас доступных предложений нет.'), 'server rechecks missing asset')
-  assert.equal(await evaluate("document.querySelector('#fixture-status').textContent"), 'fixture-ready')
-  console.log('Browser smoke passed: image, queue, skip, cancel, mocked link and missing-media recovery (375 px).')
+  await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted after missing media retry')
+  await click('Выйти')
+
+  console.log('Browser smoke passed: fullscreen image/click playback, X after timer, skip, offer exit and missing-media recovery (375 px).')
 } finally {
   socket.close()
 }
