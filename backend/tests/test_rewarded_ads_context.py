@@ -11,7 +11,7 @@ from app.rewarded_ads_context import (
     skip_for_break, start_for_break,
 )
 from app.rewarded_ads_context_models import AD_CONTEXT_TABLE, AdContextAction
-from app.rewarded_ads_models import AD_TABLES, AdCampaign, Advertiser
+from app.rewarded_ads_models import AD_TABLES, AdCampaign, AdRewardPool, Advertiser
 from app.rewarded_ads_service import AdsError, cancel, complete, progress
 
 
@@ -25,6 +25,7 @@ class ContextAdsTests(TestCase):
         with self.db() as db, db.begin():
             db.add_all([GamePlayer(id=p, status='active', country='RU') for p in ('p', 'other')])
             db.add(Advertiser(id='adv', name='Partner'))
+            db.add(AdRewardPool(id=1, budget_nano=10 ** 15))
 
     def tearDown(self):
         self.engine.dispose()

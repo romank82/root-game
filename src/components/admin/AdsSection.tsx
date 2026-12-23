@@ -15,6 +15,7 @@ type Campaign = {
   period_seconds: number | null; campaign_limit: number | null; cooldown_seconds: number
   status: string; display_status: string; budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string
 }
+type RewardPool = { budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string; credits_enabled: boolean }
 type Stats = { impressions: number; unique_viewers: number; completed: number; clicks: number }
 type History = { id: string; actor_id: string; old_budget_nano: string; new_budget_nano: string; created_at: string }
 type Recipient = { id: string; confirmed_at: string }
@@ -51,7 +52,7 @@ function utcField(value: string) { return new Date(value).toISOString().slice(0,
 function dateField(value: string) { return new Date(`${value}Z`).toISOString() }
 
 export function AdsSection() {
-  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'reports'>('campaigns')
+  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'pool' | 'reports'>('campaigns')
   const [access, setAccess] = useState<Access | null>(null)
   const [advertisers, setAdvertisers] = useState<Advertiser[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
@@ -132,7 +133,7 @@ export function AdsSection() {
     {access && !access.read && <p>Для просмотра рекламного раздела требуется право ads.read.</p>}
     {access?.read && <>
       <nav className="ads-nav" aria-label="Разделы рекламы">
-        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['reports', 'Отчёты']] as const)
+        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['pool', 'Пул наград'], ['reports', 'Отчёты']] as const)
           .filter(([id]) => id !== 'reports' || access.reports)
           .map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
       </nav>
@@ -148,7 +149,8 @@ export function AdsSection() {
         </fieldset>
       </form>
       </div>
-      <div hidden={tab === 'advertisers'}>
+      {tab === 'pool' && <RewardPoolSection canEdit={access.budget} />}
+      <div hidden={tab === 'advertisers' || tab === 'pool'}>
       <h3>Выбор кампании</h3>
       <label>Кампания <select value={campaignId} disabled={busy} onChange={event => chooseCampaign(event.target.value)}><option value="">Новая кампания</option>{campaigns.map(c => <option key={c.id} value={c.id}>{c.name} · {stages[c.display_status]}</option>)}</select></label>
       <form hidden={tab !== 'campaigns'} className="admin-form" key={`${campaignId}:${selected?.updated_at ?? advertiserId}`} onSubmit={saveCampaign}>
@@ -208,6 +210,7 @@ export function AdsSection() {
       </form>
       <div hidden={tab !== 'campaigns'}>{selected && <div className="ads-overview">
         <h3>Бюджет и состояние кампании</h3>
+        <p>Бюджет кампании — её собственный лимит внутри общего пула наград.</p>
         <dl className="ads-metrics">
           {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
             .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
@@ -223,6 +226,60 @@ export function AdsSection() {
       <div hidden={tab !== 'reports'}>{access.reports && (selected ? <ReportTools key={selected.id} campaign={selected} /> : <p>Выберите кампанию, чтобы открыть отчёты.</p>)}</div>
       </div>
     </>}
+  </section>
+}
+
+function RewardPoolSection({ canEdit }: { canEdit: boolean }) {
+  const [pool, setPool] = useState<RewardPool | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    load<RewardPool>('/pool')
+      .then(result => { if (active) setPool(result) })
+      .catch(err => { if (active) setMessage({ error: true, text: err.message }) })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [])
+
+  async function update(action: () => Promise<RewardPool>, success?: string) {
+    setBusy(true)
+    setMessage(null)
+    try {
+      setPool(await action())
+      if (success) setMessage({ error: false, text: success })
+    } catch (err) {
+      setMessage({ error: true, text: err instanceof Error ? err.message : 'Не удалось обновить пул наград.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canEdit || busy || !pool) return
+    const value = String(new FormData(event.currentTarget).get('pool_budget') ?? '')
+    void update(() => send('/pool', 'PATCH', { budget_nano: asNano(value) }), 'Лимит пула сохранён.')
+  }
+
+  return <section className="ads-overview" aria-label="Общий пул наград">
+    <h3>Общий пул наград</h3>
+    <p>Учётный лимит на награды всех рекламных кампаний. Изменение лимита не переводит ROOT и не включает выплаты. Стоимость рекламы для заказчика не пополняет пул; у каждой кампании остаётся свой бюджет.</p>
+    {pool && <>
+      <p>{pool.credits_enabled ? 'Начисления разрешены в этом окружении.' : 'Начисления ROOT отключены в этом окружении. В рабочей игре положительные рекламные выплаты пока заблокированы.'}</p>
+      <dl className="ads-metrics">
+        {([['Лимит пула', pool.budget_nano], ['Начислено', pool.spent_nano], ['В резерве', pool.reserved_nano], ['Доступно', pool.available_nano]] as const)
+          .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
+      </dl>
+      {canEdit && <form key={pool.budget_nano} onSubmit={save}>
+        <label>Новый лимит пула, ROOT <input name="pool_budget" inputMode="decimal" defaultValue={rootAmount(pool.budget_nano)} disabled={busy} required /></label>
+        <button type="submit" disabled={busy}>Сохранить лимит</button>
+      </form>}
+    </>}
+    {!pool && busy && <p role="status">Загрузка пула…</p>}
+    {message && <p role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+    <button type="button" disabled={busy} onClick={() => void update(() => load<RewardPool>('/pool'))}>Обновить остаток</button>
   </section>
 }
 

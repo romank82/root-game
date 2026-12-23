@@ -116,5 +116,12 @@ class AdBudgetChange(Base):
     __table_args__ = (CheckConstraint('old_budget_nano >= 0 AND new_budget_nano >= 0', name='ck_ad_budget_change_amounts'),)
 
 
-AD_TABLES = (Advertiser.__table__, AdCampaign.__table__, AdBreak.__table__, AdRotationCursor.__table__, AdSession.__table__, AdBudgetChange.__table__)
+class AdRewardPool(Base):
+    __tablename__ = 'ad_reward_pool'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    budget_nano: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    __table_args__ = (CheckConstraint('id = 1 AND budget_nano >= 0', name='ck_ad_reward_pool_singleton'),)
+
+
+AD_TABLES = (AdRewardPool.__table__, Advertiser.__table__, AdCampaign.__table__, AdBreak.__table__, AdRotationCursor.__table__, AdSession.__table__, AdBudgetChange.__table__)
 __all__ = ['Advertiser', 'AdCampaign', 'AdBreak', 'AdRotationCursor', 'AdSession', 'AdBudgetChange']

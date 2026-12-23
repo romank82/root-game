@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import admin_rewarded_ads as api
 from app.db import Base
-from app.rewarded_ads_models import AD_TABLES
+from app.rewarded_ads_models import AD_TABLES, AdRewardPool
 
 
 class AdminAdsTests(TestCase):
@@ -44,6 +44,19 @@ class AdminAdsTests(TestCase):
             'media_url': 'https://example.com/banner.png', 'view_seconds': 10,
             'reward_nano': '10', 'player_limit': 1,
         }
+
+    def test_shared_pool_updates_are_audited_and_cannot_erase_reserves(self):
+        with self.db.begin() as db:
+            db.add(AdRewardPool(id=1, budget_nano=100))
+        path = self.prefix + '/pool'
+        with patch.object(api, 'reward_pool_totals', return_value=(20, 30)):
+            self.assertEqual(self.client.get(path).json()['available_nano'], '50')
+            self.assertEqual(self.client.patch(path, json={'budget_nano': '49'}).status_code, 409)
+            response = self.client.patch(path, json={'budget_nano': '50'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['available_nano'], '0')
+        self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.budget')
+        self.assertEqual(self.audit.call_args.kwargs['before'], {'budget_nano': '100'})
 
     def test_campaign_lifecycle_and_audit(self):
         create = self.client.post(self.prefix + '/campaigns', json=self.payload)

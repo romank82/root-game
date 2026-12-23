@@ -13,7 +13,8 @@ from app.db import SessionLocal
 from app.models import AdminUser
 from app.rewarded_ads_media import validate_media_url
 from app.rewarded_ads_models import AdBudgetChange, AdCampaign, AdSession, Advertiser
-from app.rewarded_ads_service import reserved_amount
+from app.rewarded_ads_service import get_reward_pool, reserved_amount, reward_pool_totals
+from app.rewarded_ads_policy import allow_credits
 router = APIRouter(prefix='/api/v1/admin/ads', tags=['admin-ads'])
 READ, MANAGE, BUDGET, REPORTS = ('ads.read', 'ads.manage', 'ads.budget', 'ads.reports')
 MAX_NANO = 2 ** 63 - 1
@@ -157,6 +158,39 @@ def _audit(db, admin, request, entity, row_id, action, permission, before=None, 
 def _allow_budget(admin):
     if get_permission_execution_mode(admin, BUDGET) != DIRECT_EXECUTION_MODE:
         raise HTTPException(403, 'Необходимо право управления рекламным бюджетом')
+
+def _pool_response(pool, spent, held):
+    return dict(budget_nano=str(pool.budget_nano), spent_nano=str(spent),
+                reserved_nano=str(held), available_nano=str(max(0, pool.budget_nano - spent - held)),
+                credits_enabled=allow_credits())
+
+
+@router.get('/pool')
+def read_pool(_=Depends(require_permission(READ))):
+    with SessionLocal() as db:
+        pool = get_reward_pool(db)
+        if pool is None:
+            raise HTTPException(503, 'Общий пул рекламных наград не настроен')
+        return _pool_response(pool, *reward_pool_totals(db, _now()))
+
+
+@router.patch('/pool')
+def change_pool(payload: BudgetPayload, request: Request, admin=Depends(require_permission(BUDGET))):
+    with SessionLocal.begin() as db:
+        pool = get_reward_pool(db, lock=True)
+        if pool is None:
+            raise HTTPException(503, 'Общий пул рекламных наград не настроен')
+        spent, held = reward_pool_totals(db, _now())
+        new_budget = int(payload.budget_nano)
+        if new_budget < spent + held:
+            raise HTTPException(409, 'Лимит пула меньше уже начисленных и зарезервированных наград')
+        if new_budget != pool.budget_nano:
+            before = {'budget_nano': str(pool.budget_nano)}
+            pool.budget_nano = new_budget
+            _audit(db, admin, request, 'ad_reward_pool', '1', 'budget', BUDGET,
+                   before, {'budget_nano': str(new_budget)})
+        return _pool_response(pool, spent, held)
+
 
 @router.get('/access')
 def access(admin: AdminUser=Depends(get_admin_user)):
