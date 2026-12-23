@@ -15,7 +15,12 @@ def allow_credits() -> bool:
     # Budget settings alone do not authorize funding production rewards.
     from app.config import settings
 
-    return settings.app_env == 'test' and os.getenv('REWARDED_ADS_ALLOW_CREDITS') == '1'
+    if settings.app_env == 'test':
+        return os.getenv('REWARDED_ADS_ALLOW_CREDITS') == '1'
+    # Dedicated opt-in; test flags and a configured pool cannot enable live credits.
+    # Contextual placements are independently restricted to test environments.
+    return (settings.app_env == 'production'
+            and os.getenv('REWARDED_ADS_PRODUCTION_CREDITS') == '1')
 
 
 def mandatory_limit(db, placement: str) -> int:

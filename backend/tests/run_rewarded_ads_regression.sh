@@ -7,6 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -f -- "$tmp/check.sqlite3" "$tmp/migrations.log"; rmdir -- "$tmp"' EXIT
 export DATABASE_URL="sqlite:///$tmp/check.sqlite3" APP_ENV=test PYTHONDONTWRITEBYTECODE=1
 export REWARDED_ADS_EARN_ROOT=0 REWARDED_ADS_ENTRY=0 REWARDED_ADS_MISSION=0 REWARDED_ADS_ALLOW_CREDITS=0
+export REWARDED_ADS_PRODUCTION_CREDITS=0
 export SENTRY_DSN= TELEGRAM_BOT_TOKEN=
 unset REWARDED_ADS_TEST_DATABASE_URL
 if ! "$python" -m alembic upgrade head >"$tmp/migrations.log" 2>&1; then

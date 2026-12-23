@@ -80,9 +80,13 @@ class RewardedAdsAvailabilityTest(TestCase):
         from dataclasses import replace
 
         payload = {'placement': 'earn_root', 'event_id': 'fixture-credit', 'language': 'ru'}
-        for environment, expected in [('production', False), ('development', False), ('test', True)]:
-            with self.subTest(environment=environment), patch('app.config.settings', replace(settings, app_env=environment)), patch.dict(os.environ, {
+        for environment, live, expected in [
+            ('production', '0', False), ('production', '1', True),
+            ('development', '1', False), ('test', '0', True),
+        ]:
+            with self.subTest(environment=environment, live=live), patch('app.config.settings', replace(settings, app_env=environment)), patch.dict(os.environ, {
                 'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ALLOW_CREDITS': '1',
+                'REWARDED_ADS_PRODUCTION_CREDITS': live,
             }), patch.object(routes, '_run', return_value={'offer': None}) as run:
                 self.assertEqual(self.client.post('/api/v1/ads/offers', json=payload).status_code, 200)
                 self.assertIs(run.call_args.kwargs['allow_credits'], expected)

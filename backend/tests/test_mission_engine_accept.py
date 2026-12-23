@@ -489,8 +489,8 @@ class MissionEngineAcceptTests(unittest.TestCase):
                               reward_nano=reward, budget_nano=reward, player_limit=1))
             db.add(Wallet(id=campaign_id, player_id=ids['player'], currency='ROOT', available_balance_nano=0))
         self.addCleanup(self._restore_test_pool, prev_budget)
-        with patch('app.config.settings', replace(settings, app_env='test')), \
-             patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ALLOW_CREDITS': '1'}), \
+        with patch('app.config.settings', replace(settings, app_env='production')), \
+             patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ALLOW_CREDITS': '0', 'REWARDED_ADS_PRODUCTION_CREDITS': '1'}), \
              patch.object(rewarded_ads_routes, 'SessionLocal', self.SessionLocal), \
              patch.dict(main.app.dependency_overrides, {rewarded_ads_routes.get_current_player_id: lambda: ids['player']}), \
              TestClient(main.app) as client:
@@ -513,7 +513,7 @@ class MissionEngineAcceptTests(unittest.TestCase):
                     self.assertEqual(client.post(f'{path}/sessions/{sid}/progress', json={'visible': True}).status_code, 200)
             # Losing permission to credit must leave the paid view reserved,
             # not silently complete it without transferring the advertised reward.
-            with patch.dict(os.environ, {'REWARDED_ADS_ALLOW_CREDITS': '0'}):
+            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '0'}):
                 refused = client.post(f'{path}/sessions/{sid}/complete')
                 self.assertEqual(refused.status_code, 503, refused.text)
                 with self.SessionLocal() as db:
