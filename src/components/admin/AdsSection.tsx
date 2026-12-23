@@ -4,10 +4,19 @@ import './AdsSection.css'
 
 const root = (import.meta.env.VITE_API_BASE_URL ?? '') + '/api/v1/admin/ads'
 const formats = ['xlsx', 'pdf'] as const
+const PAGE_LIMIT = 25
+const ADVERTISER_PICKER_LIMIT = 50
+
 type Access = { read: boolean; manage: boolean; budget: boolean; reports: boolean }
-type Advertiser = { id: string; name: string; contact_name: string | null; telegram_contact: string | null }
+type Advertiser = {
+  id: string; name: string; contact_name: string | null; telegram_contact: string | null
+  created_at?: string; updated_at?: string
+}
+type AdvertiserOption = Pick<Advertiser, 'id' | 'name'>
+type AdvertiserList = { items: Advertiser[]; total: number; limit: number; offset: number }
 type Campaign = {
-  id: string; advertiser_id: string; name: string; starts_at: string; ends_at: string; updated_at: string
+  id: string; advertiser_id: string; advertiser_name: string; advertiser_telegram_contact: string | null
+  name: string; starts_at: string; ends_at: string; updated_at: string
   language: string; placements: string[]; countries: string[] | null; required: boolean
   media_type: 'image' | 'video'; media_url: string; click_url: string | null
   completion_mode: string; view_seconds: number; reward_nano: string; price_nano: string
@@ -15,13 +24,91 @@ type Campaign = {
   period_seconds: number | null; campaign_limit: number | null; cooldown_seconds: number
   status: string; display_status: string; budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string
 }
+type CampaignList = { items: Campaign[]; total: number; limit: number; offset: number }
+type CampaignOption = {
+  id: string; name: string; advertiser_id: string; advertiser_name: string
+  advertiser_telegram_contact: string | null; status: string; display_status: string
+  starts_at: string; ends_at: string; language: string
+}
+type ReportCampaign = Pick<CampaignOption, 'id' | 'advertiser_id' | 'advertiser_telegram_contact' | 'starts_at' | 'name'>
 type RewardPool = { budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string; earn_enabled: boolean; credits_enabled: boolean }
 type Stats = { impressions: number; unique_viewers: number; completed: number; clicks: number }
 type History = { id: string; actor_id: string; old_budget_nano: string; new_budget_nano: string; created_at: string }
-type Recipient = { id: string; confirmed_at: string }
+type Recipient = { id: string; chat_id: number; confirmed_at: string }
 type Delivery = { id: string; status: string; format: string; period_start: string; period_end: string; error_code: string | null }
 type Subscription = { id: string; recipient_id: string; frequency: string; format: string; enabled: boolean }
 const stages: Record<string, string> = { draft: 'Черновик', active: 'Активна', paused: 'Приостановлена', scheduled: 'Запланирована', completed: 'Завершена', archived: 'Архив', budget_exhausted: 'Бюджет исчерпан', budget_reserved: 'Остаток зарезервирован' }
+
+function pad2(value: number) { return String(value).padStart(2, '0') }
+function utcOffsetLabel() {
+  const offset = -new Date().getTimezoneOffset()
+  const sign = offset >= 0 ? '+' : '-'
+  const minutes = Math.abs(offset)
+  return `UTC${sign}${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`
+}
+const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+const timeZoneLabel = `${timeZoneName} (${utcOffsetLabel()})`
+const regionNames = (() => {
+  try { return new Intl.DisplayNames(['ru'], { type: 'region' }) } catch { return null }
+})()
+function countryName(code: string) {
+  try {
+    const name = regionNames?.of(code)
+    return name && name !== code ? name : code
+  } catch {
+    return code
+  }
+}
+function utcToLocalInput(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+function localInputToUtc(value: string) {
+  if (!value) throw new Error('Введите дату и время')
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) throw new Error('Некорректная дата и время')
+  return date.toISOString()
+}
+function utcPreview(value: string) {
+  try { return `${localInputToUtc(value).slice(0, 16).replace('T', ' ')} UTC` } catch { return '—' }
+}
+function localDateString(date: Date) { return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}` }
+function utcToLocalDate(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return localDateString(date)
+}
+function localDateToUtcIso(value: string) {
+  if (!value) throw new Error('Укажите дату')
+  const date = new Date(`${value}T00:00:00`)
+  if (Number.isNaN(date.getTime())) throw new Error('Некорректная дата')
+  return date.toISOString()
+}
+function localDateUtcPreview(value: string) {
+  try { return `${localDateToUtcIso(value).slice(0, 16).replace('T', ' ')} UTC` } catch { return '—' }
+}
+function formatLocal(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+function useDebounced(value: string, delay = 300) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delay)
+    return () => window.clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+function listQuery(params: Record<string, string | number | undefined>) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') search.set(key, String(value))
+  }
+  const result = search.toString()
+  return result ? `?${result}` : ''
+}
 
 async function request(path: string, options?: RequestInit) {
   const response = await fetch(root + path, { credentials: 'same-origin', ...options })
@@ -48,83 +135,344 @@ function rootAmount(nano = '0') {
   const decimals = (value % 100000000n).toString().padStart(8, '0').replace(/0+$/, '')
   return `${raw < 0n ? '-' : ''}${value / 100000000n}${decimals ? '.' + decimals : ''}`
 }
-function utcField(value: string) { return new Date(value).toISOString().slice(0, 16) }
-function dateField(value: string) { return new Date(`${value}Z`).toISOString() }
+
+function Pagination({ offset, limit, total, busy, onChange }: {
+  offset: number; limit: number; total: number; busy: boolean; onChange: (offset: number) => void
+}) {
+  const from = total ? Math.min(offset + 1, total) : 0
+  const to = Math.min(offset + limit, total)
+  return <div className="ads-pagination">
+    <p>Показано {from}–{to} из {total}</p>
+    <button type="button" disabled={busy || offset <= 0} onClick={() => onChange(Math.max(0, offset - limit))}>Назад</button>
+    <button type="button" disabled={busy || offset + limit >= total} onClick={() => onChange(offset + limit)}>Вперёд</button>
+  </div>
+}
 
 export function AdsSection() {
-  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'pool' | 'reports'>('campaigns')
+  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'pool' | 'archive' | 'reports'>('campaigns')
   const [access, setAccess] = useState<Access | null>(null)
+
   const [advertisers, setAdvertisers] = useState<Advertiser[]>([])
+  const [advertisersTotal, setAdvertisersTotal] = useState(0)
+  const [advertiserQuery, setAdvertiserQuery] = useState('')
+  const [advertiserOffset, setAdvertiserOffset] = useState(0)
+  const [advertisersVersion, setAdvertisersVersion] = useState(0)
+  const [advertisersLoading, setAdvertisersLoading] = useState(false)
+  const [selectedAdvertiser, setSelectedAdvertiser] = useState<Advertiser | null>(null)
+
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
-  const [advertiserId, setAdvertiserId] = useState('')
-  const [campaignId, setCampaignId] = useState('')
+  const [campaignsTotal, setCampaignsTotal] = useState(0)
+  const [campaignQuery, setCampaignQuery] = useState('')
+  const [campaignStatus, setCampaignStatus] = useState('')
+  const [campaignOffset, setCampaignOffset] = useState(0)
+  const [campaignsVersion, setCampaignsVersion] = useState(0)
+  const [campaignsLoading, setCampaignsLoading] = useState(false)
+  const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null)
+
+  const [archiveCampaigns, setArchiveCampaigns] = useState<Campaign[]>([])
+  const [archiveTotal, setArchiveTotal] = useState(0)
+  const [archiveQuery, setArchiveQuery] = useState('')
+  const [archiveOffset, setArchiveOffset] = useState(0)
+  const [archiveVersion, setArchiveVersion] = useState(0)
+  const [archiveLoading, setArchiveLoading] = useState(false)
+
+  const [formAdvertiserQuery, setFormAdvertiserQuery] = useState('')
+  const [formAdvertiserOptions, setFormAdvertiserOptions] = useState<AdvertiserOption[]>([])
+  const [advertiserOptionsVersion, setAdvertiserOptionsVersion] = useState(0)
+
+  const [reportQuery, setReportQuery] = useState('')
+  const [reportOptions, setReportOptions] = useState<CampaignOption[]>([])
+  const [reportCampaign, setReportCampaign] = useState<CampaignOption | null>(null)
+  const [reportOptionsVersion, setReportOptionsVersion] = useState(0)
+
+  const [countryCodes, setCountryCodes] = useState<string[]>([])
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([])
+  const [countrySearch, setCountrySearch] = useState('')
+
   const [mediaType, setMediaType] = useState<Campaign['media_type']>('image')
   const [mediaUrl, setMediaUrl] = useState('')
   const [uploadMessage, setUploadMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [startsLocal, setStartsLocal] = useState('')
+  const [endsLocal, setEndsLocal] = useState('')
   const [stats, setStats] = useState<Stats | null>(null)
   const [history, setHistory] = useState<History[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const selected = campaigns.find(c => c.id === campaignId)
-  const advertiser = advertisers.find(a => a.id === advertiserId)
-  const canEdit = access?.manage && (!selected || ['draft', 'paused'].includes(selected.status))
-  async function refresh() {
-    const [a, c] = await Promise.all([load<Advertiser[]>('/advertisers'), load<Campaign[]>('/campaigns')])
-    setAdvertisers(a); setCampaigns(c)
-  }
+
+  const debouncedAdvertiserQuery = useDebounced(advertiserQuery)
+  const debouncedCampaignQuery = useDebounced(campaignQuery)
+  const debouncedArchiveQuery = useDebounced(archiveQuery)
+  const debouncedFormAdvertiserQuery = useDebounced(formAdvertiserQuery)
+  const debouncedReportQuery = useDebounced(reportQuery)
+
+  const selected = selectedCampaign
+  const advertiser = selectedAdvertiser
+  const canEdit = Boolean(access?.manage && (!selected || ['draft', 'paused'].includes(selected.status)))
+  const ended = selected ? new Date(selected.ends_at).getTime() <= Date.now() : false
+  const canArchiveSelected = Boolean(selected && (
+    ['draft', 'completed'].includes(selected.status)
+    || (ended && ['active', 'scheduled', 'paused'].includes(selected.status))
+  ))
+  const selectedAdvertiserForForm: AdvertiserOption | null = selected
+    ? { id: selected.advertiser_id, name: selected.advertiser_name }
+    : advertiser ? { id: advertiser.id, name: advertiser.name } : null
+  const advertiserOptions = selectedAdvertiserForForm && !formAdvertiserOptions.some(option => option.id === selectedAdvertiserForForm.id)
+    ? [selectedAdvertiserForForm, ...formAdvertiserOptions]
+    : formAdvertiserOptions
+  const reportOptionsWithSelected = reportCampaign && !reportOptions.some(option => option.id === reportCampaign.id)
+    ? [reportCampaign, ...reportOptions]
+    : reportOptions
+  const availableCountries = Array.from(new Set([...countryCodes, ...selectedCountries]))
+  const countryFilter = countrySearch.trim().toLowerCase()
+  const filteredCountries = availableCountries.filter(code => !countryFilter
+    || code.toLowerCase().includes(countryFilter)
+    || countryName(code).toLowerCase().includes(countryFilter))
+
   useEffect(() => {
-    void load<Access>('/access').then(value => { setAccess(value); if (value.read) return refresh() }).catch(err => setError(err.message))
+    void load<Access>('/access').then(value => { setAccess(value) }).catch(err => setError(err.message))
   }, [])
+
   useEffect(() => {
-    setStats(null); setHistory([])
-    if (!campaignId) return
+    if (!access?.read) return
     let active = true
-    void Promise.all([load<Stats>(`/campaigns/${campaignId}/stats`), load<History[]>(`/campaigns/${campaignId}/budget-history`)])
-      .then(([summary, changes]) => { if (active) { setStats(summary); setHistory(changes) } })
+    load<{ items: string[] }>('/countries')
+      .then(result => { if (active) setCountryCodes(result.items) })
       .catch(err => { if (active) setError(err.message) })
     return () => { active = false }
-  }, [campaignId, campaigns])
-  function chooseCampaign(id: string) {
-    const row = campaigns.find(c => c.id === id)
-    setUploadMessage(null); setCampaignId(id); setMediaUrl(row?.media_url ?? ''); setMediaType(row?.media_type ?? 'image')
-  }
+  }, [access?.read])
+
+  useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    setAdvertisersLoading(true)
+    load<AdvertiserList>(`/advertisers${listQuery({ q: debouncedAdvertiserQuery, limit: PAGE_LIMIT, offset: advertiserOffset })}`)
+      .then(result => {
+        if (!active) return
+        setAdvertisers(result.items)
+        setAdvertisersTotal(result.total)
+        if (advertiserOffset >= result.total && advertiserOffset > 0) {
+          setAdvertiserOffset(Math.max(0, Math.floor((Math.max(result.total, 1) - 1) / PAGE_LIMIT) * PAGE_LIMIT))
+        }
+      })
+      .catch(err => { if (active) setError(err.message) })
+      .finally(() => { if (active) setAdvertisersLoading(false) })
+    return () => { active = false }
+  }, [access?.read, debouncedAdvertiserQuery, advertiserOffset, advertisersVersion])
+
+  useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    setCampaignsLoading(true)
+    load<CampaignList>(`/campaigns${listQuery({ q: debouncedCampaignQuery, status: campaignStatus, archived: 'false', limit: PAGE_LIMIT, offset: campaignOffset })}`)
+      .then(result => {
+        if (!active) return
+        setCampaigns(result.items)
+        setCampaignsTotal(result.total)
+        if (campaignOffset >= result.total && campaignOffset > 0) {
+          setCampaignOffset(Math.max(0, Math.floor((Math.max(result.total, 1) - 1) / PAGE_LIMIT) * PAGE_LIMIT))
+        }
+      })
+      .catch(err => { if (active) setError(err.message) })
+      .finally(() => { if (active) setCampaignsLoading(false) })
+    return () => { active = false }
+  }, [access?.read, debouncedCampaignQuery, campaignStatus, campaignOffset, campaignsVersion])
+
+  useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    setArchiveLoading(true)
+    load<CampaignList>(`/campaigns${listQuery({ q: debouncedArchiveQuery, archived: 'true', limit: PAGE_LIMIT, offset: archiveOffset })}`)
+      .then(result => {
+        if (!active) return
+        setArchiveCampaigns(result.items)
+        setArchiveTotal(result.total)
+        if (archiveOffset >= result.total && archiveOffset > 0) {
+          setArchiveOffset(Math.max(0, Math.floor((Math.max(result.total, 1) - 1) / PAGE_LIMIT) * PAGE_LIMIT))
+        }
+      })
+      .catch(err => { if (active) setError(err.message) })
+      .finally(() => { if (active) setArchiveLoading(false) })
+    return () => { active = false }
+  }, [access?.read, debouncedArchiveQuery, archiveOffset, archiveVersion])
+
+  useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    load<AdvertiserList>(`/advertisers${listQuery({ q: debouncedFormAdvertiserQuery, limit: ADVERTISER_PICKER_LIMIT, offset: 0 })}`)
+      .then(result => { if (active) setFormAdvertiserOptions(result.items.map(item => ({ id: item.id, name: item.name }))) })
+      .catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [access?.read, debouncedFormAdvertiserQuery, advertiserOptionsVersion])
+
+  useEffect(() => {
+    if (!access?.reports) return
+    let active = true
+    load<{ items: CampaignOption[] }>(`/campaigns/options${listQuery({ q: debouncedReportQuery })}`)
+      .then(result => {
+        if (!active) return
+        setReportOptions(result.items)
+        setReportCampaign(current => {
+          if (!current) return null
+          const found = result.items.find(item => item.id === current.id)
+          if (found) return found
+          // A non-empty search may merely hide the selected campaign. An
+          // unfiltered response that lacks it means it is archived/deleted.
+          return debouncedReportQuery ? current : null
+        })
+      })
+      .catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [access?.reports, debouncedReportQuery, reportOptionsVersion])
+
+  useEffect(() => {
+    setStartsLocal(selected ? utcToLocalInput(selected.starts_at) : '')
+    setEndsLocal(selected ? utcToLocalInput(selected.ends_at) : '')
+    setSelectedCountries(selected?.countries ?? [])
+    setMediaType(selected?.media_type ?? 'image')
+    setMediaUrl(selected?.media_url ?? '')
+    setUploadMessage(null)
+    setCountrySearch('')
+  }, [selected])
+
+  useEffect(() => {
+    setStats(null)
+    setHistory([])
+    if (!selected) return
+    let active = true
+    void Promise.all([
+      load<Stats>(`/campaigns/${selected.id}/stats`),
+      load<History[]>(`/campaigns/${selected.id}/budget-history`),
+    ]).then(([summary, changes]) => {
+      if (active) { setStats(summary); setHistory(changes) }
+    }).catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [selected])
+
   async function perform(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('')
     try { await action() } catch (err) { setError(err instanceof Error ? err.message : 'Неизвестная ошибка') }
     finally { setBusy(false) }
   }
+
+  function chooseCampaign(row: Campaign) {
+    setUploadMessage(null)
+    setCountrySearch('')
+    setFormAdvertiserQuery('')
+    setSelectedCampaign(row)
+  }
+  function openNewCampaign() {
+    setSelectedCampaign(null)
+    setStartsLocal(''); setEndsLocal(''); setSelectedCountries([]); setCountrySearch('')
+    setMediaType('image'); setMediaUrl(''); setUploadMessage(null)
+    setFormAdvertiserQuery('')
+    setStats(null); setHistory([])
+  }
+  function toggleCountry(code: string) {
+    const normalized = code.toUpperCase()
+    setSelectedCountries(current => current.some(value => value.toUpperCase() === normalized)
+      ? current.filter(value => value.toUpperCase() !== normalized)
+      : [...current, normalized].sort())
+  }
+  function selectReportCampaign(id: string) {
+    if (!id) { setReportCampaign(null); return }
+    setReportCampaign(reportOptionsWithSelected.find(option => option.id === id) ?? null)
+  }
+
   function saveAdvertiser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget)
+    const editing = advertiser
     void perform(async () => {
-      const result: Advertiser = await send('/advertisers' + (advertiserId ? `/${advertiserId}` : ''), advertiserId ? 'PUT' : 'POST', {
+      const result: Advertiser = await send('/advertisers' + (editing ? `/${editing.id}` : ''), editing ? 'PUT' : 'POST', {
         name: form.get('name'), contact_name: form.get('contact_name') || null, telegram_contact: form.get('telegram_contact') || null,
       })
-      await refresh(); setAdvertiserId(result.id); setNotice('Рекламодатель сохранён')
+      setSelectedAdvertiser(result)
+      setSelectedCampaign(current => current && current.advertiser_id === result.id
+        ? { ...current, advertiser_name: result.name, advertiser_telegram_contact: result.telegram_contact }
+        : current)
+      setReportCampaign(current => current && current.advertiser_id === result.id
+        ? { ...current, advertiser_name: result.name, advertiser_telegram_contact: result.telegram_contact }
+        : current)
+      setAdvertisersVersion(value => value + 1)
+      setAdvertiserOptionsVersion(value => value + 1)
+      setCampaignsVersion(value => value + 1)
+      setReportOptionsVersion(value => value + 1)
+      setNotice('Рекламодатель сохранён')
     })
   }
+
   function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget)
     const text = (key: string) => String(form.get(key) ?? '').trim()
     const opt = (key: string) => text(key) ? Number(text(key)) : null
+    const editing = selected
     void perform(async () => {
-      const result: Campaign = await send('/campaigns' + (campaignId ? `/${campaignId}` : ''), campaignId ? 'PUT' : 'POST', {
-        name: text('name'), advertiser_id: text('advertiser_id'), starts_at: dateField(text('starts_at')), ends_at: dateField(text('ends_at')),
-        language: text('language'), placements: form.getAll('placements'), countries: text('countries') ? text('countries').toUpperCase().split(/[\s,]+/) : null,
+      const startsAt = localInputToUtc(text('starts_at'))
+      const endsAt = localInputToUtc(text('ends_at'))
+      if (new Date(startsAt) >= new Date(endsAt)) throw new Error('Окончание должно быть позже начала')
+      const result: Campaign = await send('/campaigns' + (editing ? `/${editing.id}` : ''), editing ? 'PUT' : 'POST', {
+        name: text('name'), advertiser_id: text('advertiser_id'), starts_at: startsAt, ends_at: endsAt,
+        language: text('language'), placements: form.getAll('placements'), countries: selectedCountries.length ? selectedCountries.map(code => code.toUpperCase()) : null,
         media_type: mediaType, media_url: mediaUrl, click_url: text('click_url') || null, completion_mode: text('completion_mode'),
         required: form.has('required'), view_seconds: text('completion_mode') === 'click' ? 0 : Number(text('view_seconds')),
-        reward_nano: access?.budget ? asNano(text('reward')) : selected?.reward_nano ?? '0',
-        price_nano: access?.budget ? asNano(text('price')) : selected?.price_nano ?? '0',
-        payment_received: access?.budget ? form.has('payment_received') : selected?.payment_received ?? false,
+        reward_nano: access?.budget ? asNano(text('reward')) : editing?.reward_nano ?? '0',
+        price_nano: access?.budget ? asNano(text('price')) : editing?.price_nano ?? '0',
+        payment_received: access?.budget ? form.has('payment_received') : editing?.payment_received ?? false,
         player_limit: opt('player_limit'), period_limit: opt('period_limit'), period_seconds: opt('period_seconds'), campaign_limit: opt('campaign_limit'), cooldown_seconds: Number(text('cooldown_seconds')),
       })
-      await refresh(); setCampaignId(result.id); setNotice('Кампания сохранена')
+      setSelectedCampaign(result)
+      setCampaignsVersion(value => value + 1)
+      setReportOptionsVersion(value => value + 1)
+      setNotice('Кампания сохранена')
     })
   }
+
   function saveBudget(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = new FormData(event.currentTarget)
-    void perform(async () => { await send(`/campaigns/${campaignId}/budget`, 'PATCH', { budget_nano: asNano(String(form.get('budget'))) }); await refresh(); setNotice('Бюджет обновлён') })
+    const editing = selected
+    if (!editing) return
+    void perform(async () => {
+      const result: Campaign = await send(`/campaigns/${editing.id}/budget`, 'PATCH', { budget_nano: asNano(String(form.get('budget'))) })
+      setSelectedCampaign(result)
+      setCampaignsVersion(value => value + 1)
+      setNotice('Бюджет обновлён')
+    })
   }
+
+  function changeCampaignStatus(action: 'publish' | 'pause' | 'complete' | 'archive') {
+    const editing = selected
+    if (!editing) return
+    const titles: Record<typeof action, string> = { publish: 'Опубликовать / возобновить', pause: 'Приостановить', complete: 'Завершить', archive: 'Отправить в архив' }
+    if (!window.confirm(`${titles[action]}: «${editing.name}»?`)) return
+    void perform(async () => {
+      const result: Campaign = await send(`/campaigns/${editing.id}/status`, 'POST', { action })
+      setCampaignsVersion(value => value + 1)
+      setReportOptionsVersion(value => value + 1)
+      if (action === 'archive') {
+        setSelectedCampaign(null)
+        setArchiveVersion(value => value + 1)
+        setAdvertisersVersion(value => value + 1)
+        setReportCampaign(current => current?.id === result.id ? null : current)
+        setNotice('Кампания отправлена в архив.')
+      } else {
+        setSelectedCampaign(result)
+        setNotice('Статус кампании обновлён.')
+      }
+    })
+  }
+
+  function restoreCampaign(row: Campaign) {
+    if (!window.confirm(`Восстановить кампанию «${row.name}» в черновик?`)) return
+    void perform(async () => {
+      await send(`/campaigns/${row.id}/status`, 'POST', { action: 'restore' })
+      setArchiveVersion(value => value + 1)
+      setCampaignsVersion(value => value + 1)
+      setAdvertisersVersion(value => value + 1)
+      setReportOptionsVersion(value => value + 1)
+      setNotice('Кампания восстановлена в черновик.')
+    })
+  }
+
   return <section className="admin-panel ads-admin" aria-label="Реклама">
     <h2>Реклама</h2>
     <p>Создавайте кампании, управляйте бюджетами и смотрите отчёты. Сохранение черновика не запускает показы.</p>
@@ -133,98 +481,208 @@ export function AdsSection() {
     {access && !access.read && <p>Для просмотра рекламного раздела требуется право ads.read.</p>}
     {access?.read && <>
       <nav className="ads-nav" aria-label="Разделы рекламы">
-        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['pool', 'Пул наград'], ['reports', 'Отчёты']] as const)
+        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['pool', 'Пул наград'], ['archive', 'Архив'], ['reports', 'Отчёты']] as const)
           .filter(([id]) => id !== 'reports' || access.reports)
           .map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
       </nav>
-      <div hidden={tab !== 'advertisers'}>
-      <h3>Рекламодатели</h3>
-      <label>Выберите рекламодателя <select value={advertiserId} disabled={busy} onChange={event => setAdvertiserId(event.target.value)}><option value="">Новый рекламодатель</option>{advertisers.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <form className="admin-form" key={advertiserId} onSubmit={saveAdvertiser}>
-        <fieldset className="ads-group" disabled={!access.manage || busy}><legend>Контактные данные</legend>
-          <label>Название <input name="name" defaultValue={advertiser?.name} required maxLength={200} /></label>
-          <label>Контактное лицо <input name="contact_name" defaultValue={advertiser?.contact_name ?? ''} maxLength={200} /></label>
-          <label>Контакт в Telegram (справочно) <input name="telegram_contact" defaultValue={advertiser?.telegram_contact ?? ''} maxLength={200} /></label>
-          <button type="submit">Сохранить рекламодателя</button>
-        </fieldset>
-      </form>
-      </div>
+
       {tab === 'pool' && <RewardPoolSection canEdit={access.budget} />}
-      <div hidden={tab === 'advertisers' || tab === 'pool'}>
-      <h3>Выбор кампании</h3>
-      <label>Кампания <select value={campaignId} disabled={busy} onChange={event => chooseCampaign(event.target.value)}><option value="">Новая кампания</option>{campaigns.map(c => <option key={c.id} value={c.id}>{c.name} · {stages[c.display_status]}</option>)}</select></label>
-      <form hidden={tab !== 'campaigns'} className="admin-form" key={`${campaignId}:${selected?.updated_at ?? advertiserId}`} onSubmit={saveCampaign}>
-        <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Кампания и расписание</legend>
-          <label>Название <input name="name" defaultValue={selected?.name} required maxLength={200} /></label>
-          <label>Рекламодатель <select name="advertiser_id" defaultValue={selected?.advertiser_id ?? advertiserId} required><option value="">Выберите</option>{advertisers.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label>Начало (UTC) <input name="starts_at" type="datetime-local" defaultValue={selected ? utcField(selected.starts_at) : ''} required /></label>
-          <label>Окончание (UTC) <input name="ends_at" type="datetime-local" defaultValue={selected ? utcField(selected.ends_at) : ''} required /></label>
+
+      <div hidden={tab !== 'advertisers'}>
+        <h3>Рекламодатели</h3>
+        <div className="ads-filters">
+          <label>Поиск рекламодателя <input value={advertiserQuery} onChange={event => { setAdvertiserQuery(event.target.value); setAdvertiserOffset(0) }} placeholder="Название" /></label>
+          <button type="button" disabled={busy} onClick={() => setSelectedAdvertiser(null)}>Новый рекламодатель</button>
+        </div>
+        <div className="ads-list">
+          {advertisers.map(row => <article key={row.id} className={`ads-row${advertiser?.id === row.id ? ' is-selected' : ''}`}>
+            <div>
+              <h4>{row.name}</h4>
+              <p>{row.contact_name || 'Контактное лицо не указано'} · {row.telegram_contact || 'Telegram не указан'}</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => setSelectedAdvertiser(row)}>Открыть</button>
+          </article>)}
+        </div>
+        {advertisersLoading && <p className="ads-hint">Загрузка…</p>}
+        {!advertisersLoading && advertisers.length === 0 && <p className="ads-hint">Рекламодатели не найдены.</p>}
+        <Pagination offset={advertiserOffset} limit={PAGE_LIMIT} total={advertisersTotal} busy={busy || advertisersLoading} onChange={setAdvertiserOffset} />
+        <form className="admin-form" key={`${advertiser?.id ?? 'new'}:${advertiser?.updated_at ?? ''}`} onSubmit={saveAdvertiser}>
+          <fieldset className="ads-group" disabled={!access.manage || busy}><legend>{advertiser ? 'Контактные данные' : 'Новый рекламодатель'}</legend>
+            <label>Название <input name="name" defaultValue={advertiser?.name} required maxLength={200} /></label>
+            <label>Контактное лицо <input name="contact_name" defaultValue={advertiser?.contact_name ?? ''} maxLength={200} /></label>
+            <label>Контакт в Telegram (справочно) <input name="telegram_contact" defaultValue={advertiser?.telegram_contact ?? ''} maxLength={200} /></label>
+            <button type="submit">Сохранить рекламодателя</button>
+          </fieldset>
+        </form>
+      </div>
+
+      <div hidden={tab !== 'campaigns'}>
+        <h3>Кампании</h3>
+        <p className="ads-hint">Расписание показано в вашем местном времени: {timeZoneLabel}.</p>
+        <div className="ads-filters">
+          <label>Поиск кампании <input value={campaignQuery} onChange={event => { setCampaignQuery(event.target.value); setCampaignOffset(0) }} placeholder="Название, рекламодатель или ID" /></label>
+          <label>Статус <select value={campaignStatus} onChange={event => { setCampaignStatus(event.target.value); setCampaignOffset(0) }}>
+            <option value="">Все</option>
+            <option value="draft">Черновики</option>
+            <option value="scheduled">Запланированы</option>
+            <option value="active">Активны</option>
+            <option value="paused">Приостановлены</option>
+            <option value="completed">Завершены</option>
+          </select></label>
+          <button type="button" disabled={busy} onClick={openNewCampaign}>Новая кампания</button>
+        </div>
+        <div className="ads-list">
+          {campaigns.map(row => <article key={row.id} className={`ads-row${selected?.id === row.id ? ' is-selected' : ''}`}>
+            <div>
+              <h4>{row.name}</h4>
+              <p>{row.advertiser_name} · {stages[row.display_status] ?? row.display_status}</p>
+              <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => chooseCampaign(row)}>Открыть</button>
+          </article>)}
+        </div>
+        {campaignsLoading && <p className="ads-hint">Загрузка…</p>}
+        {!campaignsLoading && campaigns.length === 0 && <p className="ads-hint">Кампании не найдены.</p>}
+        <Pagination offset={campaignOffset} limit={PAGE_LIMIT} total={campaignsTotal} busy={busy || campaignsLoading} onChange={setCampaignOffset} />
+
+        <form className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
+          <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Кампания и расписание</legend>
+            <p className="ads-hint ads-span">Часовой пояс: {timeZoneLabel}. Время в полях — местное; сервер хранит его в UTC.</p>
+            <label>Название <input name="name" defaultValue={selected?.name} required maxLength={200} /></label>
+            <label>Поиск рекламодателя <input value={formAdvertiserQuery} onChange={event => setFormAdvertiserQuery(event.target.value)} placeholder="Название" /></label>
+            <label>Рекламодатель <select name="advertiser_id" defaultValue={selected?.advertiser_id ?? advertiser?.id ?? ''} required>
+              <option value="">Выберите</option>
+              {advertiserOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+            </select></label>
+            <label>Начало (ваше местное время)
+              <input name="starts_at" type="datetime-local" value={startsLocal} onChange={event => setStartsLocal(event.target.value)} required />
+              <small className="ads-hint">В UTC: {utcPreview(startsLocal)}</small>
+            </label>
+            <label>Окончание (ваше местное время)
+              <input name="ends_at" type="datetime-local" value={endsLocal} onChange={event => setEndsLocal(event.target.value)} required />
+              <small className="ads-hint">В UTC: {utcPreview(endsLocal)}</small>
+            </label>
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Аудитория и площадки</legend>
-          <label>Язык <select name="language" defaultValue={selected?.language ?? 'ru'}><option value="ru">Русский</option><option value="en">Английский</option><option value="zh">Китайский</option></select></label>
-          <label>Страны ISO через запятую (пусто — весь мир) <input name="countries" defaultValue={selected?.countries?.join(', ') ?? ''} /></label>
-          <div className="ads-checklist"><p>Площадки показа</p>{([['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const).map(([p, title]) => <label key={p}><input type="checkbox" name="placements" value={p} defaultChecked={(selected?.placements ?? ['earn_root']).includes(p)} />{title}</label>)}</div>
-          <label><input type="checkbox" name="required" defaultChecked={selected?.required} />Обязательная при входе/до миссии</label>
+            <label>Язык <select name="language" defaultValue={selected?.language ?? 'ru'}><option value="ru">Русский</option><option value="en">Английский</option><option value="zh">Китайский</option></select></label>
+            <div className="ads-span ads-country-picker">
+              <p><strong>Страны показа</strong></p>
+              <p className="ads-hint">{selectedCountries.length === 0 ? 'Весь мир (страны не выбраны)' : `Выбрано стран: ${selectedCountries.length}`}</p>
+              {selectedCountries.length > 0 && <div className="ads-chips">
+                {selectedCountries.map(code => <span className="ads-chip" key={code}>
+                  {countryName(code)} ({code})
+                  <button type="button" aria-label={`Убрать ${code}`} onClick={() => toggleCountry(code)}>×</button>
+                </span>)}
+              </div>}
+              <label>Поиск страны <input value={countrySearch} onChange={event => setCountrySearch(event.target.value)} placeholder="Название или ISO-код" /></label>
+              <div className="ads-country-list">
+                {filteredCountries.map(code => <button key={code} type="button" aria-pressed={selectedCountries.includes(code)} onClick={() => toggleCountry(code)}>
+                  {countryName(code)} ({code})
+                </button>)}
+              </div>
+              {filteredCountries.length === 0 && <p className="ads-hint">Страна не найдена. Проверьте название или ISO-код.</p>}
+            </div>
+            <div className="ads-checklist ads-span"><p>Площадки показа</p>{([['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const).map(([p, title]) => <label key={p}><input type="checkbox" name="placements" value={p} defaultChecked={(selected?.placements ?? ['earn_root']).includes(p)} />{title}</label>)}</div>
+            <label><input type="checkbox" name="required" defaultChecked={selected?.required} />Обязательная при входе/до миссии</label>
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Материал и условия просмотра</legend>
-          <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl(''); setUploadMessage(null) }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>
-          <label>Файл или разрешённый HTTPS-адрес <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} required maxLength={2048} /></label>
-          <label>Загрузить медиа <input type="file" accept={mediaType === 'image' ? 'image/png,image/jpeg' : 'video/mp4'} onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (!file) return
-            const limit = mediaType === 'image' ? 5 : 20
-            if (file.size > limit * 1024 ** 2) {
-              setUploadMessage({ text: `Файл превышает лимит ${limit} МиБ. Выберите файл меньшего размера.`, error: true })
-              return
-            }
-            setUploadMessage({ text: 'Загрузка файла…', error: false })
-            void perform(async () => {
-              try {
-                const result: { url: string; media_type: Campaign['media_type'] } = await (await request('/media', { method: 'POST', headers: { 'Content-Type': file.type }, body: file })).json()
-                setMediaType(result.media_type); setMediaUrl(result.url)
-                setUploadMessage({ text: 'Файл загружен, адрес материала заполнен.', error: false })
-              } catch (error) {
-                setUploadMessage({ text: error instanceof Error ? error.message : 'Не удалось загрузить файл.', error: true })
+            <label>Материал <select value={mediaType} onChange={e => { setMediaType(e.target.value as Campaign['media_type']); setMediaUrl(''); setUploadMessage(null) }}><option value="image">Изображение</option><option value="video">Видео MP4</option></select></label>
+            <label>Файл или разрешённый HTTPS-адрес <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} required maxLength={2048} /></label>
+            <label>Загрузить медиа <input type="file" accept={mediaType === 'image' ? 'image/png,image/jpeg' : 'video/mp4'} onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (!file) return
+              const limit = mediaType === 'image' ? 5 : 20
+              if (file.size > limit * 1024 ** 2) {
+                setUploadMessage({ text: `Файл превышает лимит ${limit} МиБ. Выберите файл меньшего размера.`, error: true })
+                return
               }
-            })
-          }} /></label>
-          {uploadMessage && <p role={uploadMessage.error ? 'alert' : 'status'}>{uploadMessage.text}</p>}
-          <label>Действие <select name="completion_mode" defaultValue={selected?.completion_mode ?? 'view'}><option value="view">Только просмотр</option><option value="click">Только переход</option><option value="view_and_click">Просмотр и переход</option></select></label>
-          <label>Секунды просмотра (для видео — полная длительность, с округлением вверх) <input name="view_seconds" type="number" min={0} max={600} defaultValue={selected?.view_seconds ?? 10} required /></label>
-          <label>Ссылка рекламодателя (HTTPS) <input name="click_url" type="url" defaultValue={selected?.click_url ?? ''} /></label>
+              setUploadMessage({ text: 'Загрузка файла…', error: false })
+              void perform(async () => {
+                try {
+                  const result: { url: string; media_type: Campaign['media_type'] } = await (await request('/media', { method: 'POST', headers: { 'Content-Type': file.type }, body: file })).json()
+                  setMediaType(result.media_type); setMediaUrl(result.url)
+                  setUploadMessage({ text: 'Файл загружен, адрес материала заполнен.', error: false })
+                } catch (error) {
+                  setUploadMessage({ text: error instanceof Error ? error.message : 'Не удалось загрузить файл.', error: true })
+                }
+              })
+            }} /></label>
+            {uploadMessage && <p role={uploadMessage.error ? 'alert' : 'status'}>{uploadMessage.text}</p>}
+            <label>Действие <select name="completion_mode" defaultValue={selected?.completion_mode ?? 'view'}><option value="view">Только просмотр</option><option value="click">Только переход</option><option value="view_and_click">Просмотр и переход</option></select></label>
+            <label>Секунды просмотра (для видео — полная длительность, с округлением вверх) <input name="view_seconds" type="number" min={0} max={600} defaultValue={selected?.view_seconds ?? 10} required /></label>
+            <label>Ссылка рекламодателя (HTTPS) <input name="click_url" type="url" defaultValue={selected?.click_url ?? ''} /></label>
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Вознаграждение и стоимость</legend>
-          <label>Награда ROOT <input name="reward" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.reward_nano)} required /></label>
-          <label>Стоимость для заказчика (ROOT, учёт) <input name="price" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.price_nano)} required /></label>
-          <label><input type="checkbox" name="payment_received" disabled={!access.budget} defaultChecked={selected?.payment_received} />Оплата отмечена вручную</label>
+            <label>Награда ROOT <input name="reward" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.reward_nano)} required /></label>
+            <label>Стоимость для заказчика (ROOT, учёт) <input name="price" inputMode="decimal" disabled={!access.budget} defaultValue={rootAmount(selected?.price_nano)} required /></label>
+            <label><input type="checkbox" name="payment_received" disabled={!access.budget} defaultChecked={selected?.payment_received} />Оплата отмечена вручную</label>
           </fieldset>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Лимиты и повторы</legend>
-          <label>Лимит игрока <input name="player_limit" type="number" min={1} defaultValue={selected ? selected.player_limit ?? '' : 1} /></label>
-          <label>Лимит игрока за период <input name="period_limit" type="number" min={1} defaultValue={selected?.period_limit ?? ''} /></label>
-          <label>Размер периода, секунд <input name="period_seconds" type="number" min={1} defaultValue={selected?.period_seconds ?? ''} /></label>
-          <label>Общая квота кампании <input name="campaign_limit" type="number" min={1} defaultValue={selected?.campaign_limit ?? ''} /></label>
-          <label>Интервал между просмотрами, секунд <input name="cooldown_seconds" type="number" min={0} defaultValue={selected?.cooldown_seconds ?? 0} required /></label>
-          <button type="submit">Сохранить условия</button>
-        </fieldset>
-      </form>
-      <div hidden={tab !== 'campaigns'}>{selected && <div className="ads-overview">
-        <h3>Бюджет и состояние кампании</h3>
-        <p>«Активна» означает, что кампания опубликована и действует по расписанию. Показы в игре также зависят от переключателей в «Пуле наград», языка, страны и лимитов просмотра. Показы при входе и перед миссией пока доступны только в тестовом окружении.</p>
-        <p>Бюджет кампании — её собственный лимит внутри общего пула наград.</p>
-        <dl className="ads-metrics">
-          {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
-            .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
-        </dl>
-        {access.budget && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
-        {access.manage && (Object.entries({ publish: 'Опубликовать / возобновить', pause: 'Приостановить', complete: 'Завершить', archive: 'В архив' }) as [string, string][]).filter(([action]) => ({ publish: ['draft','paused'], pause: ['active','scheduled'], complete: ['active','paused','scheduled'], archive: ['draft','completed'] }[action] ?? []).includes(selected.status) || (action === 'archive' && selected.ends_at <= new Date().toISOString() && selected.status !== 'archived')).map(([action, title]) => <button key={action} type="button" disabled={busy} onClick={() => {
-          if (!window.confirm(`${title}: «${selected.name}»?`)) return
-          void perform(async () => { await send(`/campaigns/${campaignId}/status`, 'POST', { action }); await refresh() })
-        }}>{title}</button>)}
-        {stats && <p>Показы: {stats.impressions} · Уникальные зрители: {stats.unique_viewers} · Завершения: {stats.completed} · Переходы: {stats.clicks}</p>}
-        {history.length > 0 && <details><summary>История изменений бюджета</summary><ul>{history.map(row => <li key={row.id}>{row.created_at}: {rootAmount(row.old_budget_nano)} → {rootAmount(row.new_budget_nano)} ROOT · {row.actor_id}</li>)}</ul></details>}
-      </div>}</div>
-      <div hidden={tab !== 'reports'}>{access.reports && (selected ? <ReportTools key={selected.id} campaign={selected} /> : <p>Выберите кампанию, чтобы открыть отчёты.</p>)}</div>
+            <label>Лимит игрока <input name="player_limit" type="number" min={1} defaultValue={selected ? selected.player_limit ?? '' : 1} /></label>
+            <label>Лимит игрока за период <input name="period_limit" type="number" min={1} defaultValue={selected?.period_limit ?? ''} /></label>
+            <label>Размер периода, секунд <input name="period_seconds" type="number" min={1} defaultValue={selected?.period_seconds ?? ''} /></label>
+            <label>Общая квота кампании <input name="campaign_limit" type="number" min={1} defaultValue={selected?.campaign_limit ?? ''} /></label>
+            <label>Интервал между просмотрами, секунд <input name="cooldown_seconds" type="number" min={0} defaultValue={selected?.cooldown_seconds ?? 0} required /></label>
+            <button type="submit">Сохранить условия</button>
+          </fieldset>
+        </form>
+
+        {selected && <div className="ads-overview">
+          <h3>Бюджет и состояние кампании</h3>
+          <p>«Активна» означает, что кампания опубликована и действует по расписанию. Показы в игре также зависят от переключателей в «Пуле наград», языка, страны и лимитов просмотра. Показы при входе и перед миссией пока доступны только в тестовом окружении.</p>
+          <p>Бюджет кампании — её собственный лимит внутри общего пула наград.</p>
+          <dl className="ads-metrics">
+            {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
+              .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
+          </dl>
+          {access.budget && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
+          {access.manage && <>
+            {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
+            {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
+            {['active', 'paused', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('complete')}>Завершить</button>}
+            {canArchiveSelected && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('archive')}>Отправить в архив</button>}
+          </>}
+          {stats && <p>Показы: {stats.impressions} · Уникальные зрители: {stats.unique_viewers} · Завершения: {stats.completed} · Переходы: {stats.clicks}</p>}
+          {history.length > 0 && <details><summary>История изменений бюджета</summary><ul>{history.map(row => <li key={row.id}>{formatLocal(row.created_at)}: {rootAmount(row.old_budget_nano)} → {rootAmount(row.new_budget_nano)} ROOT · {row.actor_id}</li>)}</ul></details>}
+        </div>}
+      </div>
+
+      <div hidden={tab !== 'archive'}>
+        <h3>Архив кампаний</h3>
+        <p className="ads-hint">Архивные кампании не показываются в обычных списках, выборе кампаний для отчётов и доставках. Данные и история сохраняются. Расписание указано в вашем местном времени: {timeZoneLabel}.</p>
+        <div className="ads-filters">
+          <label>Поиск по архиву <input value={archiveQuery} onChange={event => { setArchiveQuery(event.target.value); setArchiveOffset(0) }} placeholder="Название, рекламодатель или ID" /></label>
+        </div>
+        <div className="ads-list">
+          {archiveCampaigns.map(row => <article key={row.id} className="ads-row">
+            <div>
+              <h4>{row.name}</h4>
+              <p>{row.advertiser_name} · {stages.archived}</p>
+              <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
+            </div>
+            {access.manage && <button type="button" disabled={busy} onClick={() => restoreCampaign(row)}>Восстановить</button>}
+          </article>)}
+        </div>
+        {archiveLoading && <p className="ads-hint">Загрузка…</p>}
+        {!archiveLoading && archiveCampaigns.length === 0 && <p className="ads-hint">Архив пуст или ничего не найдено.</p>}
+        <Pagination offset={archiveOffset} limit={PAGE_LIMIT} total={archiveTotal} busy={busy || archiveLoading} onChange={setArchiveOffset} />
+      </div>
+
+      <div hidden={tab !== 'reports'}>
+        {access.reports && <>
+          <h3>Отчёты</h3>
+          <div className="ads-filters">
+            <label>Поиск кампании для отчёта <input value={reportQuery} onChange={event => setReportQuery(event.target.value)} placeholder="Название или рекламодатель" /></label>
+            <label>Кампания <select value={reportCampaign?.id ?? ''} onChange={event => selectReportCampaign(event.target.value)}>
+              <option value="">Выберите кампанию</option>
+              {reportOptionsWithSelected.map(option => <option key={option.id} value={option.id}>{option.name} · {stages[option.display_status] ?? option.display_status} — {option.advertiser_name}</option>)}
+            </select></label>
+          </div>
+          {reportCampaign
+            ? <ReportTools key={reportCampaign.id} campaign={reportCampaign} canManage={access.reports} />
+            : <p>Найдите и выберите кампанию, чтобы открыть отчёты.</p>}
+        </>}
       </div>
     </>}
   </section>
@@ -312,37 +770,80 @@ function RewardPoolSection({ canEdit }: { canEdit: boolean }) {
   </section>
 }
 
-function ReportTools({ campaign }: { campaign: Campaign }) {
+function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canManage: boolean }) {
   const [pendingSend, setPendingSend] = useState<{ fingerprint: string; id: string } | null>(null)
   const [recipients, setRecipients] = useState<Recipient[]>([])
+  const [selectedRecipientId, setSelectedRecipientId] = useState('')
   const [result, setResult] = useState('')
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [summary, setSummary] = useState<Stats | null>(null)
   const [busy, setBusy] = useState(false)
+  const [startDate, setStartDate] = useState(() => utcToLocalDate(campaign.starts_at))
+  const [endDate, setEndDate] = useState(() => {
+    const date = new Date()
+    date.setDate(date.getDate() + 1)
+    return localDateString(date)
+  })
   const path = `/reports/${campaign.id}`
   const advertiserPath = `/reports/advertisers/${campaign.advertiser_id}`
-  async function refreshReportState() {
-    const [currentRecipients, currentDeliveries, currentSubscriptions] = await Promise.all([
-      load<Recipient[]>(`${advertiserPath}/recipients`), load<Delivery[]>(`${path}/deliveries`), load<Subscription[]>(`${path}/subscriptions`),
-    ])
-    setRecipients(currentRecipients); setDeliveries(currentDeliveries); setSubscriptions(currentSubscriptions)
+
+  function applyReportState(next: { recipients: Recipient[]; deliveries: Delivery[]; subscriptions: Subscription[] }) {
+    setRecipients(next.recipients)
+    setDeliveries(next.deliveries)
+    setSubscriptions(next.subscriptions)
+    setSelectedRecipientId(current => {
+      if (current && next.recipients.some(recipient => recipient.id === current)) return current
+      return next.recipients.length === 1 ? next.recipients[0].id : ''
+    })
   }
+  async function loadReportState() {
+    const [currentRecipients, currentDeliveries, currentSubscriptions] = await Promise.all([
+      load<Recipient[]>(`${advertiserPath}/recipients`),
+      load<Delivery[]>(`${path}/deliveries`),
+      load<Subscription[]>(`${path}/subscriptions`),
+    ])
+    return { recipients: currentRecipients, deliveries: currentDeliveries, subscriptions: currentSubscriptions }
+  }
+  async function refreshReportState() {
+    applyReportState(await loadReportState())
+  }
+
+  useEffect(() => {
+    let active = true
+    setBusy(true)
+    setResult('')
+    setSummary(null)
+    setPendingSend(null)
+    setSelectedRecipientId('')
+    loadReportState()
+      .then(state => { if (active) applyReportState(state) })
+      .catch(err => { if (active) setResult(err instanceof Error ? err.message : 'Не удалось загрузить данные отчёта') })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [campaign.id])
+
   async function perform(action: () => Promise<void>) {
-    setBusy(true); setResult('')
+    setBusy(true)
+    setResult('')
     try { await action() } catch (err) { setResult(err instanceof Error ? err.message : 'Неизвестная ошибка') }
     finally { setBusy(false) }
   }
+
   function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const form = new FormData(event.currentTarget)
-    const start = String(form.get('start')) + 'T00:00:00Z', end = String(form.get('end')) + 'T00:00:00Z', format = String(form.get('format'))
-    const recipient_id = String(form.get('recipient_id'))
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const format = String(form.get('format'))
+    const recipientId = String(form.get('recipient_id') ?? '')
     const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ?? 'summary'
     void perform(async () => {
+      const start = localDateToUtcIso(String(form.get('start') ?? ''))
+      const end = localDateToUtcIso(String(form.get('end') ?? ''))
+      if (new Date(start) >= new Date(end)) throw new Error('Дата окончания должна быть позже даты начала')
       if (action === 'send' || action === 'subscription') {
-        if (!recipient_id) throw new Error('Выберите подтверждённого получателя')
+        if (!recipientId) throw new Error('Выберите подтверждённого получателя')
         if (action === 'send') {
-          const details = { recipient_id, start, end, format }
+          const details = { recipient_id: recipientId, start, end, format }
           const fingerprint = JSON.stringify(details)
           const id = pendingSend?.fingerprint === fingerprint ? pendingSend.id : crypto.randomUUID()
           setPendingSend({ fingerprint, id })
@@ -350,7 +851,7 @@ function ReportTools({ campaign }: { campaign: Campaign }) {
           setPendingSend(null)
           setResult(`Задание ${response.id}: ${response.status}`)
         } else {
-          await send(`${path}/subscriptions`, 'POST', { recipient_id, format, frequency: form.get('frequency'), enabled: form.has('enabled') })
+          await send(`${path}/subscriptions`, 'POST', { recipient_id: recipientId, format, frequency: form.get('frequency'), enabled: form.has('enabled') })
           setResult('Расписание сохранено')
         }
         await refreshReportState()
@@ -364,20 +865,29 @@ function ReportTools({ campaign }: { campaign: Campaign }) {
       }
     })
   }
-  return <section className="ads-overview"><h3>Отчёты</h3><div className="ads-actions">
-    <button disabled={busy} onClick={() => void perform(refreshReportState)}>Обновить получателей, расписание и доставки</button>
-    <button disabled={busy} onClick={() => void perform(async () => {
-      const invite = await send(`${advertiserPath}/invite`, 'POST', {})
-      setResult(`Одноразовое приглашение (до ${invite.expires_at}): ${invite.invite_url}`)
-    })}>Пригласить получателя</button></div>
+
+  return <section className="ads-overview"><h3>Отчёты</h3>
+    <p><strong>Контакт рекламодателя в Telegram (справочно):</strong> {campaign.advertiser_telegram_contact || 'не указан'}</p>
+    <p className="ads-hint">Контакт из карточки — только справка. Доставка отчёта возможна только подтверждённому получателю: бот не может отправить файл по @username. Получатель подтверждает доступ по одноразовому приглашению.</p>
+    <div className="ads-actions">
+      <button type="button" disabled={busy} onClick={() => void perform(refreshReportState)}>Обновить получателей, расписание и доставки</button>
+      {canManage && <button type="button" disabled={busy} onClick={() => void perform(async () => {
+        const invite = await send(`${advertiserPath}/invite`, 'POST', {})
+        setResult(`Одноразовое приглашение (до ${invite.expires_at}): ${invite.invite_url}`)
+      })}>Пригласить получателя</button>}
+    </div>
+    {recipients.length === 0 && <p className="ads-hint">{canManage
+      ? 'Подтверждённых получателей пока нет. Создайте одноразовое приглашение и отправьте его рекламодателю.'
+      : 'Подтверждённых получателей пока нет. Приглашение может создать администратор с правом работы с отчётами.'}</p>}
     <form className="admin-form" onSubmit={submit}><fieldset className="ads-group"><legend>Период и экспорт</legend>
-      <label>Начало отчёта (UTC) <input required type="date" name="start" defaultValue={utcField(campaign.starts_at).slice(0, 10)} /></label>
-      <label>До (не включительно, UTC) <input required type="date" name="end" defaultValue={new Date(Date.now() + 86400000).toISOString().slice(0, 10)} /></label>
+      <p className="ads-hint ads-span">Ваш часовой пояс: {timeZoneLabel}. Границы периода в UTC: {localDateUtcPreview(startDate)} — {localDateUtcPreview(endDate)}</p>
+      <label>Начало отчёта (местная дата) <input required type="date" name="start" value={startDate} onChange={event => setStartDate(event.target.value)} /></label>
+      <label>До (не включительно, местная дата) <input required type="date" name="end" value={endDate} onChange={event => setEndDate(event.target.value)} /></label>
       <label>Формат <select name="format">{formats.map(f => <option key={f}>{f}</option>)}</select></label>
       <button type="submit" disabled={busy} value="summary">Сводка за период</button>
       <button type="submit" disabled={busy} value="download">Скачать</button>
       </fieldset><fieldset className="ads-group"><legend>Доставка в Telegram</legend>
-      <label>Получатель <select name="recipient_id"><option value="">Выберите получателя</option>{recipients.map(recipient => <option key={recipient.id} value={recipient.id}>{recipient.id} · {recipient.confirmed_at}</option>)}</select></label>
+      <label>Получатель <select name="recipient_id" value={selectedRecipientId} onChange={event => setSelectedRecipientId(event.target.value)}><option value="">Выберите получателя</option>{recipients.map(recipient => <option key={recipient.id} value={recipient.id}>Telegram ID: {recipient.chat_id} · подтверждён {recipient.confirmed_at}</option>)}</select></label>
       <button type="submit" disabled={busy} value="send">Поставить отправку в очередь</button>
       <label>Расписание <select name="frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="final">После завершения</option></select></label>
       <label><input type="checkbox" name="enabled" defaultChecked />Включить расписание</label>
@@ -385,7 +895,7 @@ function ReportTools({ campaign }: { campaign: Campaign }) {
       </fieldset>
     </form>
     {summary && <p>За период: показы {summary.impressions} · уникальные {summary.unique_viewers} · завершения {summary.completed} · переходы {summary.clicks}</p>}
-    {recipients.length > 0 && <details><summary>Получатели</summary><ul>{recipients.map(r => <li key={r.id}>{r.id} · подтверждён {r.confirmed_at} <button disabled={busy} onClick={() => {
+    {recipients.length > 0 && <details><summary>Получатели</summary><ul>{recipients.map(r => <li key={r.id}>Telegram ID: {r.chat_id} · подтверждён {r.confirmed_at} <button type="button" disabled={busy} onClick={() => {
       if (window.confirm('Отозвать доступ получателя к отчётам?')) void perform(async () => {
         await request(`${advertiserPath}/recipients/${r.id}`, { method: 'DELETE' }); await refreshReportState()
       })

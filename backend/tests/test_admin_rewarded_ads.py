@@ -83,6 +83,54 @@ class AdminAdsTests(TestCase):
                 self.assertEqual(self.client.patch(route, json={'credits_enabled': True}).status_code, 409)
                 self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
 
+    def test_campaign_search_pagination_and_archive_restore(self):
+        second = self.client.post(self.prefix + '/advertisers', json={'name': 'Other'}).json()
+        first_campaign = self.client.post(self.prefix + '/campaigns', json=self.payload | {'name': 'Alpha launch'}).json()
+        second_campaign = self.client.post(self.prefix + '/campaigns', json=self.payload | {
+            'name': 'Beta launch', 'advertiser_id': second['id'],
+        }).json()
+        ads = self.client.get(self.prefix + '/campaigns', params={'limit': 1})
+        self.assertEqual(ads.status_code, 200, ads.text)
+        self.assertEqual(ads.json()['total'], 2)
+        self.assertEqual(len(ads.json()['items']), 1)
+        found = self.client.get(self.prefix + '/campaigns', params={'q': 'acme'}).json()
+        self.assertEqual([row['id'] for row in found['items']], [first_campaign['id']])
+        self.assertEqual(found['items'][0]['advertiser_name'], 'Acme')
+        options = self.client.get(self.prefix + '/campaigns/options').json()['items']
+        self.assertEqual({row['id'] for row in options}, {first_campaign['id'], second_campaign['id']})
+        self.assertIn('advertiser_telegram_contact', options[0])
+
+        archived = self.client.post(self.prefix + '/campaigns/' + first_campaign['id'] + '/status', json={'action': 'archive'})
+        self.assertEqual(archived.status_code, 200, archived.text)
+        self.assertEqual(archived.json()['status'], 'archived')
+        visible = self.client.get(self.prefix + '/campaigns').json()
+        self.assertEqual([row['id'] for row in visible['items']], [second_campaign['id']])
+        in_archive = self.client.get(self.prefix + '/campaigns', params={'archived': 'true', 'q': 'alpha'}).json()
+        self.assertEqual([row['id'] for row in in_archive['items']], [first_campaign['id']])
+        self.assertNotIn(first_campaign['id'], {row['id'] for row in self.client.get(self.prefix + '/campaigns/options').json()['items']})
+        # An advertiser with only archived campaigns disappears from normal choices; a new advertiser stays.
+        advertisers = self.client.get(self.prefix + '/advertisers').json()
+        self.assertEqual([row['id'] for row in advertisers['items']], [second['id']])
+        restored = self.client.post(self.prefix + '/campaigns/' + first_campaign['id'] + '/status', json={'action': 'restore'})
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual(restored.json()['status'], 'draft')
+        self.assertEqual(self.client.get(self.prefix + '/campaigns').json()['total'], 2)
+        self.assertEqual(self.client.get(self.prefix + '/advertisers').json()['total'], 2)
+
+    def test_only_drafts_and_completed_campaigns_can_be_archived(self):
+        campaign = self.client.post(self.prefix + '/campaigns', json=self.payload).json()
+        path = self.prefix + '/campaigns/' + campaign['id']
+        self.assertEqual(self.client.patch(path + '/budget', json={'budget_nano': '1000'}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'publish'}).json()['status'], 'active')
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).status_code, 409)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'complete'}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).json()['status'], 'archived')
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'restore'}).json()['status'], 'draft')
+
+    def test_countries_are_served_as_iso_codes(self):
+        codes = self.client.get(self.prefix + '/countries').json()['items']
+        self.assertIn('RU', codes)
+        self.assertEqual(codes, sorted(codes))
     def test_campaign_lifecycle_and_audit(self):
         create = self.client.post(self.prefix + '/campaigns', json=self.payload)
         self.assertEqual(create.status_code, 201, create.text)

@@ -35,6 +35,8 @@ def _campaign(db, campaign_id):
     row = db.get(AdCampaign, campaign_id)
     if row is None:
         raise HTTPException(404, 'Campaign not found.')
+    if row.status == 'archived':
+        raise HTTPException(409, 'Кампания в архиве. Восстановите её в черновик, чтобы работать с отчётами.')
     return row
 
 
@@ -92,7 +94,7 @@ def recipients(advertiser_id: str):
     with SessionLocal() as db:
         if db.get(Advertiser, advertiser_id) is None:
             raise HTTPException(404, 'Advertiser not found.')
-        return [dict(id=x.id, confirmed_at=utc(x.confirmed_at).isoformat()) for x in db.scalars(select(AdReportRecipient).where(AdReportRecipient.advertiser_id == advertiser_id, AdReportRecipient.revoked_at.is_(None)).order_by(AdReportRecipient.confirmed_at)).all()]
+        return [dict(id=x.id, chat_id=x.chat_id, confirmed_at=utc(x.confirmed_at).isoformat()) for x in db.scalars(select(AdReportRecipient).where(AdReportRecipient.advertiser_id == advertiser_id, AdReportRecipient.revoked_at.is_(None)).order_by(AdReportRecipient.confirmed_at)).all()]
 
 
 @router.post('/advertisers/{advertiser_id}/invite')
@@ -120,6 +122,8 @@ def delivery(request: Request, campaign_id: str, body: DeliveryBody, _admin: Adm
         campaign = db.get(AdCampaign, campaign_id, with_for_update=True)
         if campaign is None:
             raise HTTPException(404, 'Campaign not found.')
+        if campaign.status == 'archived':
+            raise HTTPException(409, 'Кампания в архиве. Восстановите её в черновик, чтобы работать с отчётами.')
         recipient = db.get(AdReportRecipient, body.recipient_id)
         if recipient is None or recipient.revoked_at is not None or recipient.advertiser_id != campaign.advertiser_id:
             raise HTTPException(404, 'Report recipient not found.')
@@ -140,6 +144,8 @@ def subscription(request: Request, campaign_id: str, body: SubscriptionBody, _ad
         campaign = db.get(AdCampaign, campaign_id, with_for_update=True)
         if campaign is None:
             raise HTTPException(404, 'Campaign not found.')
+        if campaign.status == 'archived':
+            raise HTTPException(409, 'Кампания в архиве. Восстановите её в черновик, чтобы работать с отчётами.')
         recipient = db.get(AdReportRecipient, body.recipient_id)
         if recipient is None or recipient.revoked_at is not None or recipient.advertiser_id != campaign.advertiser_id:
             raise HTTPException(404, 'Report recipient not found.')

@@ -343,6 +343,38 @@ class AdReportsTests(TestCase):
         db.begin.assert_not_called()
         send.assert_not_called()
 
+    def test_archived_campaign_is_excluded_from_reports_and_scheduled_delivery(self):
+        from fastapi import HTTPException, Response
+
+        recipient_id = self._recipient()
+        with self.factory.begin() as db:
+            campaign = db.get(AdCampaign, 'campaign')
+            campaign.status = 'archived'
+            db.add(AdReportSubscription(id='archived-sub', campaign_id=campaign.id, recipient_id=recipient_id,
+                                        frequency='daily', format='xlsx', enabled=True, cursor_at=START))
+        with self.factory.begin() as db:
+            self.assertEqual(enqueue_scheduled(db, START + DAY), 0)
+            self.assertIsNone(db.scalar(select(AdReportDelivery.id)))
+        with patch.object(admin_ad_reports, 'SessionLocal', self.factory):
+            with self.assertRaises(HTTPException) as error:
+                admin_ad_reports.report('campaign', START, START + DAY, Response(), format=None)
+            self.assertEqual(error.exception.status_code, 409)
+            self.assertEqual(len(admin_ad_reports.recipients('advertiser')), 1)
+            self.assertEqual(admin_ad_reports.recipients('advertiser')[0]['chat_id'], 123)
+    def test_queued_report_is_not_sent_after_campaign_archiving(self):
+        recipient_id = self._recipient()
+        with self.factory.begin() as db:
+            campaign = db.get(AdCampaign, 'campaign')
+            enqueue(db, campaign=campaign, recipient_id=recipient_id, start=START, end=START + DAY,
+                    fmt='xlsx', key='manual:archived', now=START + DAY)
+            campaign.status = 'archived'
+        sender, renderer = Mock(), Mock(return_value=b'fixture')
+        with patch('app.ad_report_delivery.now_utc', return_value=START + DAY):
+            self.assertTrue(deliver_one(self.factory, sender, renderer))
+        sender.assert_not_called()
+        with self.factory() as db:
+            job = db.scalar(select(AdReportDelivery))
+            self.assertEqual((job.status, job.error_code), ('failed', 'campaign_archived'))
     def test_report_json_and_download_cannot_be_cached(self):
         from fastapi import Response
 

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictStr, StringConstraints, field_validator, model_validator
-from sqlalchemy import case, distinct, func, select
+from sqlalchemy import and_, case, distinct, exists, func, or_, select
 from app.admin_access import DIRECT_EXECUTION_MODE, get_admin_user, get_permission_execution_mode, require_permission
 from app.admin_audit import write_admin_audit
 from app.db import SessionLocal
@@ -80,8 +80,12 @@ class CampaignPayload(Input):
             raise ValueError('Окончание должно быть позже начала')
         if len(set(self.placements)) != len(self.placements):
             raise ValueError('Укажите уникальные площадки')
-        if self.countries is not None and (len(set(self.countries)) != len(self.countries) or not set(self.countries) <= ISO_COUNTRIES):
-            raise ValueError('Укажите коды стран ISO в верхнем регистре')
+        if self.countries is not None:
+            if len(set(self.countries)) != len(self.countries):
+                raise ValueError('Укажите страны без повторов')
+            invalid = sorted(set(self.countries) - ISO_COUNTRIES)
+            if invalid:
+                raise ValueError('Неизвестные коды стран ISO (нужны двухбуквенные коды верхним регистром): ' + ', '.join(invalid))
         if self.required and all((p == 'earn_root' for p in self.placements)):
             raise ValueError('Заработать ROOT всегда добровольный')
         if self.completion_mode != 'view' and self.click_url is None:
@@ -95,7 +99,7 @@ class CampaignPayload(Input):
         return self
 
 class StatusPayload(Input):
-    action: Literal['publish', 'pause', 'complete', 'archive']
+    action: Literal['publish', 'pause', 'complete', 'archive', 'restore']
 
 class BudgetPayload(Input):
     budget_nano: Nano
@@ -148,8 +152,12 @@ def _display_status(row, now, held):
         return 'budget_reserved'
     return 'active'
 
-def _campaign(row, now, held=0):
-    return {**_fields(row, ['id', *CampaignPayload.model_fields, 'status', 'budget_nano', 'spent_nano', 'price_currency', 'created_at', 'updated_at']), 'display_status': _display_status(row, now, held), 'reserved_nano': str(held), 'available_nano': str(row.budget_nano - row.spent_nano - held)}
+def _campaign(row, now, held=0, advertiser=None):
+    data = {**_fields(row, ['id', *CampaignPayload.model_fields, 'status', 'budget_nano', 'spent_nano', 'price_currency', 'created_at', 'updated_at']), 'display_status': _display_status(row, now, held), 'reserved_nano': str(held), 'available_nano': str(row.budget_nano - row.spent_nano - held)}
+    if advertiser is not None:
+        data['advertiser_name'] = advertiser.name
+        data['advertiser_telegram_contact'] = advertiser.telegram_contact
+    return data
 
 def _audit(db, admin, request, entity, row_id, action, permission, before=None, after=None):
     hidden = {'media_url', 'click_url', 'contact_name', 'telegram_contact', 'name'}
@@ -238,10 +246,77 @@ def _media(url, kind):
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
+
+def _search_term(q: str) -> str:
+    return q.strip().lower()
+
+
+def _campaign_conditions(q: str, status: str | None, archived: bool, now: datetime):
+    conditions = [AdCampaign.status == 'archived' if archived else AdCampaign.status != 'archived']
+    if q.strip():
+        term = _search_term(q)
+        conditions.append(or_(
+            func.lower(AdCampaign.name).contains(term, autoescape=True),
+            func.lower(AdCampaign.id).contains(term, autoescape=True),
+            func.lower(Advertiser.name).contains(term, autoescape=True),
+        ))
+    if status:
+        if status == 'draft':
+            conditions.append(AdCampaign.status == 'draft')
+        elif status == 'scheduled':
+            conditions.append(and_(AdCampaign.status == 'scheduled', AdCampaign.ends_at > now))
+        elif status == 'active':
+            conditions.append(and_(AdCampaign.status == 'active', AdCampaign.ends_at > now))
+        elif status == 'paused':
+            conditions.append(and_(AdCampaign.status == 'paused', AdCampaign.ends_at > now))
+        elif status == 'completed':
+            conditions.append(or_(
+                AdCampaign.status == 'completed',
+                and_(AdCampaign.status.in_(('scheduled', 'active', 'paused')), AdCampaign.ends_at <= now),
+            ))
+        else:
+            raise HTTPException(422, 'Неизвестный фильтр статуса')
+    return conditions
+
+
+def _advertiser_conditions(q: str):
+    any_campaign = exists(select(AdCampaign.id).where(AdCampaign.advertiser_id == Advertiser.id))
+    live_campaign = exists(select(AdCampaign.id).where(
+        AdCampaign.advertiser_id == Advertiser.id, AdCampaign.status != 'archived'))
+    conditions = [or_(~any_campaign, live_campaign)]
+    if q.strip():
+        term = _search_term(q)
+        conditions.append(or_(
+            func.lower(Advertiser.name).contains(term, autoescape=True),
+            func.lower(Advertiser.id).contains(term, autoescape=True),
+            func.lower(Advertiser.contact_name).contains(term, autoescape=True),
+            func.lower(Advertiser.telegram_contact).contains(term, autoescape=True),
+        ))
+    return conditions
+
+
+def _held_amounts(db, ids, now):
+    if not ids:
+        return {}
+    return dict(db.execute(select(AdSession.campaign_id, func.sum(AdSession.reward_nano)).where(
+        AdSession.campaign_id.in_(ids), AdSession.status == 'reserved', AdSession.expires_at > now,
+    ).group_by(AdSession.campaign_id)).all())
+
+
+@router.get('/countries')
+def countries(_: AdminUser=Depends(require_permission(READ))):
+    return {'items': sorted(ISO_COUNTRIES)}
+
+
 @router.get('/advertisers')
-def advertisers(_: AdminUser=Depends(require_permission(READ))):
+def advertisers(q: str = Query('', max_length=200), limit: int = Query(25, ge=1, le=100),
+                offset: int = Query(0, ge=0), _: AdminUser=Depends(require_permission(READ))):
     with SessionLocal() as db:
-        return [_advertiser(x) for x in db.scalars(select(Advertiser).order_by(Advertiser.name, Advertiser.id)).all()]
+        conditions = _advertiser_conditions(q)
+        total = db.scalar(select(func.count(Advertiser.id)).where(*conditions)) or 0
+        rows = db.scalars(select(Advertiser).where(*conditions).order_by(Advertiser.name, Advertiser.id)
+                          .limit(limit).offset(offset)).all()
+        return {'items': [_advertiser(x) for x in rows], 'total': total, 'limit': limit, 'offset': offset}
 
 @router.post('/advertisers', status_code=201)
 def create_advertiser(payload: AdvertiserPayload, request: Request, admin=Depends(require_permission(MANAGE))):
@@ -266,13 +341,35 @@ def update_advertiser(row_id: str, payload: AdvertiserPayload, request: Request,
         return r
 
 @router.get('/campaigns')
-def campaigns(_: AdminUser=Depends(require_permission(READ))):
+def campaigns(q: str = Query('', max_length=200), status: str | None = Query(None, max_length=20),
+              archived: bool = False, limit: int = Query(25, ge=1, le=100),
+              offset: int = Query(0, ge=0), _: AdminUser=Depends(require_permission(READ))):
     with SessionLocal() as db:
         now = _now()
-        rows = db.scalars(select(AdCampaign).order_by(AdCampaign.created_at.desc(), AdCampaign.id)).all()
-        ids = [row.id for row in rows]
-        held = dict(db.execute(select(AdSession.campaign_id, func.sum(AdSession.reward_nano)).where(AdSession.campaign_id.in_(ids), AdSession.status == 'reserved', AdSession.expires_at > now).group_by(AdSession.campaign_id)).all())
-        return [_campaign(x, now, held.get(x.id, 0)) for x in rows]
+        conditions = _campaign_conditions(q, status, archived, now)
+        joined = select(AdCampaign, Advertiser).join(Advertiser, AdCampaign.advertiser_id == Advertiser.id).where(*conditions)
+        total = db.scalar(select(func.count(AdCampaign.id)).join(Advertiser, AdCampaign.advertiser_id == Advertiser.id).where(*conditions)) or 0
+        rows = db.execute(joined.order_by(AdCampaign.created_at.desc(), AdCampaign.id).limit(limit).offset(offset)).all()
+        held = _held_amounts(db, [row.id for row, _ in rows], now)
+        return {'items': [_campaign(row, now, held.get(row.id, 0), adv) for row, adv in rows],
+                'total': total, 'limit': limit, 'offset': offset}
+
+
+@router.get('/campaigns/options')
+def campaign_options(q: str = Query('', max_length=200), _: AdminUser=Depends(require_permission(READ))):
+    with SessionLocal() as db:
+        now = _now()
+        conditions = _campaign_conditions(q, None, False, now)
+        rows = db.execute(select(AdCampaign, Advertiser).join(Advertiser, AdCampaign.advertiser_id == Advertiser.id)
+                          .where(*conditions).order_by(AdCampaign.created_at.desc(), AdCampaign.id)).all()
+        held = _held_amounts(db, [row.id for row, _ in rows], now)
+        return {'items': [{
+            'id': row.id, 'name': row.name, 'advertiser_id': row.advertiser_id,
+            'advertiser_name': adv.name, 'advertiser_telegram_contact': adv.telegram_contact,
+            'status': row.status, 'display_status': _display_status(row, now, held.get(row.id, 0)),
+            'starts_at': _aware(row.starts_at).isoformat(), 'ends_at': _aware(row.ends_at).isoformat(),
+            'language': row.language,
+        } for row, adv in rows]}
 
 @router.post('/campaigns', status_code=201)
 def create_campaign(payload: CampaignPayload, request: Request, admin=Depends(require_permission(MANAGE))):
@@ -282,11 +379,11 @@ def create_campaign(payload: CampaignPayload, request: Request, admin=Depends(re
     v = payload.model_dump()
     v.update(reward_nano=int(payload.reward_nano), price_nano=int(payload.price_nano), budget_nano=0, spent_nano=0, status='draft')
     with SessionLocal.begin() as db:
-        _row(db, Advertiser, payload.advertiser_id)
+        adv = _row(db, Advertiser, payload.advertiser_id)
         x = AdCampaign(id=_id('ad'), **v)
         db.add(x)
         db.flush()
-        r = _campaign(x, _now())
+        r = _campaign(x, _now(), advertiser=adv)
         _audit(db, admin, request, 'ad_campaign', x.id, 'create', MANAGE, after=r)
         return r
 
@@ -311,13 +408,13 @@ def update_campaign(row_id: str, payload: CampaignPayload, request: Request, adm
             occupied = db.scalar(select(func.count()).select_from(AdSession).where(AdSession.campaign_id == row_id, (AdSession.status == 'completed') | (AdSession.status == 'reserved') & (AdSession.expires_at > now))) or 0
             if occupied > payload.campaign_limit:
                 raise HTTPException(409, 'Квота меньше числа завершений и резервов')
-        _row(db, Advertiser, payload.advertiser_id)
+        adv = _row(db, Advertiser, payload.advertiser_id)
         held = reserved_amount(db, x.id, now)
-        b = _campaign(x, now, held)
+        b = _campaign(x, now, held, adv)
         for k, val in v.items():
             setattr(x, k, val)
         db.flush()
-        r = _campaign(x, now, held)
+        r = _campaign(x, now, held, adv)
         _audit(db, admin, request, 'ad_campaign', x.id, 'update', MANAGE, b, r)
         return r
 
@@ -332,13 +429,14 @@ def budget(row_id: str, payload: BudgetPayload, request: Request, admin=Depends(
             raise HTTPException(409, 'Бюджет меньше начислений и резервов')
         if x.status in ('completed', 'archived') or (x.status != 'draft' and now >= _aware(x.ends_at)):
             raise HTTPException(409, 'Кампания завершена')
-        before = _campaign(x, now, held)
+        adv = db.get(Advertiser, x.advertiser_id)
+        before = _campaign(x, now, held, adv)
         if new == x.budget_nano:
             return before
         db.add(AdBudgetChange(id=_id('ad-budget'), campaign_id=x.id, actor_id=admin.id, old_budget_nano=x.budget_nano, new_budget_nano=new))
         x.budget_nano = new
         db.flush()
-        result = _campaign(x, now, held)
+        result = _campaign(x, now, held, adv)
         _audit(db, admin, request, 'ad_campaign', x.id, 'budget', BUDGET, before, result)
         return result
 
@@ -354,7 +452,8 @@ def status(row_id: str, payload: StatusPayload, request: Request, admin=Depends(
         x = _row(db, AdCampaign, row_id, True)
         now = _now()
         held = reserved_amount(db, x.id, now)
-        before = _campaign(x, now, held)
+        adv = db.get(Advertiser, x.advertiser_id)
+        before = _campaign(x, now, held, adv)
         if payload.action == 'publish' and x.status in ('draft', 'paused') and (now < _aware(x.ends_at)):
             if x.reward_nano > x.budget_nano - x.spent_nano - held:
                 raise HTTPException(409, 'Недостаточно бюджета для первого показа')
@@ -370,10 +469,12 @@ def status(row_id: str, payload: StatusPayload, request: Request, admin=Depends(
                 x.ends_at = now
         elif payload.action == 'archive' and (x.status in ('draft', 'completed') or (x.status in ('scheduled', 'active', 'paused') and now >= _aware(x.ends_at))):
             x.status = 'archived'
+        elif payload.action == 'restore' and x.status == 'archived':
+            x.status = 'draft'
         else:
             raise HTTPException(409, 'Переход статуса недоступен')
         db.flush()
-        result = _campaign(x, now, held)
+        result = _campaign(x, now, held, adv)
         _audit(db, admin, request, 'ad_campaign', x.id, 'status.' + payload.action, MANAGE, before, result)
         return result
 

@@ -96,7 +96,7 @@ def enqueue_scheduled(db, now):
         else:
             campaign = db.get(AdCampaign, sub.campaign_id)
         recipient = db.get(AdReportRecipient, sub.recipient_id)
-        if (not campaign or campaign.status == 'draft' or not recipient or recipient.revoked_at is not None
+        if (not campaign or campaign.status in {'draft', 'archived'} or not recipient or recipient.revoked_at is not None
                 or recipient.advertiser_id != campaign.advertiser_id):
             continue
         opens, closes = utc(campaign.starts_at), utc(campaign.ends_at)
@@ -196,6 +196,8 @@ def _delivery_target(db, job):
     if (not recipient or recipient.revoked_at or not campaign or recipient.advertiser_id != campaign.advertiser_id
             or not chat or not chat.notifications_enabled or (job.subscription_id and (not subscription or not subscription.enabled))):
         raise DeliveryFailure('failed', 'recipient_not_authorized')
+    if campaign.status == 'archived':
+        raise DeliveryFailure('failed', 'campaign_archived')
     return campaign, chat_id
 
 
