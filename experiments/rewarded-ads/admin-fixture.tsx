@@ -4,21 +4,34 @@ import '../../src/AdminApp.css'
 
 const advertiser = { id: 'fixture-advertiser', name: 'Тестовый рекламодатель', contact_name: null, telegram_contact: null }
 const campaign = {
-  id: 'fixture-campaign', advertiser_id: advertiser.id, name: 'Тестовая кампания',
+  id: 'fixture-campaign', advertiser_id: advertiser.id, advertiser_name: advertiser.name,
+  advertiser_telegram_contact: advertiser.telegram_contact, name: 'Тестовая кампания',
   starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
   placements: ['earn_root'], language: 'ru', countries: null, required: false, media_type: 'image',
   media_url: 'https://example.invalid/image.png', click_url: null, completion_mode: 'view', view_seconds: 5,
   reward_nano: '0', price_nano: '0', payment_received: false, cooldown_seconds: 0, player_limit: 1,
   status: 'draft', display_status: 'draft', budget_nano: '0', spent_nano: '0', reserved_nano: '0', available_nano: '0',
 }
+const campaignOption = {
+  id: campaign.id, name: campaign.name, advertiser_id: campaign.advertiser_id,
+  advertiser_name: campaign.advertiser_name, advertiser_telegram_contact: campaign.advertiser_telegram_contact,
+  status: campaign.status, display_status: campaign.display_status,
+  starts_at: campaign.starts_at, ends_at: campaign.ends_at, language: campaign.language,
+}
+const page = (items: unknown[]) => ({ items, total: items.length, limit: 25, offset: 0 })
 window.fetch = async (input, init) => {
   const url = new URL(String(input), window.location.origin)
   if (url.origin !== window.location.origin || (init?.method && init.method !== 'GET')) throw new Error('Writes and external requests are disabled')
   const routes: Record<string, unknown> = {
     '/access': { read: true, manage: true, reports: true, budget: true },
-    '/advertisers': [advertiser], '/campaigns': [campaign],
+    '/countries': { items: ['RU', 'US'] },
+    '/advertisers': page([advertiser]), '/campaigns': page([campaign]),
+    '/campaigns/options': page([campaignOption]),
+    '/campaigns/fixture-campaign': campaign,
     '/campaigns/fixture-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
     '/campaigns/fixture-campaign/budget-history': [],
+    '/reports/advertisers/fixture-advertiser/recipients': [],
+    '/reports/fixture-campaign/deliveries': [], '/reports/fixture-campaign/subscriptions': [],
   }
   const prefix = '/api/v1/admin/ads'
   const data = url.pathname.startsWith(prefix) ? routes[url.pathname.slice(prefix.length)] : undefined
@@ -40,7 +53,18 @@ async function verify() {
     require(tab!.getAttribute('aria-pressed') === 'true', `Inactive tab ${label}`)
   }
   await choose('Кампании')
+  const campaignRow = [...document.querySelectorAll<HTMLElement>('.ads-row')].find(row =>
+    row.getClientRects().length > 0 && row.textContent?.includes('Тестовая кампания'))
+  require(campaignRow, 'Campaign row is missing or hidden')
   require(visible('[name=starts_at]') && !visible('[name=contact_name]'), 'Campaign layout mixes advertiser fields')
+  const search = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[placeholder="Название, рекламодатель или ID"]')]
+    .find(input => input.getClientRects().length > 0)
+  require(search, 'Missing campaign search input')
+  const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  setInput.call(search, 'test')
+  search.dispatchEvent(new Event('input', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 500))
+  require(document.body.innerText.includes('Найдено: Тестовая кампания'), 'Campaign search result is not shown')
   const draft = document.querySelector<HTMLInputElement>('.ads-admin input[name=name]:not([value])')
   const campaignName = document.querySelector<HTMLInputElement>('.ads-admin form input[name=starts_at]')?.closest('form')?.querySelector<HTMLInputElement>('input[name=name]') ?? draft
   require(campaignName, 'Missing campaign name field')
@@ -54,6 +78,12 @@ async function verify() {
   picker!.value = 'fixture-campaign'
   picker!.dispatchEvent(new Event('change', { bubbles: true }))
   await choose('Отчёты')
+  const reportSelect = [...document.querySelectorAll<HTMLSelectElement>('.ads-admin select:not([name])')]
+    .find(select => select.getClientRects().length > 0)
+  require(reportSelect, 'Missing report campaign picker')
+  reportSelect.value = 'fixture-campaign'
+  reportSelect.dispatchEvent(new Event('change', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 60))
   require(visible('[name=recipient_id]') && !visible('[name=starts_at]'), 'Report view mixes campaign fields')
   document.documentElement.dataset.adminSmoke = 'passed'
 }

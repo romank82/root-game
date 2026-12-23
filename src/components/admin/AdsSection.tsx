@@ -224,14 +224,24 @@ export function AdsSection() {
   const reportOptionsWithSelected = reportCampaign && !reportOptions.some(option => option.id === reportCampaign.id)
     ? [reportCampaign, ...reportOptions]
     : reportOptions
-  const campaignOptionsWithSelected = selected && !campaignOptions.some(option => option.id === selected.id)
-    ? [{
-        id: selected.id, name: selected.name, advertiser_id: selected.advertiser_id,
-        advertiser_name: selected.advertiser_name, advertiser_telegram_contact: selected.advertiser_telegram_contact,
-        status: selected.status, display_status: selected.display_status,
-        starts_at: selected.starts_at, ends_at: selected.ends_at, language: selected.language,
-      }, ...campaignOptions]
-    : campaignOptions
+  const currentCampaignOptions: CampaignOption[] = campaigns.map(row => ({
+    id: row.id, name: row.name, advertiser_id: row.advertiser_id,
+    advertiser_name: row.advertiser_name, advertiser_telegram_contact: row.advertiser_telegram_contact,
+    status: row.status, display_status: row.display_status,
+    starts_at: row.starts_at, ends_at: row.ends_at, language: row.language,
+  }))
+  const campaignOptionMap = new Map<string, CampaignOption>()
+  for (const option of [
+    ...(selected ? [{
+      id: selected.id, name: selected.name, advertiser_id: selected.advertiser_id,
+      advertiser_name: selected.advertiser_name, advertiser_telegram_contact: selected.advertiser_telegram_contact,
+      status: selected.status, display_status: selected.display_status,
+      starts_at: selected.starts_at, ends_at: selected.ends_at, language: selected.language,
+    }] : []),
+    ...campaignOptions,
+    ...currentCampaignOptions,
+  ]) campaignOptionMap.set(option.id, option)
+  const campaignOptionsWithSelected = Array.from(campaignOptionMap.values())
   const availableCountries = Array.from(new Set([...countryCodes, ...selectedCountries]))
   const countryFilter = countrySearch.trim().toLowerCase()
   const filteredCountries = availableCountries.filter(code => !countryFilter
@@ -578,6 +588,7 @@ export function AdsSection() {
         </div>
         {campaignsLoading && <p className="ads-hint">Загрузка…</p>}
         {!campaignsLoading && campaigns.length === 0 && <p className="ads-hint">Кампании не найдены.</p>}
+        {campaigns.length > 0 && <p className="ads-hint" role="status">Найдено: {campaigns.map(row => row.name).join('; ')}</p>}
         <Pagination offset={campaignOffset} limit={PAGE_LIMIT} total={campaignsTotal} busy={busy || campaignsLoading} onChange={setCampaignOffset} />
 
         <form className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
