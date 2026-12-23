@@ -511,6 +511,15 @@ class MissionEngineAcceptTests(unittest.TestCase):
             with patch.object(ads, '_now', side_effect=[tick, tick + timedelta(seconds=1)]):
                 for _ in range(2):
                     self.assertEqual(client.post(f'{path}/sessions/{sid}/progress', json={'visible': True}).status_code, 200)
+            # Losing permission to credit must leave the paid view reserved,
+            # not silently complete it without transferring the advertised reward.
+            with patch.dict(os.environ, {'REWARDED_ADS_ALLOW_CREDITS': '0'}):
+                refused = client.post(f'{path}/sessions/{sid}/complete')
+                self.assertEqual(refused.status_code, 503, refused.text)
+                with self.SessionLocal() as db:
+                    self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved + reward))
+                    self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 0)
+                    self.assertIsNone(db.scalar(select(WalletTransaction.id).where(WalletTransaction.wallet_id == campaign_id)))
             for _ in range(2):
                 complete = client.post(f'{path}/sessions/{sid}/complete')
                 self.assertEqual(complete.status_code, 200, complete.text)

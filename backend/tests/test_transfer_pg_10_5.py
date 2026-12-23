@@ -513,11 +513,11 @@ class TransferPg105Tests(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 422)
         self.assertEqual(self._root_balance(p_mm), 1000)
 
-        # 6. earned < 50 -> 403 (seed не mission_reward => earned=0)
+        # 6. Рекламный ROOT увеличивает баланс, но не даёт earned по миссиям.
         with self.SessionLocal.begin() as session:
             self._ensure_cms_settings(session)
             p_er = self._make_player(session, "earned-sender")
-            self._seed_wallet(session, p_er, 10, reference_type="test_seed")
+            self._seed_wallet(session, p_er, 100, reference_type="ad_reward")
             self._seed_gas_wallet(session, p_er)
             p_er_r = self._make_player(session, "earned-recipient")
             self._seed_wallet(session, p_er_r, 0)
@@ -525,7 +525,7 @@ class TransferPg105Tests(unittest.TestCase):
             with self.assertRaises(MissionEngineError) as ctx:
                 transfer_root(session, p_er, p_er_r, 10, "req-earned")
             self.assertEqual(ctx.exception.status_code, 403)
-        self.assertEqual(self._root_balance(p_er), 10)
+        self.assertEqual(self._root_balance(p_er), 100)
 
         # 7. баланс < amount -> 409
         with self.SessionLocal.begin() as session:
