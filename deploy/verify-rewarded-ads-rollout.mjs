@@ -17,6 +17,10 @@ async function main() {
   if (!game.ok) throw new Error(`Game entry failed: HTTP ${game.status}`)
   const asset = (await game.text()).match(/<script\b[^>]*\bsrc=["'](\/game\/assets\/[\w.-]+\.js)["']/i)?.[1]
   if (!asset) throw new Error('Game JavaScript asset not found')
+  const expectedAsset = process.argv[3]
+  if (expectedAsset && asset !== expectedAsset) {
+    throw new Error(`Published bundle ${asset}; expected ${expectedAsset}. Recent rollout is not verified.`)
+  }
   const script = await get(asset)
   if (!script.ok) throw new Error(`Game JavaScript failed: HTTP ${script.status}`)
   const hasAds = (await script.text()).includes('/api/v1/ads/')
