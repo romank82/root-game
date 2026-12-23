@@ -371,6 +371,16 @@ def campaign_options(q: str = Query('', max_length=200), _: AdminUser=Depends(re
             'language': row.language,
         } for row, adv in rows]}
 
+@router.get('/campaigns/{row_id}')
+def campaign(row_id: str, _: AdminUser=Depends(require_permission(READ))):
+    with SessionLocal() as db:
+        x = _row(db, AdCampaign, row_id)
+        adv = db.get(Advertiser, x.advertiser_id)
+        now = _now()
+        held = reserved_amount(db, x.id, now)
+        return _campaign(x, now, held, adv)
+
+
 @router.post('/campaigns', status_code=201)
 def create_campaign(payload: CampaignPayload, request: Request, admin=Depends(require_permission(MANAGE))):
     if int(payload.reward_nano) or int(payload.price_nano) or payload.payment_received:

@@ -83,6 +83,13 @@ class AdminAdsTests(TestCase):
                 self.assertEqual(self.client.patch(route, json={'credits_enabled': True}).status_code, 409)
                 self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
 
+    def test_single_campaign_can_be_loaded_for_the_admin_selector(self):
+        campaign = self.client.post(self.prefix + '/campaigns', json=self.payload | {'name': 'Selected campaign'}).json()
+        loaded = self.client.get(self.prefix + '/campaigns/' + campaign['id'])
+        self.assertEqual(loaded.status_code, 200, loaded.text)
+        self.assertEqual(loaded.json()['name'], 'Selected campaign')
+        self.assertEqual(loaded.json()['advertiser_name'], 'Acme')
+        self.assertIn('starts_at', loaded.json())
     def test_campaign_search_pagination_and_archive_restore(self):
         second = self.client.post(self.prefix + '/advertisers', json={'name': 'Other'}).json()
         first_campaign = self.client.post(self.prefix + '/campaigns', json=self.payload | {'name': 'Alpha launch'}).json()

@@ -184,6 +184,7 @@ export function AdsSection() {
   const [reportOptions, setReportOptions] = useState<CampaignOption[]>([])
   const [reportCampaign, setReportCampaign] = useState<CampaignOption | null>(null)
   const [reportOptionsVersion, setReportOptionsVersion] = useState(0)
+  const [campaignOptions, setCampaignOptions] = useState<CampaignOption[]>([])
 
   const [countryCodes, setCountryCodes] = useState<string[]>([])
   const [selectedCountries, setSelectedCountries] = useState<string[]>([])
@@ -223,6 +224,14 @@ export function AdsSection() {
   const reportOptionsWithSelected = reportCampaign && !reportOptions.some(option => option.id === reportCampaign.id)
     ? [reportCampaign, ...reportOptions]
     : reportOptions
+  const campaignOptionsWithSelected = selected && !campaignOptions.some(option => option.id === selected.id)
+    ? [{
+        id: selected.id, name: selected.name, advertiser_id: selected.advertiser_id,
+        advertiser_name: selected.advertiser_name, advertiser_telegram_contact: selected.advertiser_telegram_contact,
+        status: selected.status, display_status: selected.display_status,
+        starts_at: selected.starts_at, ends_at: selected.ends_at, language: selected.language,
+      }, ...campaignOptions]
+    : campaignOptions
   const availableCountries = Array.from(new Set([...countryCodes, ...selectedCountries]))
   const countryFilter = countrySearch.trim().toLowerCase()
   const filteredCountries = availableCountries.filter(code => !countryFilter
@@ -326,6 +335,15 @@ export function AdsSection() {
   }, [access?.reports, debouncedReportQuery, reportOptionsVersion])
 
   useEffect(() => {
+    if (!access?.read) return
+    let active = true
+    load<{ items: CampaignOption[] }>('/campaigns/options')
+      .then(result => { if (active) setCampaignOptions(result.items) })
+      .catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [access?.read, campaignsVersion])
+
+  useEffect(() => {
     setStartsLocal(selected ? utcToLocalInput(selected.starts_at) : '')
     setEndsLocal(selected ? utcToLocalInput(selected.ends_at) : '')
     setSelectedCountries(selected?.countries ?? [])
@@ -360,6 +378,17 @@ export function AdsSection() {
     setCountrySearch('')
     setFormAdvertiserQuery('')
     setSelectedCampaign(row)
+  }
+  function selectCampaignFromList(id: string) {
+    if (!id) {
+      openNewCampaign()
+      return
+    }
+    if (selected?.id === id) return
+    void perform(async () => {
+      const row = await load<Campaign>(`/campaigns/${id}`)
+      chooseCampaign(row)
+    })
   }
   function openNewCampaign() {
     setSelectedCampaign(null)
@@ -520,6 +549,12 @@ export function AdsSection() {
         <h3>Кампании</h3>
         <p className="ads-hint">Расписание показано в вашем местном времени: {timeZoneLabel}.</p>
         <div className="ads-filters">
+          <label>Кампания (все неархивные)
+            <select value={selected?.id ?? ''} disabled={busy} onChange={event => selectCampaignFromList(event.target.value)}>
+              <option value="">Выберите кампанию из списка…</option>
+              {campaignOptionsWithSelected.map(option => <option key={option.id} value={option.id}>{option.name} · {stages[option.display_status] ?? option.display_status} — {option.advertiser_name}</option>)}
+            </select>
+          </label>
           <label>Поиск кампании <input value={campaignQuery} onChange={event => { setCampaignQuery(event.target.value); setCampaignOffset(0) }} placeholder="Название, рекламодатель или ID" /></label>
           <label>Статус <select value={campaignStatus} onChange={event => { setCampaignStatus(event.target.value); setCampaignOffset(0) }}>
             <option value="">Все</option>
@@ -674,7 +709,7 @@ export function AdsSection() {
           <h3>Отчёты</h3>
           <div className="ads-filters">
             <label>Поиск кампании для отчёта <input value={reportQuery} onChange={event => setReportQuery(event.target.value)} placeholder="Название или рекламодатель" /></label>
-            <label>Кампания <select value={reportCampaign?.id ?? ''} onChange={event => selectReportCampaign(event.target.value)}>
+            <label>Кампания (все неархивные) <select value={reportCampaign?.id ?? ''} onChange={event => selectReportCampaign(event.target.value)}>
               <option value="">Выберите кампанию</option>
               {reportOptionsWithSelected.map(option => <option key={option.id} value={option.id}>{option.name} · {stages[option.display_status] ?? option.display_status} — {option.advertiser_name}</option>)}
             </select></label>
