@@ -19,16 +19,43 @@ const campaignOption = {
   starts_at: campaign.starts_at, ends_at: campaign.ends_at, language: campaign.language,
 }
 const page = (items: unknown[]) => ({ items, total: items.length, limit: 25, offset: 0 })
-const archivedCampaign = { ...campaign, id: 'fixture-archived-campaign', name: 'Архивная кампания', status: 'archived', display_status: 'archived' }
+const archivedCampaign = {
+  ...campaign, id: 'fixture-archived-campaign', name: 'Архивная кампания',
+  starts_at: '2026-11-01T00:00:00Z', ends_at: '2026-12-20T00:00:00Z',
+  status: 'archived', display_status: 'archived',
+}
+let archivedState = { ...archivedCampaign }
 window.fetch = async (input, init) => {
   const url = new URL(String(input), window.location.origin)
-  if (url.origin !== window.location.origin || (init?.method && init.method !== 'GET')) throw new Error('Writes and external requests are disabled')
+  const method = (init?.method ?? 'GET').toUpperCase()
+  if (url.origin !== window.location.origin) throw new Error('External requests are disabled')
   const prefix = '/api/v1/admin/ads'
   const path = url.pathname.slice(prefix.length)
+  if (method !== 'GET') {
+    const target = '/campaigns/fixture-archived-campaign'
+    if (path === target && method === 'PUT') {
+      const body = JSON.parse(String(init?.body))
+      archivedState = { ...archivedState, ...body, updated_at: new Date().toISOString() }
+      document.documentElement.dataset.fixtureArchivedSaved = `${archivedState.starts_at}|${archivedState.ends_at}`
+      return Response.json(archivedState)
+    }
+    if (path === target + '/status' && method === 'POST') {
+      const action = JSON.parse(String(init?.body)).action
+      if (action === 'restore' && archivedState.status === 'archived') {
+        archivedState = { ...archivedState, status: 'draft', display_status: 'draft' }
+      } else if (action === 'publish' && archivedState.status === 'draft' && new Date(archivedState.ends_at) > new Date()) {
+        archivedState = { ...archivedState, status: 'scheduled', display_status: 'scheduled' }
+      } else {
+        return Response.json({ detail: 'Переход статуса недоступен' }, { status: 409 })
+      }
+      return Response.json(archivedState)
+    }
+    throw new Error('Writes and external requests are disabled')
+  }
   if (path === '/campaigns') {
     const archived = url.searchParams.get('archived') === 'true'
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
-    const rows = (archived ? [archivedCampaign] : [campaign]).filter(row => !q
+    const rows = (archived ? (archivedState.status === 'archived' ? [archivedState] : []) : [campaign]).filter(row => !q
       || row.name.toLowerCase().includes(q) || row.advertiser_name.toLowerCase().includes(q) || row.id.toLowerCase().includes(q))
     return Response.json(page(rows))
   }
@@ -41,6 +68,7 @@ window.fetch = async (input, init) => {
     '/campaigns/fixture-campaign': campaign,
     '/campaigns/fixture-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
     '/campaigns/fixture-campaign/budget-history': [],
+    '/campaigns/fixture-archived-campaign': archivedState,
     '/campaigns/fixture-archived-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
     '/campaigns/fixture-archived-campaign/budget-history': [],
     '/reports/advertisers/fixture-advertiser/recipients': [],
@@ -53,6 +81,7 @@ window.fetch = async (input, init) => {
 createRoot(document.getElementById('root')!).render(<div className="admin-shell"><AdsSection /></div>)
 
 async function verify() {
+  window.confirm = () => true
   const until = performance.now() + 5000
   while (!document.querySelector('.ads-nav') && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 25))
   const visible = (selector: string) => Boolean(document.querySelector<HTMLElement>(selector)?.getClientRects().length)
@@ -133,6 +162,26 @@ async function verify() {
   const openedArchiveName = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[name=name]')].find(input => input.getClientRects().length > 0)
   require(openedArchiveName?.value === 'Архивная кампания', 'Archived campaign was not opened in the campaign editor')
   require([...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')].some(button => button.getClientRects().length > 0 && button.textContent === 'Восстановить из архива'), 'Open archived campaign has no restore action')
+  const restore = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')].find(button => button.getClientRects().length > 0 && button.textContent === 'Восстановить из архива')
+  restore!.click()
+  await new Promise(resolve => setTimeout(resolve, 80))
+  const setDate = (name: string, value: string) => {
+    const input = [...document.querySelectorAll<HTMLInputElement>(`.ads-admin input[name=${name}]`)].find(item => item.getClientRects().length > 0)
+    require(input, `Missing date field ${name}`)
+    setInput.call(input, value)
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  // Restored campaign still has the old expired ending. Edit only the form,
+  // then publish directly: the click must persist the new dates first.
+  setDate('starts_at', '2027-01-01T12:00')
+  setDate('ends_at', '2027-01-02T12:00')
+  const publish = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')].find(button => button.getClientRects().length > 0 && button.textContent === 'Опубликовать / возобновить')
+  require(publish, 'Restored draft has no publish action')
+  require(!publish!.disabled, 'Publish is disabled for a future-dated restored campaign')
+  publish!.click()
+  await new Promise(resolve => setTimeout(resolve, 120))
+  require([...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')].some(button => button.getClientRects().length > 0 && button.textContent === 'Приостановить'), 'Publish without a separate Save did not schedule the restored campaign')
+  require(document.documentElement.dataset.fixtureArchivedSaved?.includes('2027-01-01') && document.documentElement.dataset.fixtureArchivedSaved?.includes('2027-01-02'), 'Publish did not persist the edited dates before changing status')
   document.documentElement.dataset.adminSmoke = 'passed'
 }
 void verify().catch(error => { document.documentElement.dataset.adminSmoke = String(error) })

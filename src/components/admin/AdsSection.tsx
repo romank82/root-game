@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './AdsSection.css'
 
@@ -206,6 +206,7 @@ export function AdsSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const campaignFormRef = useRef<HTMLFormElement>(null)
 
   const debouncedAdvertiserQuery = useDebounced(advertiserQuery)
   const debouncedCampaignQuery = useDebounced(campaignQuery)
@@ -220,7 +221,7 @@ export function AdsSection() {
   const hasReserved = selected ? BigInt(selected.reserved_nano) > 0n : false
   const publishCandidate = Boolean(selected && ['draft', 'paused'].includes(selected.status))
   const publishShortfall = publishCandidate && selected ? BigInt(selected.reward_nano) - BigInt(selected.available_nano) : 0n
-  const publishBlocked = publishCandidate && (ended || publishShortfall > 0n)
+  const publishBlocked = publishCandidate && publishShortfall > 0n
   const canArchiveSelected = Boolean(selected && !hasReserved && (
     ['draft', 'completed'].includes(selected.status)
     || (ended && ['active', 'scheduled', 'paused'].includes(selected.status))
@@ -479,29 +480,55 @@ export function AdsSection() {
     })
   }
 
-  function saveCampaign(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const form = new FormData(event.currentTarget)
+  function campaignPayload(form: FormData, editing: Campaign | null) {
     const text = (key: string) => String(form.get(key) ?? '').trim()
     const opt = (key: string) => text(key) ? Number(text(key)) : null
+    const startsAt = localInputToUtc(text('starts_at'))
+    const endsAt = localInputToUtc(text('ends_at'))
+    if (new Date(startsAt) >= new Date(endsAt)) throw new Error('Окончание должно быть позже начала')
+    return {
+      name: text('name'), advertiser_id: text('advertiser_id'), starts_at: startsAt, ends_at: endsAt,
+      language: text('language'), placements: selectedPlacements, countries: selectedCountries.length ? selectedCountries.map(code => code.toUpperCase()) : null,
+      media_type: mediaType, media_url: mediaUrl, click_url: text('click_url') || null, completion_mode: text('completion_mode'),
+      required: requiredPlacement && selectedPlacements.some(placement => placement !== 'earn_root'), view_seconds: text('completion_mode') === 'click' ? 0 : Number(text('view_seconds')),
+      reward_nano: access?.budget ? asNano(text('reward')) : editing?.reward_nano ?? '0',
+      price_nano: access?.budget ? asNano(text('price')) : editing?.price_nano ?? '0',
+      payment_received: access?.budget ? form.has('payment_received') : editing?.payment_received ?? false,
+      player_limit: opt('player_limit'), period_limit: opt('period_limit'), period_seconds: opt('period_seconds'), campaign_limit: opt('campaign_limit'), cooldown_seconds: Number(text('cooldown_seconds')),
+    }
+  }
+
+  function saveCampaign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = new FormData(event.currentTarget)
     const editing = selected
     void perform(async () => {
-      const startsAt = localInputToUtc(text('starts_at'))
-      const endsAt = localInputToUtc(text('ends_at'))
-      if (new Date(startsAt) >= new Date(endsAt)) throw new Error('Окончание должно быть позже начала')
-      const result: Campaign = await send('/campaigns' + (editing ? `/${editing.id}` : ''), editing ? 'PUT' : 'POST', {
-        name: text('name'), advertiser_id: text('advertiser_id'), starts_at: startsAt, ends_at: endsAt,
-        language: text('language'), placements: selectedPlacements, countries: selectedCountries.length ? selectedCountries.map(code => code.toUpperCase()) : null,
-        media_type: mediaType, media_url: mediaUrl, click_url: text('click_url') || null, completion_mode: text('completion_mode'),
-        required: requiredPlacement && selectedPlacements.some(placement => placement !== 'earn_root'), view_seconds: text('completion_mode') === 'click' ? 0 : Number(text('view_seconds')),
-        reward_nano: access?.budget ? asNano(text('reward')) : editing?.reward_nano ?? '0',
-        price_nano: access?.budget ? asNano(text('price')) : editing?.price_nano ?? '0',
-        payment_received: access?.budget ? form.has('payment_received') : editing?.payment_received ?? false,
-        player_limit: opt('player_limit'), period_limit: opt('period_limit'), period_seconds: opt('period_seconds'), campaign_limit: opt('campaign_limit'), cooldown_seconds: Number(text('cooldown_seconds')),
-      })
+      const result: Campaign = await send('/campaigns' + (editing ? `/${editing.id}` : ''), editing ? 'PUT' : 'POST', campaignPayload(form, editing))
       setSelectedCampaign(result)
       setCampaignsVersion(value => value + 1)
       setReportOptionsVersion(value => value + 1)
       setNotice('Кампания сохранена')
+    })
+  }
+
+  function publishCampaign() {
+    const editing = selected
+    if (!editing || !['draft', 'paused'].includes(editing.status)) return
+    if (!window.confirm(`Опубликовать / возобновить: «${editing.name}»?`)) return
+    const form = campaignFormRef.current ? new FormData(campaignFormRef.current) : null
+    void perform(async () => {
+      if (form) {
+        // Publish works with persisted dates and limits. Save the form first so
+        // a freshly edited schedule is not ignored by the status endpoint.
+        const saved: Campaign = await send(`/campaigns/${editing.id}`, 'PUT', campaignPayload(form, editing))
+        setSelectedCampaign(saved)
+        setCampaignsVersion(value => value + 1)
+        setReportOptionsVersion(value => value + 1)
+      }
+      const result: Campaign = await send(`/campaigns/${editing.id}/status`, 'POST', { action: 'publish' })
+      setCampaignsVersion(value => value + 1)
+      setReportOptionsVersion(value => value + 1)
+      setSelectedCampaign(result)
+      setNotice('Статус кампании обновлён.')
     })
   }
 
@@ -635,7 +662,7 @@ export function AdsSection() {
 
         <Pagination offset={campaignOffset} limit={PAGE_LIMIT} total={campaignsTotal} busy={busy || campaignsLoading} onChange={setCampaignOffset} />
 
-        <form className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
+        <form ref={campaignFormRef} className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
           <fieldset className="ads-group" disabled={busy || !canEdit}><legend>Кампания и расписание</legend>
             <p className="ads-hint ads-span">Часовой пояс: {timeZoneLabel}. Время в полях — местное; сервер хранит его в UTC.</p>
             <label>Название <input name="name" defaultValue={selected?.name} required maxLength={200} /></label>
@@ -734,9 +761,9 @@ export function AdsSection() {
           {access.budget && !ended && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
           {access.manage && <>
             {error && <p role="alert" className="ads-hint ads-span">{error}</p>}
-            {publishCandidate && ended && <p className="ads-hint ads-span">Кампания уже завершилась по расписанию. Измените дату окончания в форме выше и сохраните условия.</p>}
+            {publishCandidate && ended && <p className="ads-hint ads-span">Сохранённое окончание кампании уже прошло. Измените дату окончания в форме — при публикации она сохранится автоматически.</p>}
             {publishCandidate && !ended && publishShortfall > 0n && <p className="ads-hint ads-span">Для публикации не хватает {rootAmount(publishShortfall.toString())} ROOT бюджета. Увеличьте бюджет кампании выше.</p>}
-            {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy || publishBlocked} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
+            {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy || publishBlocked} onClick={publishCampaign}>Опубликовать / возобновить</button>}
             {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
             {['active', 'paused', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('complete')}>Завершить</button>}
             {selected.status === 'archived' && <button type="button" disabled={busy} onClick={() => restoreCampaign(selected)}>Восстановить из архива</button>}
