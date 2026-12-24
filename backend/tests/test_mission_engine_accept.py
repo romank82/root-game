@@ -98,6 +98,10 @@ class MissionEngineAcceptTests(unittest.TestCase):
         cls._temporary_directory.cleanup()
 
     # ---- Fixtures и хелперы -------------------------------------------
+    def _mark_ad_media_loaded(self, player_id, campaign_id):
+        from app.rewarded_ads_service import mark_offer_media_loaded
+        with self.SessionLocal.begin() as db:
+            mark_offer_media_loaded(db, player_id=player_id, campaign_id=campaign_id)
     def _fixture(
         self,
         *,
@@ -388,6 +392,7 @@ class MissionEngineAcceptTests(unittest.TestCase):
             session_path = f"{api}/sessions/{reserve.json()['session_id']}"
             payload['ad_break_id'] = fresh_break
             from app import rewarded_ads_service as service
+            self._mark_ad_media_loaded(ids['player'], campaign_id)
             tick_at = datetime.now(timezone.utc)
             with patch.object(service, '_now', side_effect=[tick_at, tick_at + timedelta(seconds=1)]):
                 for _ in range(2):
@@ -452,6 +457,7 @@ class MissionEngineAcceptTests(unittest.TestCase):
             resumed = client.post(f'{api}/offers', json=query).json()
             self.assertEqual(resumed['session']['session_id'], session_id)
             session_path = f'{api}/sessions/{session_id}'
+            self._mark_ad_media_loaded(ids['player'], campaign_id)
             tick = datetime.now(timezone.utc)
             with patch.object(service, '_now', side_effect=[tick, tick + timedelta(seconds=1)]):
                 for _ in range(2):
@@ -507,6 +513,7 @@ class MissionEngineAcceptTests(unittest.TestCase):
             with self.SessionLocal() as db:
                 self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved + reward))
                 self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 0)
+            self._mark_ad_media_loaded(ids['player'], campaign_id)
             tick = datetime.now(timezone.utc)
             with patch.object(ads, '_now', side_effect=[tick, tick + timedelta(seconds=1)]):
                 for _ in range(2):

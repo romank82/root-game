@@ -79,6 +79,34 @@ class RewardedAdsAvailabilityTest(TestCase):
             self.assertEqual(admit.call_args.kwargs['action_key'], 'launch')
             self.assertEqual(admit.call_args.kwargs['player_id'], 'test-player')
 
+    def test_external_offer_media_uses_player_proxy(self):
+        external = {'campaign_id': 'c1', 'media_url': 'https://media.example/ad.png'}
+        managed = {'campaign_id': 'c2', 'media_url': '/api/v1/ads/media/' + 'a' * 32 + '.png'}
+        with patch.object(routes.policy, 'enabled', return_value=True):
+            for offer, expected in ((external, '/api/v1/ads/media-proxy/c1'), (managed, managed['media_url'])):
+                with self.subTest(media=expected), patch.object(routes, '_run', return_value={'event_id': 'break', 'offer': offer, 'session': None}):
+                    response = self.client.post('/api/v1/ads/offers', json={
+                        'placement': 'entry', 'event_id': 'break', 'language': 'ru',
+                    })
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['offer']['media_url'], expected)
+
+    def test_media_proxy_marks_and_redirects_external(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        session_local = MagicMock()
+        db = MagicMock()
+        session_local.begin.return_value.__enter__.return_value = db
+        db.get.return_value = SimpleNamespace(media_url='https://media.example/ad.png', media_type='image')
+        with patch.object(routes, 'SessionLocal', session_local), \
+             patch('app.rewarded_ads_media.validate_media_url'), \
+             patch.object(routes.ads, 'mark_offer_media_loaded') as mark:
+            response = self.client.get('/api/v1/ads/media-proxy/c1', follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['location'], 'https://media.example/ad.png')
+        self.assertIs(mark.call_args.args[0], db)
+        self.assertEqual(mark.call_args.kwargs, {'player_id': 'test-player', 'campaign_id': 'c1'})
     def test_session_media_route_marks_and_serves_managed_file(self):
         from unittest.mock import MagicMock
         from fastapi.responses import Response

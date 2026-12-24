@@ -296,17 +296,26 @@ def mark_media_loaded(db, *, player_id, ad_session_id, now=None):
         row.snapshot = {**row.snapshot, 'media_loaded_at': now.isoformat()}
     return url
 
+def mark_offer_media_loaded(db, *, player_id, campaign_id, now=None):
+    """Legacy offer-level media proxy: mark the player's active reservations."""
+    now = _now(now)
+    rows = db.scalars(select(AdSession).where(
+        AdSession.player_id == player_id, AdSession.campaign_id == campaign_id,
+        AdSession.status == 'reserved', AdSession.expires_at > now,
+    ).with_for_update()).all()
+    for row in rows:
+        if not row.snapshot.get('media_loaded_at'):
+            row.snapshot = {**row.snapshot, 'media_loaded_at': now.isoformat()}
+
 def progress(db, *, player_id, ad_session_id, visible, playing=False, position_seconds=None, ended=False, now=None):
     row = _session(db, player_id, ad_session_id)
     now = _now(now)
     _expire(row, now)
     if row.status != 'reserved':
         return row
-    # Managed media must be requested through the session-bound URL (or the
-    # cookie-compatible public media endpoint) before time can be credited.
-    # External-host media stays on the legacy path until all clients use the
-    # playback URL.
-    if row.snapshot.get('media_url', '').startswith(MEDIA_PREFIX) and not row.snapshot.get('media_loaded_at'):
+    # Time is credited only after the server observed a media request for this
+    # session (managed delivery, session playback URL, or the legacy offer proxy).
+    if not row.snapshot.get('media_loaded_at'):
         raise AdsError('Сначала загрузите материал рекламы')
     if visible and row.impression_at is None:
         row.impression_at = now

@@ -11,7 +11,7 @@ from app.rewarded_ads_context import (
     skip_for_break, start_for_break,
 )
 from app.rewarded_ads_context_models import AD_CONTEXT_TABLE, AdContextAction
-from app.rewarded_ads_models import AD_TABLES, AdCampaign, AdRewardPool, Advertiser
+from app.rewarded_ads_models import AD_TABLES, AdCampaign, AdRewardPool, AdSession, Advertiser
 from app.rewarded_ads_service import AdsError, cancel, complete, progress
 
 
@@ -49,6 +49,8 @@ class ContextAdsTests(TestCase):
 
     def finish(self, sid, now=NOW):
         with self.db() as db, db.begin():
+            row = db.get(AdSession, sid)
+            row.snapshot = {**row.snapshot, 'media_loaded_at': now.isoformat()}
             progress(db, player_id='p', ad_session_id=sid, visible=True, now=now)
         with self.db() as db, db.begin():
             later = now + timedelta(seconds=1)

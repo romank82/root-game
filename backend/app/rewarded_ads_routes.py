@@ -81,6 +81,17 @@ def _require_earn(placement):
         raise HTTPException(status_code=404, detail='Эта площадка рекламы отключена')
 
 
+def _playable_offer(result):
+    """Old clients use offer.media_url; external creatives go through us too."""
+    offer = result.get('offer') if isinstance(result, dict) else None
+    if not offer:
+        return result
+    media = offer.get('media_url') or ''
+    if media.startswith(MEDIA_PREFIX):
+        return result
+    return {**result, 'offer': {**offer, 'media_url': f'/api/v1/ads/media-proxy/{offer["campaign_id"]}'}}
+
+
 @router.get('/availability')
 @limiter.limit('30/minute', key_func=_ads_rate_key)
 def availability(request: Request, player_id: str = Depends(get_current_player_id)):
@@ -93,11 +104,11 @@ def availability(request: Request, player_id: str = Depends(get_current_player_i
 def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_current_player_id)):
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
-        return _run(context.offer_for_break, player_id=player_id, placement=payload.placement,
-                    break_id=payload.event_id, allow_credits=policy.allow_credits())
+        return _playable_offer(_run(context.offer_for_break, player_id=player_id, placement=payload.placement,
+                    break_id=payload.event_id, allow_credits=policy.allow_credits()))
     if payload.placement != 'earn_root' or not _earn_enabled():
         return {'event_id': payload.event_id, 'offer': None, 'session': None}
-    return _run(ads.offer, player_id=player_id, allow_credits=_allow_credits(), **payload.model_dump())
+    return _playable_offer(_run(ads.offer, player_id=player_id, allow_credits=_allow_credits(), **payload.model_dump()))
 
 
 @router.post('/skip')
@@ -131,6 +142,23 @@ def progress(request: Request, id: str, payload: ProgressPayload, player_id: str
     return _run(lambda db: ads.serialize_session(ads.progress(db, player_id=player_id,
         ad_session_id=id, **payload.model_dump())))
 
+
+@router.get('/media-proxy/{campaign_id}')
+def media_proxy(request: Request, campaign_id: str, player_id: str = Depends(get_current_player_id)):
+    from app.rewarded_ads_media import validate_media_url
+    from app.rewarded_ads_models import AdCampaign
+
+    with SessionLocal.begin() as db:
+        campaign = db.get(AdCampaign, campaign_id)
+        if campaign is None:
+            raise HTTPException(404, 'Материал рекламы недоступен')
+        try:
+            validate_media_url(campaign.media_url, campaign.media_type)
+        except ValueError as error:
+            raise HTTPException(404, 'Материал рекламы недоступен') from error
+        ads.mark_offer_media_loaded(db, player_id=player_id, campaign_id=campaign_id)
+        url = campaign.media_url
+    return RedirectResponse(url, status_code=302, headers={'Cache-Control': 'no-store'})
 
 @router.get('/sessions/{id}/media')
 def session_media(request: Request, id: str, player_id: str = Depends(get_current_player_id)):

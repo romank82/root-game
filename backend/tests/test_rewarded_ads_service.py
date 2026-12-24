@@ -65,6 +65,9 @@ class RewardedAdsServiceTests(TestCase):
 
     def progress(self, player, sid, seconds, **flags):
         with self.db() as db, db.begin():
+            row = db.get(AdSession, sid)
+            if row is not None and not row.snapshot.get('media_loaded_at'):
+                row.snapshot = {**row.snapshot, 'media_loaded_at': NOW.isoformat()}
             return service.serialize_session(service.progress(db, player_id=player, ad_session_id=sid,
                                  now=NOW + timedelta(seconds=seconds), **flags))
 
@@ -127,7 +130,8 @@ class RewardedAdsServiceTests(TestCase):
                 self.assertEqual(service.serialize_session(db.get(AdSession, sid))['playback_url'],
                                  f'/api/v1/ads/sessions/{sid}/media')
             with self.assertRaises(service.AdsError):
-                self.progress(player, sid, 0, visible=True)
+                with self.db() as db, db.begin():
+                    service.progress(db, player_id=player, ad_session_id=sid, visible=True, now=NOW)
             with self.db() as db, db.begin():
                 service.mark_media_loaded(db, player_id=player, ad_session_id=sid, now=NOW)
             self.assertTrue(self.progress(player, sid, 0, visible=True)['impression_recorded'])
