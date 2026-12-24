@@ -218,6 +218,9 @@ export function AdsSection() {
   const canEdit = Boolean(access?.manage && (!selected || ['draft', 'paused'].includes(selected.status)))
   const ended = selected ? new Date(selected.ends_at).getTime() <= Date.now() : false
   const hasReserved = selected ? BigInt(selected.reserved_nano) > 0n : false
+  const publishCandidate = Boolean(selected && ['draft', 'paused'].includes(selected.status))
+  const publishShortfall = publishCandidate && selected ? BigInt(selected.reward_nano) - BigInt(selected.available_nano) : 0n
+  const publishBlocked = publishCandidate && (ended || publishShortfall > 0n)
   const canArchiveSelected = Boolean(selected && !hasReserved && (
     ['draft', 'completed'].includes(selected.status)
     || (ended && ['active', 'scheduled', 'paused'].includes(selected.status))
@@ -730,7 +733,10 @@ export function AdsSection() {
           </dl>
           {access.budget && !ended && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
           {access.manage && <>
-            {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
+            {error && <p role="alert" className="ads-hint ads-span">{error}</p>}
+            {publishCandidate && ended && <p className="ads-hint ads-span">Кампания уже завершилась по расписанию. Измените дату окончания в форме выше и сохраните условия.</p>}
+            {publishCandidate && !ended && publishShortfall > 0n && <p className="ads-hint ads-span">Для публикации не хватает {rootAmount(publishShortfall.toString())} ROOT бюджета. Увеличьте бюджет кампании выше.</p>}
+            {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy || publishBlocked} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
             {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
             {['active', 'paused', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('complete')}>Завершить</button>}
             {selected.status === 'archived' && <button type="button" disabled={busy} onClick={() => restoreCampaign(selected)}>Восстановить из архива</button>}

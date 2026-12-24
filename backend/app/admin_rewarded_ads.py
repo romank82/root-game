@@ -481,9 +481,11 @@ def status(row_id: str, payload: StatusPayload, request: Request, admin=Depends(
         held = reserved_amount(db, x.id, now)
         adv = db.get(Advertiser, x.advertiser_id)
         before = _campaign(x, now, held, adv)
-        if payload.action == 'publish' and x.status in ('draft', 'paused') and (now < _aware(x.ends_at)):
+        if payload.action == 'publish' and x.status in ('draft', 'paused'):
+            if now >= _aware(x.ends_at):
+                raise HTTPException(409, 'Кампания уже завершилась по расписанию. Измените дату окончания и сохраните условия')
             if x.reward_nano > x.budget_nano - x.spent_nano - held:
-                raise HTTPException(409, 'Недостаточно бюджета для первого показа')
+                raise HTTPException(409, 'Недостаточно бюджета для первого показа. Увеличьте бюджет кампании')
             _media(x.media_url, x.media_type)
             x.status = 'scheduled' if now < _aware(x.starts_at) else 'active'
         elif payload.action == 'pause' and x.status in ('scheduled', 'active'):
