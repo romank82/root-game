@@ -124,6 +124,33 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.client.get(self.prefix + '/campaigns').json()['total'], 2)
         self.assertEqual(self.client.get(self.prefix + '/advertisers').json()['total'], 2)
 
+    def test_restored_archived_campaign_accepts_new_schedule_and_publishes(self):
+        campaign = self.client.post(self.prefix + '/campaigns', json=self.payload).json()
+        path = self.prefix + '/campaigns/' + campaign['id']
+        self.assertEqual(self.client.patch(path + '/budget', json={'budget_nano': '1000'}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'publish'}).json()['status'], 'active')
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'complete'}).json()['status'], 'completed')
+        now = datetime.now(timezone.utc)
+        with self.db.begin() as db:
+            db.add(AdSession(
+                id='ad-session-restored-history', campaign_id=campaign['id'], player_id='restored-player',
+                break_id='restored-break', placement='earn_root', language='ru', reward_nano=0,
+                status='completed', expires_at=now - timedelta(minutes=5), snapshot={},
+                created_at=now - timedelta(hours=1), completed_at=now - timedelta(minutes=30),
+            ))
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).json()['status'], 'archived')
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'restore'}).json()['status'], 'draft')
+        new_start = now + timedelta(days=1)
+        new_end = now + timedelta(days=2)
+        updated = self.client.put(path, json=self.payload | {
+            'starts_at': new_start.isoformat(), 'ends_at': new_end.isoformat(),
+        })
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(datetime.fromisoformat(updated.json()['starts_at']), new_start)
+        published = self.client.post(path + '/status', json={'action': 'publish'})
+        self.assertEqual(published.status_code, 200, published.text)
+        self.assertEqual(published.json()['status'], 'scheduled')
+        self.assertEqual(datetime.fromisoformat(published.json()['ends_at']), new_end)
     def test_archive_waits_for_live_reservations(self):
         campaign = self.client.post(self.prefix + '/campaigns', json=self.payload).json()
         path = self.prefix + '/campaigns/' + campaign['id']

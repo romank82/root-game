@@ -424,8 +424,13 @@ def update_campaign(row_id: str, payload: CampaignPayload, request: Request, adm
         if any((getattr(x, k) != v[k] for k in ('reward_nano', 'price_nano', 'payment_received'))):
             _allow_budget(admin)
         history = db.scalar(select(AdSession.id).where(AdSession.campaign_id == row_id).limit(1))
-        if history is not None and (x.advertiser_id != payload.advertiser_id or _aware(x.starts_at) != payload.starts_at):
-            raise HTTPException(409, 'После первого просмотра нельзя менять рекламодателя и начало')
+        if history is not None and x.advertiser_id != payload.advertiser_id:
+            raise HTTPException(409, 'После первого просмотра нельзя менять рекламодателя')
+        # A campaign restored from the archive is a draft with history. Let the
+        # admin give it a new schedule (and therefore a new quota period), while
+        # paused campaigns keep their original start boundary.
+        if history is not None and x.status != 'draft' and _aware(x.starts_at) != payload.starts_at:
+            raise HTTPException(409, 'После первого просмотра нельзя менять начало')
         if payload.campaign_limit is not None:
             occupied = db.scalar(select(func.count()).select_from(AdSession).where(AdSession.campaign_id == row_id, (AdSession.status == 'completed') | (AdSession.status == 'reserved') & (AdSession.expires_at > now))) or 0
             if occupied > payload.campaign_limit:
