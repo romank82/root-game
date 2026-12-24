@@ -79,6 +79,24 @@ class RewardedAdsAvailabilityTest(TestCase):
             self.assertEqual(admit.call_args.kwargs['action_key'], 'launch')
             self.assertEqual(admit.call_args.kwargs['player_id'], 'test-player')
 
+    def test_session_media_route_marks_and_serves_managed_file(self):
+        from unittest.mock import MagicMock
+        from fastapi.responses import Response
+
+        session_local = MagicMock()
+        db = object()
+        session_local.begin.return_value.__enter__.return_value = db
+        name = 'a' * 32 + '.png'
+        with patch.object(routes, 'SessionLocal', session_local), \
+             patch.object(routes.ads, 'mark_media_loaded', return_value='/api/v1/ads/media/' + name) as mark, \
+             patch.object(routes, 'serve_managed_media', return_value=Response('media')) as serve:
+            response = self.client.get('/api/v1/ads/sessions/local-session/media')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'media')
+        self.assertIs(mark.call_args.args[0], db)
+        self.assertEqual(mark.call_args.kwargs['player_id'], 'test-player')
+        self.assertEqual(mark.call_args.kwargs['ad_session_id'], 'local-session')
+        serve.assert_called_once_with(name)
     def test_credit_policy_is_shared_by_offer_and_completion(self):
         from dataclasses import replace
 
