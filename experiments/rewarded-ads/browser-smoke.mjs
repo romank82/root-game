@@ -63,6 +63,30 @@ try {
   await click('×')
   await wait(status('fixture-completed:0'), 'image completion acknowledgement')
 
+  // Video: autoplay to the real end, then its X.
+  await click('Проверить видео')
+  await click('Начать')
+  await wait(fullscreen, 'fullscreen video ad')
+  await wait('(document.querySelector(".rewarded-ad__player video")?.readyState ?? 0) >= 2', 'video metadata loaded')
+  await wait(closeButton, 'close button after video end')
+  await click('×')
+  await wait(status('fixture-completed:0'), 'video completion acknowledgement')
+
+  // Contextual queue: two required ads. The first X must load the second ad,
+  // not admit the action early.
+  await click('Проверить контекстную очередь')
+  await click('Начать')
+  await wait(fullscreen, 'fullscreen first contextual ad')
+  await wait(closeButton, 'close button after first contextual ad')
+  await click('×')
+  await wait(has('Обязательная реклама 2'), 'second required contextual offer')
+  assert.equal(await evaluate(status('fixture-finished')), false, 'Contextual queue finished before the second mandatory ad')
+  await click('Начать')
+  await wait(fullscreen, 'fullscreen second contextual ad')
+  await wait(closeButton, 'close button after second contextual ad')
+  await click('×')
+  await wait(status('fixture-finished'), 'contextual queue finished after both required ads')
+
   // Voluntary skip from the offer screen.
   await click('Сбросить стенд')
   await click('Пропустить')
@@ -92,7 +116,7 @@ try {
   await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted after missing media retry')
   await click('Выйти')
 
-  console.log('Browser smoke passed: fullscreen image/click playback, X after timer, skip, offer exit and missing-media recovery (375 px).')
+  console.log('Browser smoke passed: fullscreen image/video/click playback, X after completion, two-ad contextual queue, skip, offer exit and missing-media recovery (375 px).')
 } finally {
   socket.close()
 }

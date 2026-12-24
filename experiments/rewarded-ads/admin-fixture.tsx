@@ -19,14 +19,24 @@ const campaignOption = {
   starts_at: campaign.starts_at, ends_at: campaign.ends_at, language: campaign.language,
 }
 const page = (items: unknown[]) => ({ items, total: items.length, limit: 25, offset: 0 })
+const archivedCampaign = { ...campaign, id: 'fixture-archived-campaign', name: 'Архивная кампания', status: 'archived', display_status: 'archived' }
 window.fetch = async (input, init) => {
   const url = new URL(String(input), window.location.origin)
   if (url.origin !== window.location.origin || (init?.method && init.method !== 'GET')) throw new Error('Writes and external requests are disabled')
+  const prefix = '/api/v1/admin/ads'
+  const path = url.pathname.slice(prefix.length)
+  if (path === '/campaigns') {
+    const archived = url.searchParams.get('archived') === 'true'
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const rows = (archived ? [archivedCampaign] : [campaign]).filter(row => !q
+      || row.name.toLowerCase().includes(q) || row.advertiser_name.toLowerCase().includes(q) || row.id.toLowerCase().includes(q))
+    return Response.json(page(rows))
+  }
   const routes: Record<string, unknown> = {
     '/access': { read: true, manage: true, reports: true, budget: true, report_delivery: true },
     '/countries': { items: ['RU', 'US'] },
     '/placements': { earn_root: true, entry: false, mission: false },
-    '/advertisers': page([advertiser]), '/campaigns': page([campaign]),
+    '/advertisers': page([advertiser]),
     '/campaigns/options': page([campaignOption]),
     '/campaigns/fixture-campaign': campaign,
     '/campaigns/fixture-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
@@ -34,8 +44,7 @@ window.fetch = async (input, init) => {
     '/reports/advertisers/fixture-advertiser/recipients': [],
     '/reports/fixture-campaign/deliveries': [], '/reports/fixture-campaign/subscriptions': [],
   }
-  const prefix = '/api/v1/admin/ads'
-  const data = url.pathname.startsWith(prefix) ? routes[url.pathname.slice(prefix.length)] : undefined
+  const data = url.pathname.startsWith(prefix) ? routes[path] : undefined
   return data === undefined ? new Response(null, { status: 404 }) : Response.json(data)
 }
 
@@ -62,7 +71,7 @@ async function verify() {
     .find(input => input.getClientRects().length > 0)
   require(search, 'Missing campaign search input')
   const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  setInput.call(search, 'test')
+  setInput.call(search, 'тест')
   search.dispatchEvent(new Event('input', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 500))
   const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin .ads-row h4 button')]
@@ -92,6 +101,22 @@ async function verify() {
   reportSelect.dispatchEvent(new Event('change', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 60))
   require(visible('[name=recipient_id]') && !visible('[name=starts_at]'), 'Report view mixes campaign fields')
+  await choose('Кампании')
+  const archiveSearch = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[placeholder="Название, рекламодатель или ID"]')]
+    .find(input => input.getClientRects().length > 0)
+  require(archiveSearch, 'Missing campaign search input for archive jump')
+  setInput.call(archiveSearch, 'Архивная')
+  archiveSearch.dispatchEvent(new Event('input', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const archiveJump = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')]
+    .find(button => button.getClientRects().length > 0 && button.textContent === 'Искать в архиве')
+  require(archiveJump, 'Archive jump button is missing')
+  archiveJump!.click()
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const archiveTab = [...document.querySelectorAll<HTMLButtonElement>('.ads-nav button')].find(button => button.textContent === 'Архив')
+  require(archiveTab?.getAttribute('aria-pressed') === 'true', 'Archive tab did not open')
+  const archivedRow = [...document.querySelectorAll<HTMLElement>('.ads-row')].find(row => row.getClientRects().length > 0 && row.textContent?.includes('Архивная кампания'))
+  require(archivedRow, 'Archived campaign is missing from archive search')
   document.documentElement.dataset.adminSmoke = 'passed'
 }
 void verify().catch(error => { document.documentElement.dataset.adminSmoke = String(error) })
