@@ -570,8 +570,8 @@ export function AdsSection() {
           <label>Поиск рекламодателя <input value={advertiserQuery} onChange={event => { setAdvertiserQuery(event.target.value); setAdvertiserOffset(0) }} placeholder="Название" /></label>
           <button type="button" disabled={busy} onClick={() => setSelectedAdvertiser(null)}>Новый рекламодатель</button>
         </div>
-        <div className="ads-list">
-          {advertisers.map(row => <article key={row.id} className={`ads-row${advertiser?.id === row.id ? ' is-selected' : ''}`}>
+        <div className="admin-records">
+          {advertisers.map(row => <article key={row.id} className={`admin-record${advertiser?.id === row.id ? ' is-selected' : ''}`}>
             <div>
               <h4>{row.name}</h4>
               <p>{row.contact_name || 'Контактное лицо не указано'} · {row.telegram_contact || 'Telegram не указан'}</p>
@@ -614,10 +614,10 @@ export function AdsSection() {
           </select></label>
           <button type="button" disabled={busy} onClick={openNewCampaign}>Новая кампания</button>
         </div>
-        <div className="ads-list">
-          {campaigns.map(row => <article key={row.id} className={`ads-row${selected?.id === row.id ? ' is-selected' : ''}`}>
+        <div className="admin-records">
+          {campaigns.map(row => <article key={row.id} className={`admin-record${selected?.id === row.id ? ' is-selected' : ''}`}>
             <div>
-              <h4><button type="button" className="ads-row-name" disabled={busy} onClick={() => chooseCampaign(row)}>{row.name}</button></h4>
+              <h4><button type="button" className="admin-record-name" disabled={busy} onClick={() => chooseCampaign(row)}>{row.name}</button></h4>
               <p>{row.advertiser_name} · {stages[row.display_status] ?? row.display_status}</p>
               <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
             </div>
@@ -748,10 +748,10 @@ export function AdsSection() {
         <div className="ads-filters">
           <label>Поиск по архиву <input value={archiveQuery} onChange={event => { setArchiveQuery(event.target.value); setArchiveOffset(0) }} placeholder="Название, рекламодатель или ID" /></label>
         </div>
-        <div className="ads-list">
-          {archiveCampaigns.map(row => <article key={row.id} className={`ads-row${selected?.id === row.id ? ' is-selected' : ''}`}>
+        <div className="admin-records">
+          {archiveCampaigns.map(row => <article key={row.id} className={`admin-record${selected?.id === row.id ? ' is-selected' : ''}`}>
             <div>
-              <h4><button type="button" className="ads-row-name" disabled={busy} onClick={() => openArchivedCampaign(row)}>{row.name}</button></h4>
+              <h4><button type="button" className="admin-record-name" disabled={busy} onClick={() => openArchivedCampaign(row)}>{row.name}</button></h4>
               <p>{row.advertiser_name} · {stages[row.display_status] ?? row.display_status}</p>
               <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
             </div>

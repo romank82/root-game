@@ -64,8 +64,13 @@ async function verify() {
     await new Promise(resolve => setTimeout(resolve, 30))
     require(tab!.getAttribute('aria-pressed') === 'true', `Inactive tab ${label}`)
   }
+  // EasyList really contains ##.ads-list and ##.ads-row. Simulate an enabled
+  // blocker so regressions to those class names fail this smoke immediately.
+  const blocker = document.createElement('style')
+  blocker.textContent = '.ads-list,.ads-row,.ads-card,.ads-item{display:none!important}'
+  document.head.append(blocker)
   await choose('Кампании')
-  const campaignRow = [...document.querySelectorAll<HTMLElement>('.ads-row')].find(row =>
+  const campaignRow = [...document.querySelectorAll<HTMLElement>('.admin-record')].find(row =>
     row.getClientRects().length > 0 && row.textContent?.includes('Тестовая кампания'))
   require(campaignRow, 'Campaign row is missing or hidden')
   require(visible('[name=starts_at]') && !visible('[name=contact_name]'), 'Campaign layout mixes advertiser fields')
@@ -76,7 +81,7 @@ async function verify() {
   setInput.call(search, 'тест')
   search.dispatchEvent(new Event('input', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 500))
-  const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin .ads-row h4 button')]
+  const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin .admin-record h4 button')]
     .find(button => button.getClientRects().length > 0 && button.textContent?.includes('Тестовая кампания'))
   require(result, 'Campaign search result is not shown')
   result!.click()
@@ -117,7 +122,7 @@ async function verify() {
   await new Promise(resolve => setTimeout(resolve, 500))
   const archiveTab = [...document.querySelectorAll<HTMLButtonElement>('.ads-nav button')].find(button => button.textContent === 'Архив')
   require(archiveTab?.getAttribute('aria-pressed') === 'true', 'Archive tab did not open')
-  const archivedRow = [...document.querySelectorAll<HTMLElement>('.ads-row')].find(row => row.getClientRects().length > 0 && row.textContent?.includes('Архивная кампания'))
+  const archivedRow = [...document.querySelectorAll<HTMLElement>('.admin-record')].find(row => row.getClientRects().length > 0 && row.textContent?.includes('Архивная кампания'))
   require(archivedRow, 'Archived campaign is missing from archive search')
   const openArchived = [...archivedRow!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Открыть')
   require(openArchived, 'Archived search result has no open action')
