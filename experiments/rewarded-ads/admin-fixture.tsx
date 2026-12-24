@@ -41,6 +41,8 @@ window.fetch = async (input, init) => {
     '/campaigns/fixture-campaign': campaign,
     '/campaigns/fixture-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
     '/campaigns/fixture-campaign/budget-history': [],
+    '/campaigns/fixture-archived-campaign/stats': { impressions: 0, unique_viewers: 0, completed: 0, clicks: 0 },
+    '/campaigns/fixture-archived-campaign/budget-history': [],
     '/reports/advertisers/fixture-advertiser/recipients': [],
     '/reports/fixture-campaign/deliveries': [], '/reports/fixture-campaign/subscriptions': [],
   }
@@ -117,6 +119,15 @@ async function verify() {
   require(archiveTab?.getAttribute('aria-pressed') === 'true', 'Archive tab did not open')
   const archivedRow = [...document.querySelectorAll<HTMLElement>('.ads-row')].find(row => row.getClientRects().length > 0 && row.textContent?.includes('Архивная кампания'))
   require(archivedRow, 'Archived campaign is missing from archive search')
+  const openArchived = [...archivedRow!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Открыть')
+  require(openArchived, 'Archived search result has no open action')
+  openArchived!.click()
+  await new Promise(resolve => setTimeout(resolve, 60))
+  const campaignsTab = [...document.querySelectorAll<HTMLButtonElement>('.ads-nav button')].find(button => button.textContent === 'Кампании')
+  require(campaignsTab?.getAttribute('aria-pressed') === 'true', 'Open from archive did not switch to campaigns')
+  const openedArchiveName = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[name=name]')].find(input => input.getClientRects().length > 0)
+  require(openedArchiveName?.value === 'Архивная кампания', 'Archived campaign was not opened in the campaign editor')
+  require([...document.querySelectorAll<HTMLButtonElement>('.ads-admin button')].some(button => button.getClientRects().length > 0 && button.textContent === 'Восстановить из архива'), 'Open archived campaign has no restore action')
   document.documentElement.dataset.adminSmoke = 'passed'
 }
 void verify().catch(error => { document.documentElement.dataset.adminSmoke = String(error) })

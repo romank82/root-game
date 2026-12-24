@@ -412,6 +412,13 @@ export function AdsSection() {
     setFormAdvertiserQuery('')
     setSelectedCampaign(row)
   }
+  function openArchivedCampaign(row: Campaign) {
+    chooseCampaign(row)
+    setTab('campaigns')
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.ads-admin form.admin-form')?.scrollIntoView({ block: 'start' })
+    }))
+  }
   function selectCampaignFromList(id: string) {
     if (!id) {
       openNewCampaign()
@@ -532,7 +539,8 @@ export function AdsSection() {
   function restoreCampaign(row: Campaign) {
     if (!window.confirm(`Восстановить кампанию «${row.name}» в черновик?`)) return
     void perform(async () => {
-      await send(`/campaigns/${row.id}/status`, 'POST', { action: 'restore' })
+      const result: Campaign = await send(`/campaigns/${row.id}/status`, 'POST', { action: 'restore' })
+      setSelectedCampaign(current => current?.id === row.id ? result : current)
       setArchiveVersion(value => value + 1)
       setCampaignsVersion(value => value + 1)
       setAdvertisersVersion(value => value + 1)
@@ -725,6 +733,7 @@ export function AdsSection() {
             {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
             {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
             {['active', 'paused', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('complete')}>Завершить</button>}
+            {selected.status === 'archived' && <button type="button" disabled={busy} onClick={() => restoreCampaign(selected)}>Восстановить из архива</button>}
             {canArchiveSelected && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('archive')}>Отправить в архив</button>}
             {hasReserved && <p className="ads-hint ads-span">Архив недоступен, пока есть активные просмотры (в резерве {rootAmount(selected.reserved_nano)} ROOT). Дождитесь их завершения.</p>}
           </>}
@@ -740,12 +749,13 @@ export function AdsSection() {
           <label>Поиск по архиву <input value={archiveQuery} onChange={event => { setArchiveQuery(event.target.value); setArchiveOffset(0) }} placeholder="Название, рекламодатель или ID" /></label>
         </div>
         <div className="ads-list">
-          {archiveCampaigns.map(row => <article key={row.id} className="ads-row">
+          {archiveCampaigns.map(row => <article key={row.id} className={`ads-row${selected?.id === row.id ? ' is-selected' : ''}`}>
             <div>
-              <h4>{row.name}</h4>
-              <p>{row.advertiser_name} · {stages.archived}</p>
+              <h4><button type="button" className="ads-row-name" disabled={busy} onClick={() => openArchivedCampaign(row)}>{row.name}</button></h4>
+              <p>{row.advertiser_name} · {stages[row.display_status] ?? row.display_status}</p>
               <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
             </div>
+            <button type="button" disabled={busy} onClick={() => openArchivedCampaign(row)}>Открыть</button>
             {access.manage && <button type="button" disabled={busy} onClick={() => restoreCampaign(row)}>Восстановить</button>}
           </article>)}
         </div>
