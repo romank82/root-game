@@ -2,13 +2,18 @@
 import os
 
 
-def enabled(placement: str) -> bool:
-    # The contextual API can be verified in isolation before game wiring lands.
-    # Keep it closed on production even if an individual placement is set.
+def enabled(placement: str, pool=None) -> bool:
+    # Admin-controlled placement switches live in the reward pool. NULL keeps
+    # the old test-only env dark launch as the default; an explicit value works
+    # in production without changing APP_ENV.
+    if placement not in {'entry', 'mission'}:
+        return False
+    override = getattr(pool, f'{placement}_enabled', None) if pool is not None else None
+    if override is not None:
+        return bool(override)
     from app.config import settings
 
-    return (settings.app_env == 'test' and placement in {'entry', 'mission'}
-            and os.getenv(f'REWARDED_ADS_{placement.upper()}') == '1')
+    return settings.app_env == 'test' and os.getenv(f'REWARDED_ADS_{placement.upper()}') == '1'
 
 
 def allow_credits() -> bool:

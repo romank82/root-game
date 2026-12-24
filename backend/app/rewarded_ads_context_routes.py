@@ -11,9 +11,14 @@ from app.db import SessionLocal
 from app.models import Mission, PlayerMission
 from app.rate_limit import limiter
 from app.rewarded_ads_routes import get_current_player_id
-from app.rewarded_ads_service import AdsError
+from app.rewarded_ads_service import AdsError, get_reward_pool
 
 router = APIRouter(prefix='/api/v1/ads', tags=['contextual-ads'])
+
+
+def _placement_enabled(placement: str) -> bool:
+    with SessionLocal() as db:
+        return policy.enabled(placement, get_reward_pool(db))
 
 
 class PrepareRequest(BaseModel):
@@ -30,7 +35,7 @@ class AdmitRequest(BaseModel):
 @limiter.limit('20/minute')
 def prepare(request: Request, placement: Literal['entry','mission'], body: PrepareRequest,
             player_id: str = Depends(get_current_player_id)):
-    if not policy.enabled(placement):
+    if not _placement_enabled(placement):
         return {'break_id': None}
     try:
         with SessionLocal.begin() as db:
@@ -58,7 +63,7 @@ def prepare(request: Request, placement: Literal['entry','mission'], body: Prepa
 @router.post('/entry/admit')
 @limiter.limit('20/minute')
 def admit(request: Request, body: AdmitRequest, player_id: str = Depends(get_current_player_id)):
-    if not policy.enabled('entry'):
+    if not _placement_enabled('entry'):
         return {'admitted': True}
     try:
         with SessionLocal.begin() as db:

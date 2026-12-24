@@ -27,6 +27,11 @@ def _earn_enabled():
         return policy.earn_enabled(ads.get_reward_pool(db))
 
 
+def _placement_enabled(placement):
+    with SessionLocal() as db:
+        return policy.enabled(placement, ads.get_reward_pool(db))
+
+
 def _allow_credits():
     with SessionLocal() as db:
         return policy.earn_credits_enabled(ads.get_reward_pool(db))
@@ -96,13 +101,13 @@ def _playable_offer(result):
 @limiter.limit('30/minute', key_func=_ads_rate_key)
 def availability(request: Request, player_id: str = Depends(get_current_player_id)):
     # Entry/mission require server-side enforcement in the gameplay transaction.
-    return {'earn_root': _earn_enabled(), 'entry': policy.enabled('entry'), 'mission': policy.enabled('mission')}
+    return {'earn_root': _earn_enabled(), 'entry': _placement_enabled('entry'), 'mission': _placement_enabled('mission')}
 
 
 @router.post('/offers')
 @limiter.limit('30/minute', key_func=_ads_rate_key)
 def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_current_player_id)):
-    if payload.placement != 'earn_root' and policy.enabled(payload.placement):
+    if payload.placement != 'earn_root' and _placement_enabled(payload.placement):
         from app import rewarded_ads_context as context
         return _playable_offer(_run(context.offer_for_break, player_id=player_id, placement=payload.placement,
                     break_id=payload.event_id, allow_credits=policy.allow_credits()))
@@ -114,7 +119,7 @@ def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_
 @router.post('/skip')
 @limiter.limit('30/minute', key_func=_ads_rate_key)
 def skip(request: Request, payload: CampaignPayload, player_id: str = Depends(get_current_player_id)):
-    if payload.placement != 'earn_root' and policy.enabled(payload.placement):
+    if payload.placement != 'earn_root' and _placement_enabled(payload.placement):
         from app import rewarded_ads_context as context
         _run(context.skip_for_break, player_id=player_id, placement=payload.placement,
              break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=policy.allow_credits())
@@ -127,7 +132,7 @@ def skip(request: Request, payload: CampaignPayload, player_id: str = Depends(ge
 @router.post('/sessions')
 @limiter.limit('20/minute', key_func=_ads_rate_key)
 def start(request: Request, payload: CampaignPayload, player_id: str = Depends(get_current_player_id)):
-    if payload.placement != 'earn_root' and policy.enabled(payload.placement):
+    if payload.placement != 'earn_root' and _placement_enabled(payload.placement):
         from app import rewarded_ads_context as context
         return _run(context.start_for_break, player_id=player_id, placement=payload.placement,
                     break_id=payload.event_id, campaign_id=payload.campaign_id, allow_credits=policy.allow_credits())

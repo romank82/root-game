@@ -58,6 +58,36 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.budget')
         self.assertEqual(self.audit.call_args.kwargs['before'], {'budget_nano': '100'})
 
+    def test_context_placement_controls_work_in_production_without_env_flags(self):
+        import os
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from app import rewarded_ads_policy as policy
+        from app.config import settings
+
+        with self.db.begin() as db:
+            db.add(AdRewardPool(id=1, budget_nano=100))
+        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0',
+        }, clear=False):
+            self.assertFalse(policy.enabled('entry', SimpleNamespace(entry_enabled=None)))
+            response = self.client.patch(self.prefix + '/controls', json={'entry_enabled': True, 'mission_enabled': True})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()['entry_enabled'])
+            self.assertTrue(response.json()['mission_enabled'])
+            placements = self.client.get(self.prefix + '/placements').json()
+            self.assertTrue(placements['entry'])
+            self.assertTrue(placements['mission'])
+            with self.db() as db:
+                pool = db.get(AdRewardPool, 1)
+                self.assertTrue(policy.enabled('entry', pool))
+                self.assertTrue(policy.enabled('mission', pool))
+            off = self.client.patch(self.prefix + '/controls', json={'entry_enabled': False})
+            self.assertEqual(off.status_code, 200, off.text)
+            self.assertFalse(off.json()['entry_enabled'])
+            self.assertTrue(off.json()['mission_enabled'])
+            self.assertFalse(self.client.get(self.prefix + '/placements').json()['entry'])
     def test_ad_controls_preserve_other_setting_and_are_audited(self):
         import os
         from dataclasses import replace

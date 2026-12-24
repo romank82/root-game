@@ -170,7 +170,8 @@ def _allow_budget(admin):
 def _pool_response(pool, spent, held):
     return dict(budget_nano=str(pool.budget_nano), spent_nano=str(spent),
                 reserved_nano=str(held), available_nano=str(max(0, pool.budget_nano - spent - held)),
-                earn_enabled=policy.earn_enabled(pool), credits_enabled=policy.earn_credits_enabled(pool))
+                earn_enabled=policy.earn_enabled(pool), credits_enabled=policy.earn_credits_enabled(pool),
+                entry_enabled=policy.enabled('entry', pool), mission_enabled=policy.enabled('mission', pool))
 
 
 @router.get('/pool')
@@ -203,6 +204,8 @@ def change_pool(payload: BudgetPayload, request: Request, admin=Depends(require_
 class ControlsPayload(Input):
     earn_enabled: bool = Field(default=False, strict=True)
     credits_enabled: bool = Field(default=False, strict=True)
+    entry_enabled: bool = Field(default=False, strict=True)
+    mission_enabled: bool = Field(default=False, strict=True)
 
 
 @router.patch('/controls')
@@ -316,8 +319,10 @@ def countries(_: AdminUser=Depends(require_permission(READ))):
 @router.get('/placements')
 def placements(_: AdminUser=Depends(require_permission(READ))):
     # earn_root is configurable regardless of its runtime switch; entry/mission
-    # are only offered where the context policy actually allows showing them.
-    return {'earn_root': True, 'entry': policy.enabled('entry'), 'mission': policy.enabled('mission')}
+    # follow the administrator-controlled switches in the reward pool.
+    with SessionLocal() as db:
+        pool = get_reward_pool(db)
+    return {'earn_root': True, 'entry': policy.enabled('entry', pool), 'mission': policy.enabled('mission', pool)}
 
 
 @router.get('/advertisers')

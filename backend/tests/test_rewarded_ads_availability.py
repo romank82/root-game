@@ -40,12 +40,12 @@ class RewardedAdsAvailabilityTest(TestCase):
                 self.assertIsNone(response.json()['offer'])
             run.assert_not_called()
 
-    def test_context_routes_are_unavailable_outside_test_even_with_flags(self):
+    def test_context_routes_ignore_env_flags_without_admin_switch_in_production(self):
         from dataclasses import replace
 
         with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
             'REWARDED_ADS_EARN_ROOT': '0', 'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '1',
-        }), patch.object(context_routes, 'SessionLocal') as db:
+        }), patch.object(context_routes, '_placement_enabled', return_value=False), patch.object(context_routes, 'SessionLocal') as db:
             self.assertEqual(self.client.get('/api/v1/ads/availability').json(), {
                 'earn_root': False, 'entry': False, 'mission': False,
             })
