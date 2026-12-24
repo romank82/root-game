@@ -23,6 +23,16 @@ def now_utc():
     return datetime.now(timezone.utc)
 
 
+def delivery_available(app_env: str | None = None) -> bool:
+    # The report delivery worker may send only from the test environment
+    # until the test-bot pilot is approved for production.
+    if app_env is None:
+        from app.config import settings
+
+        app_env = settings.app_env
+    return app_env == 'test'
+
+
 def _digest(code):
     return hashlib.sha256(code.encode()).hexdigest()
 
@@ -294,7 +304,7 @@ def main():
     if args.delivery_id and not args.send:
         parser.error('--delivery-id requires --send')
     # Production delivery remains closed until the test-bot pilot is approved.
-    if args.send and settings.app_env != 'test':
+    if args.send and not delivery_available(settings.app_env):
         parser.error('--send is currently available only with APP_ENV=test')
     if args.dry_run:
         scheduled, due = preview_queue()

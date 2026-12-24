@@ -10,7 +10,7 @@ from app.models import GamePlayer, Wallet, WalletTransaction
 from app import rewarded_ads_policy as policy
 from app.rewarded_ads_media import MEDIA_PREFIX, validate_media_url
 from app.rewarded_ads_models import AdBreak, AdCampaign, AdRewardPool, AdRotationCursor, AdSession
-from app.rewarded_ads_rules import Campaign, next_campaign
+from app.rewarded_ads_rules import Campaign, next_campaign, quota_rejection
 
 TTL = timedelta(minutes=15)
 HEARTBEAT_MS = 4000
@@ -129,14 +129,17 @@ def _eligible(db, value, br, now, allow_credits, *, pool=None):
             func.max(AdSession.completed_at).filter(completed, mine),
         ).where(AdSession.campaign_id == value.id, completed | active)
     ).one()
-    return not (
-        player_holds
-        or rule.player_limit is not None and player_completed >= rule.player_limit
-        or rule.period_limit is not None and window_completed >= rule.period_limit
-        or rule.cooldown and last_completion and now - _utc(last_completion) < rule.cooldown
-        or rule.campaign_limit is not None and all_completed + held_count >= rule.campaign_limit
-        or spent_available - held_amount < rule.reward_nano
-    )
+    return quota_rejection(
+        rule,
+        player_holds=bool(player_holds),
+        player_completed=player_completed,
+        window_completed=window_completed,
+        last_completion=last_completion,
+        completed_count=all_completed,
+        held_count=held_count,
+        held_amount=held_amount,
+        now=now,
+    ) is None
 
 
 def _offer(value):

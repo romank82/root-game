@@ -185,6 +185,19 @@ class AdminAdsTests(TestCase):
             self.assertEqual(self.client.get(self.prefix + '/placements').json(), {
                 'earn_root': True, 'entry': True, 'mission': False,
             })
+    def test_access_exposes_report_delivery_environment(self):
+        import os
+        from dataclasses import replace
+        from app.config import settings
+
+        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0',
+        }):
+            self.assertFalse(self.client.get(self.prefix + '/access').json()['report_delivery'])
+        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {
+            'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0',
+        }):
+            self.assertTrue(self.client.get(self.prefix + '/access').json()['report_delivery'])
     def test_countries_are_served_as_iso_codes(self):
         codes = self.client.get(self.prefix + '/countries').json()['items']
         self.assertIn('RU', codes)

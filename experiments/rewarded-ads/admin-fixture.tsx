@@ -23,7 +23,7 @@ window.fetch = async (input, init) => {
   const url = new URL(String(input), window.location.origin)
   if (url.origin !== window.location.origin || (init?.method && init.method !== 'GET')) throw new Error('Writes and external requests are disabled')
   const routes: Record<string, unknown> = {
-    '/access': { read: true, manage: true, reports: true, budget: true },
+    '/access': { read: true, manage: true, reports: true, budget: true, report_delivery: true },
     '/countries': { items: ['RU', 'US'] },
     '/placements': { earn_root: true, entry: false, mission: false },
     '/advertisers': page([advertiser]), '/campaigns': page([campaign]),

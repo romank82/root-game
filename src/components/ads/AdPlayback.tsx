@@ -25,6 +25,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [progressError, setProgressError] = useState(false)
   const active = useRef(false)
   const generation = useRef(0)
   const pending = useRef(false)
@@ -73,6 +74,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
         try {
           const next = await adsRequest<Session>(`${base}/progress`, queue.shift()!, true)
           if (!active.current || token !== generation.current) return
+          setProgressError(false)
           receive(next)
           const el = video.current
           const checkpoint = next.position_seconds ?? 0
@@ -90,7 +92,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
               video.current.currentTime = userPosition.current
             }
             queue.length = 0
-            setError(t.error)
+            setProgressError(true)
           }
         }
       }
@@ -202,7 +204,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
       interact('click')
     }}>{state.click_recorded ? t.clicked : t.open}</button>}
     {mediaFailed && <p className="rewarded-ad__error rewarded-ad__overlay-message" role="alert">{t.failed}</p>}
-    {error && <p className="rewarded-ad__error rewarded-ad__overlay-message" role="alert">{error}</p>}
+    {(error || progressError) && <p className="rewarded-ad__error rewarded-ad__overlay-message" role="alert">{error ?? t.error}</p>}
     {mediaFailed && <div className="rewarded-ad__recovery">
       <button type="button" disabled={busy} onClick={onRefresh}>{t.retry}</button>
       <button type="button" aria-label={t.exit} onClick={() => onExit(true)}>×</button>

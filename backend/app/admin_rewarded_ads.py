@@ -238,7 +238,12 @@ def change_controls(payload: ControlsPayload, request: Request, admin=Depends(re
 
 @router.get('/access')
 def access(admin: AdminUser=Depends(get_admin_user)):
-    return {code.split('.')[1]: get_permission_execution_mode(admin, code) == DIRECT_EXECUTION_MODE for code in (READ, MANAGE, BUDGET, REPORTS)}
+    from app.ad_report_delivery import delivery_available
+
+    return {
+        **{code.split('.')[1]: get_permission_execution_mode(admin, code) == DIRECT_EXECUTION_MODE for code in (READ, MANAGE, BUDGET, REPORTS)},
+        'report_delivery': delivery_available(),
+    }
 
 def _media(url, kind):
     try:

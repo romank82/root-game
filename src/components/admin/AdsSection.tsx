@@ -7,7 +7,7 @@ const formats = ['xlsx', 'pdf'] as const
 const PAGE_LIMIT = 25
 const ADVERTISER_PICKER_LIMIT = 50
 
-type Access = { read: boolean; manage: boolean; budget: boolean; reports: boolean }
+type Access = { read: boolean; manage: boolean; budget: boolean; reports: boolean; report_delivery: boolean }
 type Advertiser = {
   id: string; name: string; contact_name: string | null; telegram_contact: string | null
   created_at?: string; updated_at?: string
@@ -720,7 +720,7 @@ export function AdsSection() {
             {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
               .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
           </dl>
-          {access.budget && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
+          {access.budget && !ended && !['completed', 'archived'].includes(selected.status) && <form key={`${selected.id}:${selected.budget_nano}`} onSubmit={saveBudget}><label>Новый бюджет ROOT <input name="budget" inputMode="decimal" defaultValue={rootAmount(selected.budget_nano)} required /></label><button disabled={busy}>Обновить бюджет</button></form>}
           {access.manage && <>
             {['draft', 'paused'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('publish')}>Опубликовать / возобновить</button>}
             {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
@@ -765,7 +765,7 @@ export function AdsSection() {
             </select></label>
           </div>
           {reportCampaign
-            ? <ReportTools key={reportCampaign.id} campaign={reportCampaign} canManage={access.reports} />
+            ? <ReportTools key={reportCampaign.id} campaign={reportCampaign} canManage={access.reports} deliveryEnabled={access.report_delivery === true} />
             : <p>Найдите и выберите кампанию, чтобы открыть отчёты.</p>}
         </>}
       </div>
@@ -855,7 +855,7 @@ function RewardPoolSection({ canEdit }: { canEdit: boolean }) {
   </section>
 }
 
-function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canManage: boolean }) {
+function ReportTools({ campaign, canManage, deliveryEnabled }: { campaign: ReportCampaign; canManage: boolean; deliveryEnabled: boolean }) {
   const [pendingSend, setPendingSend] = useState<{ fingerprint: string; id: string } | null>(null)
   const [recipients, setRecipients] = useState<Recipient[]>([])
   const [selectedRecipientId, setSelectedRecipientId] = useState('')
@@ -926,6 +926,7 @@ function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canMan
       const end = localDateToUtcIso(String(form.get('end') ?? ''))
       if (new Date(start) >= new Date(end)) throw new Error('Дата окончания должна быть позже даты начала')
       if (action === 'send' || action === 'subscription') {
+        if (!deliveryEnabled) throw new Error('Доставка отчётов в Telegram сейчас недоступна (APP_ENV=test).')
         if (!recipientId) throw new Error('Выберите подтверждённого получателя')
         if (action === 'send') {
           const details = { recipient_id: recipientId, start, end, format }
@@ -958,6 +959,7 @@ function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canMan
   return <section className="ads-overview"><h3>Отчёты</h3>
     <p><strong>Контакт рекламодателя в Telegram (справочно):</strong> {campaign.advertiser_telegram_contact || 'не указан'}</p>
     <p className="ads-hint">Контакт из карточки — только справка. Доставка отчёта возможна только подтверждённому получателю: бот не может отправить файл по @username. Получатель подтверждает доступ по одноразовому приглашению.</p>
+    {!deliveryEnabled && <p className="ads-hint" role="status">Отправка отчётов в Telegram сейчас недоступна: воркер рассылки разрешён только при APP_ENV=test. Ручной экспорт работает; постановка доставки и расписание заблокированы до отдельного разрешения.</p>}
     <div className="ads-actions">
       <button type="button" disabled={busy} onClick={() => void perform(refreshReportState)}>Обновить получателей, расписание и доставки</button>
       {canManage && <button type="button" disabled={busy} onClick={() => void perform(async () => {
@@ -977,10 +979,10 @@ function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canMan
       <button type="submit" disabled={busy} value="download">Скачать</button>
       </fieldset><fieldset className="ads-group"><legend>Доставка в Telegram</legend>
       <label>Получатель <select name="recipient_id" value={selectedRecipientId} onChange={event => setSelectedRecipientId(event.target.value)}><option value="">Выберите получателя</option>{recipients.map(recipient => <option key={recipient.id} value={recipient.id}>Telegram ID: {recipient.chat_id} · подтверждён {recipient.confirmed_at}</option>)}</select></label>
-      <button type="submit" disabled={busy} value="send">Поставить отправку в очередь</button>
+      <button type="submit" disabled={busy || !deliveryEnabled} value="send">Поставить отправку в очередь</button>
       <label>Расписание <select name="frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="final">После завершения</option></select></label>
       <label><input type="checkbox" name="enabled" defaultChecked />Включить расписание</label>
-      <button type="submit" disabled={busy} value="subscription" formNoValidate>Сохранить расписание</button>
+      <button type="submit" disabled={busy || !deliveryEnabled} value="subscription" formNoValidate>Сохранить расписание</button>
       </fieldset>
     </form>
     {summary && <p>За период: показы {summary.impressions} · уникальные {summary.unique_viewers} · завершения {summary.completed} · переходы {summary.clicks}</p>}

@@ -260,7 +260,7 @@ class AdReportsTests(TestCase):
         body = admin_ad_reports.DeliveryBody(recipient_id=recipient_id, start=START, end=START + DAY,
                                             format='xlsx', request_id='manual-id')
         actor = SimpleNamespace(id='admin', username='admin')
-        with patch.object(admin_ad_reports, 'SessionLocal', self.factory), patch.object(admin_ad_reports, '_audit') as audit:
+        with patch.object(admin_ad_reports, 'SessionLocal', self.factory), patch.object(admin_ad_reports, '_audit') as audit, patch.object(admin_ad_reports, 'delivery_available', return_value=True):
             first = admin_ad_reports.delivery(None, 'campaign', body, actor)
             self.assertEqual(admin_ad_reports.delivery(None, 'campaign', body, actor), first)
             audit.assert_called_once()
@@ -276,6 +276,22 @@ class AdReportsTests(TestCase):
             self.assertEqual(err.exception.status_code, 404)
 
 
+    def test_report_delivery_endpoints_are_blocked_outside_test(self):
+        from fastapi import HTTPException
+
+        recipient_id = self._recipient()
+        delivery_body = admin_ad_reports.DeliveryBody(
+            recipient_id=recipient_id, start=START, end=START + DAY, format='xlsx', request_id='blocked-id')
+        subscription_body = admin_ad_reports.SubscriptionBody(
+            recipient_id=recipient_id, frequency='daily', format='xlsx', enabled=True)
+        actor = SimpleNamespace(id='admin', username='admin')
+        with patch.object(admin_ad_reports, 'delivery_available', return_value=False):
+            with self.assertRaises(HTTPException) as blocked_delivery:
+                admin_ad_reports.delivery(None, 'campaign', delivery_body, actor)
+            self.assertEqual(blocked_delivery.exception.status_code, 409)
+            with self.assertRaises(HTTPException) as blocked_subscription:
+                admin_ad_reports.subscription(None, 'campaign', subscription_body, actor)
+            self.assertEqual(blocked_subscription.exception.status_code, 409)
     def test_invitation_uses_configured_bot_not_production_default(self):
         from fastapi import HTTPException, Response
 
@@ -409,4 +425,6 @@ class AdReportsTests(TestCase):
             self.skipTest('Optional PDF dependency unavailable')
         with self.factory() as db:
             data = aggregate(db, db.get(AdCampaign, 'campaign'), START, START + DAY, START + 2 * DAY)
-        self.assertTrue(render_report(data, 'pdf').startswith(b'%PDF-'))
+        body = render_report(data, 'pdf')
+        self.assertTrue(body.startswith(b'%PDF-'))
+        self.assertGreaterEqual(body.count(b'/Type /Page'), 2)

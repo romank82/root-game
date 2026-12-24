@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.admin_access import require_permission
 from app.admin_audit import write_admin_audit
-from app.ad_report_delivery import INVITE_PREFIX, enqueue, issue_invite, now_utc
+from app.ad_report_delivery import INVITE_PREFIX, delivery_available, enqueue, issue_invite, now_utc
 from app.ad_report_models import AdReportDelivery, AdReportRecipient, AdReportSubscription
 from app.ad_reporting import aggregate, render_report, utc
 from app.db import SessionLocal
@@ -115,8 +115,13 @@ def invite(request: Request, response: Response, advertiser_id: str, _admin: Adm
             'invite_url': f'https://t.me/{username}?start={INVITE_PREFIX}{code}'}
 
 
+def _require_delivery_available():
+    if not delivery_available():
+        raise HTTPException(409, 'Доставка отчётов в Telegram доступна только в тестовом окружении (APP_ENV=test).')
+
 @router.post('/{campaign_id}/deliveries')
 def delivery(request: Request, campaign_id: str, body: DeliveryBody, _admin: AdminUser = Depends(require_permission(MANAGE))):
+    _require_delivery_available()
     start, end = _bounds(body.start, body.end)
     with SessionLocal.begin() as db:
         campaign = db.get(AdCampaign, campaign_id, with_for_update=True)
@@ -140,6 +145,7 @@ def delivery(request: Request, campaign_id: str, body: DeliveryBody, _admin: Adm
 
 @router.post('/{campaign_id}/subscriptions')
 def subscription(request: Request, campaign_id: str, body: SubscriptionBody, _admin: AdminUser = Depends(require_permission(MANAGE))):
+    _require_delivery_available()
     with SessionLocal.begin() as db:
         campaign = db.get(AdCampaign, campaign_id, with_for_update=True)
         if campaign is None:

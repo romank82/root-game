@@ -91,6 +91,33 @@ def budget_change_allowed(campaign: Campaign, sessions: list[Session], now: date
     return new_budget_nano >= campaign.spent_nano + reserved_nano(campaign, sessions, now)
 
 
+def quota_rejection(campaign: Campaign, *, player_holds: bool, player_completed: int,
+                    window_completed: int, last_completion: datetime | None,
+                    completed_count: int, held_count: int, held_amount: int,
+                    now: datetime) -> str | None:
+    """Quota/cooldown/budget decision from already aggregated session counts.
+
+    Both the pure model and the transactional service feed this function, so
+    they cannot drift in the financial and limit checks.
+    """
+    now = _utc(now)
+    if player_holds:
+        return 'already_reserved'
+    if campaign.player_limit is not None and player_completed >= campaign.player_limit:
+        return 'player_quota'
+    if campaign.period is not None and campaign.period_limit is not None and window_completed >= campaign.period_limit:
+        return 'period_quota'
+    if last_completion is not None and campaign.cooldown and now - _utc(last_completion) < campaign.cooldown:
+        return 'cooldown'
+    if campaign.campaign_limit is not None and completed_count + held_count >= campaign.campaign_limit:
+        return 'campaign_quota'
+    available = campaign.budget_nano - campaign.spent_nano
+    if campaign.reward_nano > available:
+        return 'exhausted'
+    if available - held_amount < campaign.reward_nano:
+        return 'budget_reserved'
+    return None
+
 def rejection(campaign: Campaign, sessions: list[Session], *, player_id: str,
               country: str | None, language: str, placement: Placement, now: datetime) -> str | None:
     """Use at offer and again at start; offer is not a reservation."""
@@ -106,26 +133,23 @@ def rejection(campaign: Campaign, sessions: list[Session], *, player_id: str,
     held = [s for s in history if s.holds_at(now)]
     completed = [s for s in history if s.completed_at is not None]
     mine = [s for s in completed if s.player_id == player_id]
-    # One live reservation per campaign/player. This also protects cooldown and
-    # period limits when sessions span two windows; completion sets the window.
-    if any(s.player_id == player_id for s in held):
-        return 'already_reserved'
-    if campaign.player_limit is not None and len(mine) >= campaign.player_limit:
-        return 'player_quota'
+    window_completed = 0
     if campaign.period is not None and campaign.period_limit is not None:
         window = start + ((now - start) // campaign.period) * campaign.period
-        if sum(s.completed_at >= window for s in mine) >= campaign.period_limit:
-            return 'period_quota'
-    if mine and campaign.cooldown and now - max(s.completed_at for s in mine) < campaign.cooldown:
-        return 'cooldown'
-    if campaign.campaign_limit is not None and len(completed) + len(held) >= campaign.campaign_limit:
-        return 'campaign_quota'
-    available = campaign.budget_nano - campaign.spent_nano
-    if campaign.reward_nano > available:
-        return 'exhausted'
-    if available - sum(s.reward_nano for s in held) < campaign.reward_nano:
-        return 'budget_reserved'
-    return None
+        window_completed = sum(s.completed_at >= window for s in mine)
+    # One live reservation per campaign/player. This also protects cooldown and
+    # period limits when sessions span two windows; completion sets the window.
+    return quota_rejection(
+        campaign,
+        player_holds=any(s.player_id == player_id for s in held),
+        player_completed=len(mine),
+        window_completed=window_completed,
+        last_completion=max((s.completed_at for s in mine), default=None),
+        completed_count=len(completed),
+        held_count=len(held),
+        held_amount=sum(s.reward_nano for s in held),
+        now=now,
+    )
 
 
 def next_campaign(campaigns: list[Campaign], *, after_id: str | None,

@@ -112,11 +112,28 @@ def render_report(report, fmt):
         styles['Normal'].fontName = name
         styles['Normal'].wordWrap = 'CJK'
         styles['Title'].textColor = colors.HexColor('#173B31')
-        rows = [[key, Paragraph(escape(str(report[field])), styles['Normal'])] for field, key in LABELS.items()]
+
+        def pdf_cell(value):
+            return Paragraph(escape(str(value)) if value is not None else ' ', styles['Normal'])
+
+        rows = [[pdf_cell(key), pdf_cell(report[field])] for field, key in LABELS.items()]
         table = Table(rows, colWidths=(190, 290), hAlign='LEFT')
         table.setStyle(TableStyle([('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.HexColor('#EDF4F0'), colors.white]),
                                    ('VALIGN', (0, 0), (-1, -1), 'TOP'), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]))
+        story = [Paragraph('CHIMERA / Advertising report', styles['Title']), Spacer(1, 18), table, Spacer(1, 16)]
+        for kind in ('day', 'country', 'placement'):
+            story.append(Paragraph(f'By {kind}', styles['Heading2']))
+            header = [pdf_cell('Value'), pdf_cell('Impressions'), pdf_cell('Completed'), pdf_cell('Clicks')]
+            breakdown = [[pdf_cell(row['label']), pdf_cell(row['impressions']), pdf_cell(row['completed']), pdf_cell(row['clicks'])]
+                         for row in report[f'by_{kind}']]
+            breakdown_table = Table([header, *breakdown] if breakdown else [header], colWidths=(190, 90, 90, 90), hAlign='LEFT', repeatRows=1)
+            breakdown_table.setStyle(TableStyle([
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#EDF4F0'), colors.white]),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ]))
+            story.extend([breakdown_table, Spacer(1, 14)])
+        story.extend([Spacer(1, 2), Paragraph(' '.join(wrap(NOTE)), styles['Normal'])])
         doc = SimpleDocTemplate(buffer, title='CHIMERA - Advertising report', author='CHIMERA')
-        doc.build([Paragraph('CHIMERA / Advertising report', styles['Title']), Spacer(1, 18), table, Spacer(1, 16),
-                   Paragraph(' '.join(wrap(NOTE)), styles['Normal'])])
+        doc.build(story)
     return buffer.getvalue()
