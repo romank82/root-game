@@ -40,6 +40,7 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
   const retry = useRef<null | (() => void)>(null)
   const [view, setView] = useState<'loading' | 'offer' | 'watch' | 'done' | 'empty' | 'expired'>('loading')
   const [offer, setOffer] = useState<AdOffer | null>(null)
+  const offerRef = useRef<AdOffer | null>(null)
   const [state, setState] = useState<Session | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,10 +54,17 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
         credited.current.add(next.session_id)
         callbacks.current.onReward(next.reward_nano)
       }
-      setView('done')
-      if (!finished.current) {
-        finished.current = true
-        queueMicrotask(() => { if (active.current) callbacks.current.onFinish() })
+      // A contextual break can require more than one ad. Continue loading
+      // the next queued offer before letting the parent admit the action;
+      // otherwise entry/mission admission is rejected for unfinished ads.
+      if (context.placement !== 'earn_root' && offerRef.current?.required) {
+        queueMicrotask(() => { if (active.current) load() })
+      } else {
+        setView('done')
+        if (!finished.current) {
+          finished.current = true
+          queueMicrotask(() => { if (active.current) callbacks.current.onFinish() })
+        }
       }
     } else setView(next.status === 'reserved' ? 'watch' : 'expired')
   }
@@ -84,6 +92,7 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
       return
     }
     setOffer(response.offer)
+    offerRef.current = response.offer
     if (response.session && response.offer) apply(response.session)
     else if (response.offer) { apply(null); setView('offer') }
     else {

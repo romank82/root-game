@@ -3,6 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, FiniteFloat
+from slowapi.util import get_remote_address
 
 from app import rewarded_ads_service as ads
 from app import rewarded_ads_policy as policy
@@ -57,20 +58,36 @@ class ProgressPayload(BaseModel):
     ended: bool = False
 
 
+def _ads_rate_key(request: Request) -> str:
+    # Player heartbeats run every 1.8s. Keying them by IP would throttle
+    # unrelated players behind carrier NAT or a shared proxy.
+    try:
+        from app.config import settings
+        from app.telegram_auth import verify_session_token
+
+        player_id = verify_session_token(
+            session_token=request.cookies.get('chimera_session', ''),
+            session_secret=settings.game_session_secret,
+        )
+        return f'player:{player_id}'
+    except Exception:
+        return f'ip:{get_remote_address(request)}'
+
+
 def _require_earn(placement):
     if placement != 'earn_root' or not _earn_enabled():
         raise HTTPException(status_code=404, detail='Эта площадка рекламы отключена')
 
 
 @router.get('/availability')
-@limiter.limit('30/minute')
+@limiter.limit('30/minute', key_func=_ads_rate_key)
 def availability(request: Request, player_id: str = Depends(get_current_player_id)):
     # Entry/mission require server-side enforcement in the gameplay transaction.
     return {'earn_root': _earn_enabled(), 'entry': policy.enabled('entry'), 'mission': policy.enabled('mission')}
 
 
 @router.post('/offers')
-@limiter.limit('30/minute')
+@limiter.limit('30/minute', key_func=_ads_rate_key)
 def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_current_player_id)):
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
@@ -82,7 +99,7 @@ def offer(request: Request, payload: OfferPayload, player_id: str = Depends(get_
 
 
 @router.post('/skip')
-@limiter.limit('30/minute')
+@limiter.limit('30/minute', key_func=_ads_rate_key)
 def skip(request: Request, payload: CampaignPayload, player_id: str = Depends(get_current_player_id)):
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
@@ -95,7 +112,7 @@ def skip(request: Request, payload: CampaignPayload, player_id: str = Depends(ge
 
 
 @router.post('/sessions')
-@limiter.limit('20/minute')
+@limiter.limit('20/minute', key_func=_ads_rate_key)
 def start(request: Request, payload: CampaignPayload, player_id: str = Depends(get_current_player_id)):
     if payload.placement != 'earn_root' and policy.enabled(payload.placement):
         from app import rewarded_ads_context as context
@@ -107,26 +124,26 @@ def start(request: Request, payload: CampaignPayload, player_id: str = Depends(g
 
 
 @router.post('/sessions/{id}/progress')
-@limiter.limit('90/minute')
+@limiter.limit('90/minute', key_func=_ads_rate_key)
 def progress(request: Request, id: str, payload: ProgressPayload, player_id: str = Depends(get_current_player_id)):
     return _run(lambda db: ads.serialize_session(ads.progress(db, player_id=player_id,
         ad_session_id=id, **payload.model_dump())))
 
 
 @router.post('/sessions/{id}/click')
-@limiter.limit('20/minute')
+@limiter.limit('20/minute', key_func=_ads_rate_key)
 def click(request: Request, id: str, player_id: str = Depends(get_current_player_id)):
     return {'url': _run(ads.click, player_id=player_id, ad_session_id=id)}
 
 
 @router.post('/sessions/{id}/complete')
-@limiter.limit('20/minute')
+@limiter.limit('20/minute', key_func=_ads_rate_key)
 def complete(request: Request, id: str, player_id: str = Depends(get_current_player_id)):
     return _run(lambda db: ads.serialize_session(ads.complete(db, player_id=player_id,
         ad_session_id=id, enforce_earn_controls=True, allow_credits=policy.allow_credits())))
 
 
 @router.post('/sessions/{id}/cancel')
-@limiter.limit('20/minute')
+@limiter.limit('20/minute', key_func=_ads_rate_key)
 def cancel(request: Request, id: str, player_id: str = Depends(get_current_player_id)):
     return _run(lambda db: ads.serialize_session(ads.cancel(db, player_id=player_id, ad_session_id=id)))

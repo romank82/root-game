@@ -58,12 +58,11 @@
 .ads-admin .ads-row.is-selected { border-color: #98eac1; }
 .ads-admin .ads-row > div { min-width: 0; flex: 1 1 260px; }
 .ads-admin .ads-row h4 { margin: 0 0 4px; }
+.ads-admin .ads-row-name { width: auto; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ads-admin .ads-row p { margin: 2px 0; color: #b5cebf; }
 .ads-admin .ads-row > button { flex: 0 0 auto; }
 .ads-admin .ads-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 16px; }
-.ads-admin .ads-search-results { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
-.ads-admin .ads-search-results span { color: #b5cebf; font-size: .9rem; }
-.ads-admin .ads-search-results button { text-align: left; }
+.ads-admin .ads-archive-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; color: #b5cebf; font-size: .86rem; }
 .ads-admin .ads-pagination p { margin: 0; color: #b5cebf; }
 .ads-admin .ads-hint { margin: 0; color: #b5cebf; font-size: .86rem; line-height: 1.45; }
 .ads-admin .ads-span { grid-column: 1 / -1; }

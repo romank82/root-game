@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import admin_rewarded_ads as api
 from app.db import Base
-from app.rewarded_ads_models import AD_TABLES, AdRewardPool
+from app.rewarded_ads_models import AD_TABLES, AdRewardPool, AdSession
 
 
 class AdminAdsTests(TestCase):
@@ -124,6 +124,40 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.client.get(self.prefix + '/campaigns').json()['total'], 2)
         self.assertEqual(self.client.get(self.prefix + '/advertisers').json()['total'], 2)
 
+    def test_archive_waits_for_live_reservations(self):
+        campaign = self.client.post(self.prefix + '/campaigns', json=self.payload).json()
+        path = self.prefix + '/campaigns/' + campaign['id']
+        self.assertEqual(self.client.patch(path + '/budget', json={'budget_nano': '1000'}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'publish'}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'complete'}).status_code, 200)
+        now = datetime.now(timezone.utc)
+        session_id = 'ad-session-archive-test'
+        with self.db.begin() as db:
+            db.add(AdSession(
+                id=session_id, campaign_id=campaign['id'], player_id='archive-player',
+                break_id='archive-break', placement='earn_root', language='ru',
+                reward_nano=10, expires_at=now + timedelta(minutes=5), snapshot={},
+            ))
+        self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).status_code, 409)
+        with self.db.begin() as db:
+            db.get(AdSession, session_id).status = 'cancelled'
+        archived = self.client.post(path + '/status', json={'action': 'archive'})
+        self.assertEqual(archived.status_code, 200, archived.text)
+        self.assertEqual(archived.json()['status'], 'archived')
+    def test_active_and_scheduled_filters_follow_start_time(self):
+        now = datetime.now(timezone.utc)
+        payload = self.payload | {'name': 'Future launch', 'starts_at': (now + timedelta(hours=1)).isoformat(), 'ends_at': (now + timedelta(days=1)).isoformat()}
+        campaign = self.client.post(self.prefix + '/campaigns', json=payload).json()
+        path = self.prefix + '/campaigns/' + campaign['id']
+        self.assertEqual(self.client.patch(path + '/budget', json={'budget_nano': '1000'}).status_code, 200)
+        published = self.client.post(path + '/status', json={'action': 'publish'}).json()
+        self.assertEqual(published['status'], 'scheduled')
+        with patch.object(api, '_now', return_value=now + timedelta(hours=2)):
+            active = self.client.get(self.prefix + '/campaigns', params={'status': 'active'}).json()['items']
+            scheduled = self.client.get(self.prefix + '/campaigns', params={'status': 'scheduled'}).json()['items']
+        self.assertIn(campaign['id'], [row['id'] for row in active])
+        self.assertNotIn(campaign['id'], [row['id'] for row in scheduled])
+        self.assertEqual(next(row for row in active if row['id'] == campaign['id'])['display_status'], 'active')
     def test_only_drafts_and_completed_campaigns_can_be_archived(self):
         campaign = self.client.post(self.prefix + '/campaigns', json=self.payload).json()
         path = self.prefix + '/campaigns/' + campaign['id']

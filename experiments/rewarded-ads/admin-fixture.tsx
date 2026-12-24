@@ -65,7 +65,7 @@ async function verify() {
   setInput.call(search, 'test')
   search.dispatchEvent(new Event('input', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 500))
-  const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-search-results button')]
+  const result = [...document.querySelectorAll<HTMLButtonElement>('.ads-admin .ads-row h4 button')]
     .find(button => button.getClientRects().length > 0 && button.textContent?.includes('Тестовая кампания'))
   require(result, 'Campaign search result is not shown')
   result!.click()

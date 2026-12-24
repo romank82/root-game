@@ -104,6 +104,13 @@ class RewardedAdsServiceTests(TestCase):
             self.assertEqual(db.get(AdCampaign, cid).spent_nano, 75_000_000)
             self.assertEqual(db.scalar(select(func.count(WalletTransaction.id)).where(WalletTransaction.reference_id == sid)), 1)
 
+    def test_click_is_rejected_when_campaign_only_requires_view(self):
+        cid, (player, _) = self.seed(completion_mode='view', click_url='https://example.org/')
+        self.assertIsNotNone(self.offer(cid, player, allow_credits=True)['offer'])
+        sid = self.start(cid, player, allow_credits=True)
+        self.progress(player, sid, 0, visible=True)
+        with self.assertRaises(service.AdsError), self.db() as db, db.begin():
+            service.click(db, player_id=player, ad_session_id=sid, now=NOW + timedelta(seconds=1))
     def test_missing_managed_asset_does_not_consume_budget(self):
         import tempfile
         from pathlib import Path

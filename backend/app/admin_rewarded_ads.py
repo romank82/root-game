@@ -264,9 +264,9 @@ def _campaign_conditions(q: str, status: str | None, archived: bool, now: dateti
         if status == 'draft':
             conditions.append(AdCampaign.status == 'draft')
         elif status == 'scheduled':
-            conditions.append(and_(AdCampaign.status == 'scheduled', AdCampaign.ends_at > now))
+            conditions.append(and_(AdCampaign.status.in_(('scheduled', 'active')), AdCampaign.starts_at > now, AdCampaign.ends_at > now))
         elif status == 'active':
-            conditions.append(and_(AdCampaign.status == 'active', AdCampaign.ends_at > now))
+            conditions.append(and_(AdCampaign.status.in_(('scheduled', 'active')), AdCampaign.starts_at <= now, AdCampaign.ends_at > now))
         elif status == 'paused':
             conditions.append(and_(AdCampaign.status == 'paused', AdCampaign.ends_at > now))
         elif status == 'completed':
@@ -485,6 +485,8 @@ def status(row_id: str, payload: StatusPayload, request: Request, admin=Depends(
             if _aware(x.starts_at) < now < _aware(x.ends_at):
                 x.ends_at = now
         elif payload.action == 'archive' and (x.status in ('draft', 'completed') or (x.status in ('scheduled', 'active', 'paused') and now >= _aware(x.ends_at))):
+            if held:
+                raise HTTPException(409, 'Нельзя архивировать кампанию, пока есть активные просмотры. Дождитесь их завершения.')
             x.status = 'archived'
         elif payload.action == 'restore' and x.status == 'archived':
             x.status = 'draft'

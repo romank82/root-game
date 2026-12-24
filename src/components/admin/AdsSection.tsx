@@ -217,7 +217,8 @@ export function AdsSection() {
   const advertiser = selectedAdvertiser
   const canEdit = Boolean(access?.manage && (!selected || ['draft', 'paused'].includes(selected.status)))
   const ended = selected ? new Date(selected.ends_at).getTime() <= Date.now() : false
-  const canArchiveSelected = Boolean(selected && (
+  const hasReserved = selected ? BigInt(selected.reserved_nano) > 0n : false
+  const canArchiveSelected = Boolean(selected && !hasReserved && (
     ['draft', 'completed'].includes(selected.status)
     || (ended && ['active', 'scheduled', 'paused'].includes(selected.status))
   ))
@@ -586,6 +587,7 @@ export function AdsSection() {
       <div hidden={tab !== 'campaigns'}>
         <h3>Кампании</h3>
         <p className="ads-hint">Расписание показано в вашем местном времени: {timeZoneLabel}.</p>
+        <p className="ads-hint">Архивные кампании не входят в этот список и в его поиск — они находятся во вкладке «Архив».</p>
         <div className="ads-filters">
           <label>Кампания (все неархивные)
             <select value={selected?.id ?? ''} disabled={busy} onChange={event => selectCampaignFromList(event.target.value)}>
@@ -607,7 +609,7 @@ export function AdsSection() {
         <div className="ads-list">
           {campaigns.map(row => <article key={row.id} className={`ads-row${selected?.id === row.id ? ' is-selected' : ''}`}>
             <div>
-              <h4>{row.name}</h4>
+              <h4><button type="button" className="ads-row-name" disabled={busy} onClick={() => chooseCampaign(row)}>{row.name}</button></h4>
               <p>{row.advertiser_name} · {stages[row.display_status] ?? row.display_status}</p>
               <p>{formatLocal(row.starts_at)} — {formatLocal(row.ends_at)}</p>
             </div>
@@ -615,13 +617,11 @@ export function AdsSection() {
           </article>)}
         </div>
         {campaignsLoading && <p className="ads-hint">Загрузка…</p>}
-        {!campaignsLoading && campaigns.length === 0 && <p className="ads-hint">Кампании не найдены.</p>}
-        {campaigns.length > 0 && <div className="ads-search-results" role="status">
-          <span>Найдено:</span>
-          {campaigns.map(row => <button key={row.id} type="button" disabled={busy} onClick={() => chooseCampaign(row)}>
-            {row.name} · {stages[row.display_status] ?? row.display_status} — {row.advertiser_name}
-          </button>)}
+        {!campaignsLoading && campaigns.length === 0 && <div className="ads-archive-hint">
+          <span>Кампании не найдены.</span>
+          {campaignQuery.trim() && <button type="button" onClick={() => { setArchiveQuery(campaignQuery); setArchiveOffset(0); setTab('archive') }}>Искать в архиве</button>}
         </div>}
+
         <Pagination offset={campaignOffset} limit={PAGE_LIMIT} total={campaignsTotal} busy={busy || campaignsLoading} onChange={setCampaignOffset} />
 
         <form className="admin-form" key={`${selected?.id ?? 'new'}:${selected?.updated_at ?? ''}:${selected ? '' : advertiser?.id ?? ''}`} onSubmit={saveCampaign}>
@@ -726,6 +726,7 @@ export function AdsSection() {
             {['active', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('pause')}>Приостановить</button>}
             {['active', 'paused', 'scheduled'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('complete')}>Завершить</button>}
             {canArchiveSelected && <button type="button" disabled={busy} onClick={() => changeCampaignStatus('archive')}>Отправить в архив</button>}
+            {hasReserved && <p className="ads-hint ads-span">Архив недоступен, пока есть активные просмотры (в резерве {rootAmount(selected.reserved_nano)} ROOT). Дождитесь их завершения.</p>}
           </>}
           {stats && <p>Показы: {stats.impressions} · Уникальные зрители: {stats.unique_viewers} · Завершения: {stats.completed} · Переходы: {stats.clicks}</p>}
           {history.length > 0 && <details><summary>История изменений бюджета</summary><ul>{history.map(row => <li key={row.id}>{formatLocal(row.created_at)}: {rootAmount(row.old_budget_nano)} → {rootAmount(row.new_budget_nano)} ROOT · {row.actor_id}</li>)}</ul></details>}
@@ -932,13 +933,17 @@ function ReportTools({ campaign, canManage }: { campaign: ReportCampaign; canMan
           const id = pendingSend?.fingerprint === fingerprint ? pendingSend.id : crypto.randomUUID()
           setPendingSend({ fingerprint, id })
           const response = await send(`${path}/deliveries`, 'POST', { ...details, request_id: id })
+          // Keep the idempotency key until the list refresh succeeds. If it
+          // fails after the queue accepted the job, a retry must reuse the key
+          // instead of creating a second delivery.
+          await refreshReportState()
           setPendingSend(null)
           setResult(`Задание ${response.id}: ${response.status}`)
         } else {
           await send(`${path}/subscriptions`, 'POST', { recipient_id: recipientId, format, frequency: form.get('frequency'), enabled: form.has('enabled') })
           setResult('Расписание сохранено')
+          await refreshReportState()
         }
-        await refreshReportState()
       } else if (action === 'summary') {
         setSummary(await load<Stats>(`${path}?${new URLSearchParams({ start, end })}`))
       } else {

@@ -324,7 +324,7 @@ def click(db, *, player_id, ad_session_id, now=None):
         valid = parsed and parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password
     except ValueError:
         valid = False
-    if row.status != 'reserved' or not valid:
+    if row.status != 'reserved' or not valid or not row.snapshot.get('click_required'):
         raise AdsError('Переход недоступен')
     if row.impression_at is None:
         raise AdsError('Реклама ещё не показана')
