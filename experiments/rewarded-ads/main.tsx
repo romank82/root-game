@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RewardedAdQueue } from '../../src/components/ads/RewardedAdQueue'
+import { AdInterruption } from '../../src/components/ads/AdInterruption'
 
 // This fixture deliberately replaces fetch without a fallback to the network.
 // No Telegram credentials, game data, real rewards, or live endpoints are used.
@@ -10,7 +11,7 @@ let ticks = 0
 let videoPosition = 0
 let videoEnded = false
 let contextStage = 0
-let mode: 'image' | 'click' | 'video' | 'context' | 'broken' = 'image'
+let mode: 'image' | 'click' | 'video' | 'context' | 'broken' | 'interruption' = 'image'
 let clicked = false
 const fixtureLink = 'https://example.invalid/advertiser-fixture'
 function openFixtureLink(url: string) {
@@ -79,7 +80,7 @@ window.fetch = async (input, init) => {
 function Fixture() {
   const [status, setStatus] = useState('fixture-ready')
   const [run, setRun] = useState(0)
-  function reset(nextMode: 'image' | 'click' | 'video' | 'context' | 'broken') {
+  function reset(nextMode: 'image' | 'click' | 'video' | 'context' | 'broken' | 'interruption') {
     active = false; finished = false; ticks = 0; videoPosition = 0; videoEnded = false; contextStage = 0; clicked = false; mode = nextMode
     delete document.documentElement.dataset.fixtureOpenedLink
     setStatus('fixture-ready'); setRun(run + 1)
@@ -91,9 +92,14 @@ function Fixture() {
     <button type="button" onClick={() => reset('video')}>Проверить видео</button>
     <button type="button" onClick={() => reset('context')}>Проверить контекстную очередь</button>
     <button type="button" onClick={() => reset('broken')}>Проверить недоступный файл</button>
-    <RewardedAdQueue key={run} placement={mode === 'context' ? 'entry' : 'earn_root'} eventId={`fixture-${run}`} language="ru"
-      onFinish={() => setStatus(current => mode === 'context' || !current.startsWith('fixture-completed:') ? 'fixture-finished' : current)} onAbort={() => setStatus('fixture-cancelled')}
-      onReward={amount => setStatus(`fixture-completed:${amount}`)} />
+    <button type="button" onClick={() => reset('interruption')}>Проверить автозапуск</button>
+    {mode === 'interruption'
+      ? <AdInterruption key={run} value={{ placement: 'entry', id: `fixture-${run}` }}
+          onFinish={() => setStatus('fixture-finished')} onAbort={() => setStatus('fixture-cancelled')}
+          onReward={amount => setStatus(`fixture-completed:${amount}`)} />
+      : <RewardedAdQueue key={run} placement={mode === 'context' ? 'entry' : 'earn_root'} eventId={`fixture-${run}`} language="ru"
+          onFinish={() => setStatus(current => mode === 'context' || !current.startsWith('fixture-completed:') ? 'fixture-finished' : current)} onAbort={() => setStatus('fixture-cancelled')}
+          onReward={amount => setStatus(`fixture-completed:${amount}`)} />}
   </>
 }
 

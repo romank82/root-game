@@ -14,6 +14,10 @@ export type RewardedAdQueueProps = {
   onFinish: () => void
   onReward: (rewardNano: string) => void
   onAbort: (reason?: AdAbortReason) => void
+  /** Contextual ads start playback immediately; earning ads keep the offer screen. */
+  autoStart?: boolean
+  /** Called once the auto-starting queue has something to present (playback or recovery). */
+  onPresent?: () => void
 }
 
 function cancel(session: Session | null) {
@@ -29,6 +33,7 @@ export function RewardedAdQueue(props: RewardedAdQueueProps) {
 function Queue(props: RewardedAdQueueProps & { language: string }) {
   const t = adStrings(props.language)
   const [context] = useState<AdContext>(() => ({ placement: props.placement, event_id: props.eventId, language: props.language }))
+  const autoStart = Boolean(props.autoStart && context.placement !== 'earn_root')
   const callbacks = useRef(props)
   callbacks.current = props
   const active = useRef(false)
@@ -84,7 +89,7 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
     })
   }
 
-  async function loadOffer(current: () => boolean) {
+  async function loadOffer(current: () => boolean, refreshOnConflict = true) {
     setView('loading')
     const response = await adsRequest<OfferResponse>('offers', context)
     if (!current()) {
@@ -94,8 +99,11 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
     setOffer(response.offer)
     offerRef.current = response.offer
     if (response.session && response.offer) apply(response.session)
-    else if (response.offer) { apply(null); setView('offer') }
-    else {
+    else if (response.offer) {
+      apply(null)
+      if (autoStart) await beginOffer(response.offer, current, refreshOnConflict)
+      else setView('offer')
+    } else {
       apply(null)
       setView('empty')
       if (context.placement !== 'earn_root') callbacks.current.onFinish()
@@ -117,20 +125,26 @@ function Queue(props: RewardedAdQueueProps & { language: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    if (!autoStart) return
+    if (view === 'watch' || view === 'offer' || view === 'expired' || error) callbacks.current.onPresent?.()
+  }, [autoStart, view, error])
+
+  async function beginOffer(candidate: AdOffer, current: () => boolean, refreshOnConflict = true) {
+    try {
+      const next = await adsRequest<Session>('sessions', { ...context, campaign_id: candidate.campaign_id })
+      if (current()) apply(next)
+      else if (!active.current) cancel(next)
+    } catch (error) {
+      // Budget, format, or schedule may change after the offer was displayed.
+      // Retry the same offer only after transport errors, not a stale decision.
+      if (!(error instanceof AdRequestError) || error.status !== 409 || !refreshOnConflict) throw error
+      if (current()) await loadOffer(current, false)
+    }
+  }
   function start() {
     if (!offer) return
-    run(async current => {
-      try {
-        const next = await adsRequest<Session>('sessions', { ...context, campaign_id: offer.campaign_id })
-        if (current()) apply(next)
-        else if (!active.current) cancel(next)
-      } catch (error) {
-        // Budget, format, or schedule may change after the offer was displayed.
-        // Retry the same offer only after transport errors, not a stale decision.
-        if (!(error instanceof AdRequestError) || error.status !== 409) throw error
-        if (current()) await loadOffer(current)
-      }
-    }, start)
+    run(current => beginOffer(offer, current), start)
   }
   function skip() {
     if (!offer || offer.required) return

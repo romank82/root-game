@@ -116,7 +116,16 @@ try {
   await wait(has('Сейчас доступных предложений нет.'), 'queue exhausted after missing media retry')
   await click('Выйти')
 
-  console.log('Browser smoke passed: fullscreen image/video/click playback, X after completion, two-ad contextual queue, skip, offer exit and missing-media recovery (375 px).')
+  // Interruption path used by entry/mission: no offer window and no Start click.
+  // Playback must become fullscreen by itself, then finish once.
+  await click('Проверить автозапуск')
+  await wait(fullscreen, 'auto-started contextual ad without an offer click')
+  assert.equal(await evaluate(`Boolean((${button('Начать')}))`), false, 'Auto-start contextual ad must not show a Start button')
+  await wait(closeButton, 'close button after auto-started contextual ad timer')
+  await click('×')
+  await wait(status('fixture-finished'), 'auto-start contextual completion callback')
+
+  console.log('Browser smoke passed: fullscreen image/video/click playback, X after completion, two-ad contextual queue, skip, offer exit, missing-media recovery, and automatic contextual start (375 px).')
 } finally {
   socket.close()
 }
