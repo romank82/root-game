@@ -63,6 +63,7 @@ class RewardedAdsMediaTests(unittest.TestCase):
             self.assertEqual(result.content, png)
             self.assertEqual(result.headers['Content-Type'], 'image/png')
             self.assertEqual(result.headers['X-Content-Type-Options'], 'nosniff')
+            self.assertEqual(result.headers['Cache-Control'], 'private, no-store')
             partial = client.get(url, headers={'Range': 'bytes=0-7'})
             self.assertEqual(partial.status_code, 206)
             self.assertEqual(partial.content, png[:8])

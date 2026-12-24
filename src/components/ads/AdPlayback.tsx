@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { adsRequest, externalAdUrl, formatAdRoot, type AdOffer, type AdSession } from '../../api/rewardedAds'
 import { adStrings } from './strings'
 
-export type Session = AdSession & { position_seconds?: number; view_completed?: boolean; impression_recorded?: boolean; link_url?: string | null }
+export type Session = AdSession & { position_seconds?: number; view_completed?: boolean; impression_recorded?: boolean; link_url?: string | null; playback_url?: string }
 type Progress = { visible: boolean; playing: boolean; position_seconds?: number; ended?: boolean }
 
 function mediaUrl(raw: string | null | undefined) {
@@ -40,7 +40,7 @@ export function AdPlayback({ offer, initial, language, onResult, onExit, onRefre
   const drain = useRef<Promise<void> | null>(null)
   const base = `sessions/${encodeURIComponent(initial.session_id)}`
   const complete = state.view_completed ?? (!offer.view_required || state.remaining_seconds <= 0)
-  const media = mediaUrl(offer.media_url)
+  const media = mediaUrl(initial.playback_url ?? offer.media_url)
   const mediaFailed = offer.view_required && (!media || failed)
   const showClose = Boolean(complete && (!offer.click_required || state.click_recorded) && !mediaFailed)
 

@@ -111,6 +111,26 @@ class RewardedAdsServiceTests(TestCase):
         self.progress(player, sid, 0, visible=True)
         with self.assertRaises(service.AdsError), self.db() as db, db.begin():
             service.click(db, player_id=player, ad_session_id=sid, now=NOW + timedelta(seconds=1))
+    def test_managed_media_must_be_loaded_before_progress_counts(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.rewarded_ads_media import MEDIA_PREFIX
+
+        name = 'c' * 32 + '.png'
+        cid, (player, _) = self.seed(media_url=MEDIA_PREFIX + name)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'ADS_MEDIA_ROOT': directory}):
+            (Path(directory) / name).write_bytes(b'temporary media fixture')
+            self.assertIsNotNone(self.offer(cid, player, allow_credits=True)['offer'])
+            sid = self.start(cid, player, allow_credits=True)
+            with self.db() as db:
+                self.assertEqual(service.serialize_session(db.get(AdSession, sid))['playback_url'],
+                                 f'/api/v1/ads/sessions/{sid}/media')
+            with self.assertRaises(service.AdsError):
+                self.progress(player, sid, 0, visible=True)
+            with self.db() as db, db.begin():
+                service.mark_media_loaded(db, player_id=player, ad_session_id=sid, now=NOW)
+            self.assertTrue(self.progress(player, sid, 0, visible=True)['impression_recorded'])
     def test_missing_managed_asset_does_not_consume_budget(self):
         import tempfile
         from pathlib import Path

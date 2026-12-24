@@ -94,12 +94,49 @@ async def upload_ad_media(request: Request, _admin=Depends(require_permission('a
     return {'url': MEDIA_PREFIX + name, 'media_type': kind}
 
 
-@router.get(MEDIA_PREFIX + '{name}')
-def get_ad_media(name: str):
+def serve_managed_media(name: str, *, cache: bool = True):
     path = _managed_file(name)
     if path is None:
         raise HTTPException(404, 'Материал не найден.')
     return FileResponse(path, media_type=MIME_BY_EXT[path.suffix[1:]], headers={
         'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox",
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'public, max-age=3600' if cache else 'private, no-store',
     })
+
+
+def _mark_loaded_for_request(request: Request, url: str) -> None:
+    try:
+        from app.config import settings
+        from app.db import SessionLocal
+        from app.rewarded_ads_models import AdSession
+        from app.telegram_auth import verify_session_token
+
+        player_id = verify_session_token(
+            session_token=request.cookies.get('chimera_session', ''),
+            session_secret=settings.game_session_secret,
+        )
+    except Exception:
+        return
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+
+    now = datetime.now(timezone.utc)
+    try:
+        with SessionLocal.begin() as db:
+            rows = db.scalars(select(AdSession).where(
+                AdSession.player_id == player_id, AdSession.status == 'reserved',
+                AdSession.expires_at > now,
+            ).with_for_update()).all()
+            for row in rows:
+                if row.snapshot.get('media_url') == url and not row.snapshot.get('media_loaded_at'):
+                    row.snapshot = {**row.snapshot, 'media_loaded_at': now.isoformat()}
+    except Exception:
+        # Media delivery is public; bookkeeping must not make the creative unavailable.
+        return
+
+
+@router.get(MEDIA_PREFIX + '{name}')
+def get_ad_media(name: str, request: Request):
+    response = serve_managed_media(name, cache=False)
+    _mark_loaded_for_request(request, MEDIA_PREFIX + name)
+    return response

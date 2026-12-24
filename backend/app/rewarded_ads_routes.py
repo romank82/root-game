@@ -2,6 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, FiniteFloat
 from slowapi.util import get_remote_address
 
@@ -9,6 +10,7 @@ from app import rewarded_ads_service as ads
 from app import rewarded_ads_policy as policy
 from app.db import SessionLocal
 from app.rate_limit import limiter
+from app.rewarded_ads_media import MEDIA_PREFIX, serve_managed_media
 
 router = APIRouter(prefix='/api/v1/ads', tags=['rewarded-ads'])
 Placement = Literal['earn_root', 'entry', 'mission']
@@ -129,6 +131,17 @@ def progress(request: Request, id: str, payload: ProgressPayload, player_id: str
     return _run(lambda db: ads.serialize_session(ads.progress(db, player_id=player_id,
         ad_session_id=id, **payload.model_dump())))
 
+
+@router.get('/sessions/{id}/media')
+def session_media(request: Request, id: str, player_id: str = Depends(get_current_player_id)):
+    try:
+        with SessionLocal.begin() as db:
+            url = ads.mark_media_loaded(db, player_id=player_id, ad_session_id=id)
+    except ads.AdsError as error:
+        raise HTTPException(error.status, str(error)) from error
+    if url.startswith(MEDIA_PREFIX):
+        return serve_managed_media(url.removeprefix(MEDIA_PREFIX))
+    return RedirectResponse(url, status_code=302, headers={'Cache-Control': 'no-store'})
 
 @router.post('/sessions/{id}/click')
 @limiter.limit('20/minute', key_func=_ads_rate_key)

@@ -162,7 +162,8 @@ def serialize_session(row):
             'remaining_seconds': 0 if done else max(1, ceil((row.snapshot['view_seconds'] * 1000 - row.watched_ms) / 1000)),
             'view_completed': done, 'impression_recorded': row.impression_at is not None,
             'position_seconds': row.last_position_ms / 1000, 'click_recorded': row.clicked_at is not None,
-            'link_url': row.snapshot.get('click_url') if row.snapshot['click_required'] else None}
+            'link_url': row.snapshot.get('click_url') if row.snapshot['click_required'] else None,
+            'playback_url': f'/api/v1/ads/sessions/{row.id}/media'}
 
 
 def _break(db, player_id, placement, event_id):
@@ -281,12 +282,32 @@ def _session(db, player_id, ad_session_id):
     return row
 
 
+def mark_media_loaded(db, *, player_id, ad_session_id, now=None):
+    row = _session(db, player_id, ad_session_id)
+    now = _now(now)
+    _expire(row, now)
+    if row.status != 'reserved':
+        raise AdsError('Просмотр больше недоступен')
+    url = row.snapshot.get('media_url')
+    kind = row.snapshot.get('media_type')
+    if not url or not kind or not managed_media_available(url, kind):
+        raise AdsError('Материал рекламы недоступен', 404)
+    if not row.snapshot.get('media_loaded_at'):
+        row.snapshot = {**row.snapshot, 'media_loaded_at': now.isoformat()}
+    return url
+
 def progress(db, *, player_id, ad_session_id, visible, playing=False, position_seconds=None, ended=False, now=None):
     row = _session(db, player_id, ad_session_id)
     now = _now(now)
     _expire(row, now)
     if row.status != 'reserved':
         return row
+    # Managed media must be requested through the session-bound URL (or the
+    # cookie-compatible public media endpoint) before time can be credited.
+    # External-host media stays on the legacy path until all clients use the
+    # playback URL.
+    if row.snapshot.get('media_url', '').startswith(MEDIA_PREFIX) and not row.snapshot.get('media_loaded_at'):
+        raise AdsError('Сначала загрузите материал рекламы')
     if visible and row.impression_at is None:
         row.impression_at = now
     elapsed = int((now - _utc(row.last_progress_at)).total_seconds() * 1000) if row.last_progress_at else 0
