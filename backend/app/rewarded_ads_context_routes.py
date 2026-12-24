@@ -11,14 +11,10 @@ from app.db import SessionLocal
 from app.models import Mission, PlayerMission
 from app.rate_limit import limiter
 from app.rewarded_ads_routes import get_current_player_id
-from app.rewarded_ads_service import AdsError, get_reward_pool
+from app.rewarded_ads_service import AdsError
 
 router = APIRouter(prefix='/api/v1/ads', tags=['contextual-ads'])
 
-
-def _placement_enabled(placement: str) -> bool:
-    with SessionLocal() as db:
-        return policy.enabled(placement, get_reward_pool(db))
 
 
 class PrepareRequest(BaseModel):
@@ -35,8 +31,7 @@ class AdmitRequest(BaseModel):
 @limiter.limit('20/minute')
 def prepare(request: Request, placement: Literal['entry','mission'], body: PrepareRequest,
             player_id: str = Depends(get_current_player_id)):
-    if not _placement_enabled(placement):
-        return {'break_id': None}
+
     try:
         with SessionLocal.begin() as db:
             action_key = body.action_id
@@ -54,7 +49,7 @@ def prepare(request: Request, placement: Literal['entry','mission'], body: Prepa
             return context.prepare(
                 db, player_id=player_id, placement=placement, action_key=action_key,
                 language=body.language, mandatory_limit=policy.mandatory_limit(db, placement),
-                allow_credits=policy.allow_credits(),
+                allow_credits=policy.credits_enabled(),
             )
     except AdsError as error:
         raise HTTPException(error.status, str(error)) from error
@@ -63,12 +58,11 @@ def prepare(request: Request, placement: Literal['entry','mission'], body: Prepa
 @router.post('/entry/admit')
 @limiter.limit('20/minute')
 def admit(request: Request, body: AdmitRequest, player_id: str = Depends(get_current_player_id)):
-    if not _placement_enabled('entry'):
-        return {'admitted': True}
+
     try:
         with SessionLocal.begin() as db:
             context.admit_entry(db, player_id=player_id, placement="entry", break_id=body.break_id,
-                                       action_key=body.action_id, allow_credits=policy.allow_credits())
+                                       action_key=body.action_id, allow_credits=policy.credits_enabled())
             return {"admitted": True}
     except AdsError as error:
         raise HTTPException(error.status, str(error)) from error

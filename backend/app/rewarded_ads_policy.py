@@ -1,19 +1,10 @@
-"""Dark-launch switches and contextual admission scope (no runtime side effects)."""
+"""Rewarded-ads credit policy and contextual placement helpers."""
 import os
 
 
-def enabled(placement: str, pool=None) -> bool:
-    # Admin-controlled placement switches live in the reward pool. NULL keeps
-    # the old test-only env dark launch as the default; an explicit value works
-    # in production without changing APP_ENV.
-    if placement not in {'entry', 'mission'}:
-        return False
-    override = getattr(pool, f'{placement}_enabled', None) if pool is not None else None
-    if override is not None:
-        return bool(override)
-    from app.config import settings
-
-    return settings.app_env == 'test' and os.getenv(f'REWARDED_ADS_{placement.upper()}') == '1'
+def enabled(placement: str) -> bool:
+    """Placements are controlled by each campaign, not a global switch."""
+    return placement in {'entry', 'mission'}
 
 
 def allow_credits() -> bool:
@@ -22,25 +13,14 @@ def allow_credits() -> bool:
 
     if settings.app_env == 'test':
         return os.getenv('REWARDED_ADS_ALLOW_CREDITS') == '1'
-    # Dedicated opt-in; test flags and a configured pool cannot enable live credits.
-    # Contextual placements are independently restricted to test environments.
+    # Dedicated opt-in; test flags and campaign budgets cannot enable live credits.
     return (settings.app_env == 'production'
             and os.getenv('REWARDED_ADS_PRODUCTION_CREDITS') == '1')
 
 
-def earn_enabled(pool) -> bool:
-    if pool is not None and pool.earn_enabled is not None:
-        return pool.earn_enabled
-    return os.getenv('REWARDED_ADS_EARN_ROOT') == '1'
-
-
-def earn_credits_enabled(pool) -> bool:
-    from app.config import settings
-
-    if settings.app_env not in {'test', 'production'} or os.getenv('REWARDED_ADS_CREDITS_EMERGENCY_STOP') == '1':
+def credits_enabled() -> bool:
+    if os.getenv('REWARDED_ADS_CREDITS_EMERGENCY_STOP') == '1':
         return False
-    if pool is not None and pool.credits_enabled is not None:
-        return pool.credits_enabled
     return allow_credits()
 
 

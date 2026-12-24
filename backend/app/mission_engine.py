@@ -2729,8 +2729,7 @@ def _accept_mission_once(
         from app import rewarded_ads_policy as ad_policy
 
         mission = _load_mission_for_accept(session, mission_id)
-        from app.rewarded_ads_service import get_reward_pool
-        gate_ads = ad_policy.enabled('mission', get_reward_pool(session)) and ad_policy.supports_mission(mission)
+        gate_ads = ad_policy.supports_mission(mission)
         if gate_ads:
             from app.rewarded_ads_context import lock_player
             from app.rewarded_ads_service import AdsError
@@ -2871,7 +2870,7 @@ def _accept_mission_once(
                 consume_mission_break(
                     session, player_id=player_id, break_id=ad_break_id,
                     action_key=ad_policy.mission_action_key(mission_id, player_mission.entry_count),
-                    allow_credits=ad_policy.allow_credits(),
+                    allow_credits=ad_policy.credits_enabled(),
                 )
             except AdsError as error:
                 raise MissionEngineError(error.status, str(error)) from error

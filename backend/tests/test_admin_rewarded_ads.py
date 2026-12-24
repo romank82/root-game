@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import admin_rewarded_ads as api
 from app.db import Base
-from app.rewarded_ads_models import AD_TABLES, AdRewardPool, AdSession
+from app.rewarded_ads_models import AD_TABLES, AdSession
 
 
 class AdminAdsTests(TestCase):
@@ -44,74 +44,6 @@ class AdminAdsTests(TestCase):
             'media_url': 'https://example.com/banner.png', 'view_seconds': 10,
             'reward_nano': '10', 'player_limit': 1,
         }
-
-    def test_shared_pool_updates_are_audited_and_cannot_erase_reserves(self):
-        with self.db.begin() as db:
-            db.add(AdRewardPool(id=1, budget_nano=100))
-        path = self.prefix + '/pool'
-        with patch.object(api, 'reward_pool_totals', return_value=(20, 30)):
-            self.assertEqual(self.client.get(path).json()['available_nano'], '50')
-            self.assertEqual(self.client.patch(path, json={'budget_nano': '49'}).status_code, 409)
-            response = self.client.patch(path, json={'budget_nano': '50'})
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()['available_nano'], '0')
-        self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.budget')
-        self.assertEqual(self.audit.call_args.kwargs['before'], {'budget_nano': '100'})
-
-    def test_context_placement_controls_work_in_production_without_env_flags(self):
-        import os
-        from dataclasses import replace
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from app import rewarded_ads_policy as policy
-        from app.config import settings
-
-        with self.db.begin() as db:
-            db.add(AdRewardPool(id=1, budget_nano=100))
-        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
-            'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0',
-        }, clear=False):
-            self.assertFalse(policy.enabled('entry', SimpleNamespace(entry_enabled=None)))
-            response = self.client.patch(self.prefix + '/controls', json={'entry_enabled': True, 'mission_enabled': True})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertTrue(response.json()['entry_enabled'])
-            self.assertTrue(response.json()['mission_enabled'])
-            placements = self.client.get(self.prefix + '/placements').json()
-            self.assertTrue(placements['entry'])
-            self.assertTrue(placements['mission'])
-            with self.db() as db:
-                pool = db.get(AdRewardPool, 1)
-                self.assertTrue(policy.enabled('entry', pool))
-                self.assertTrue(policy.enabled('mission', pool))
-            off = self.client.patch(self.prefix + '/controls', json={'entry_enabled': False})
-            self.assertEqual(off.status_code, 200, off.text)
-            self.assertFalse(off.json()['entry_enabled'])
-            self.assertTrue(off.json()['mission_enabled'])
-            self.assertFalse(self.client.get(self.prefix + '/placements').json()['entry'])
-    def test_ad_controls_preserve_other_setting_and_are_audited(self):
-        import os
-        from dataclasses import replace
-        from app.config import settings
-
-        with self.db.begin() as db:
-            db.add(AdRewardPool(id=1, budget_nano=100))
-        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
-            'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_PRODUCTION_CREDITS': '1', 'REWARDED_ADS_CREDITS_EMERGENCY_STOP': '0',
-        }):
-            route = self.prefix + '/controls'
-            inherited = self.client.get(self.prefix + '/pool').json()
-            self.assertTrue(inherited['earn_enabled'] and inherited['credits_enabled'])
-            response = self.client.patch(route, json={'credits_enabled': False})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertTrue(response.json()['earn_enabled'])
-            self.assertFalse(response.json()['credits_enabled'])
-            self.assertEqual(self.audit.call_args.kwargs['action'], 'ad_reward_pool.controls')
-            self.assertEqual(self.client.patch(route, json={'credits_enabled': None}).status_code, 422)
-            self.assertEqual(self.client.patch(route, json={}).status_code, 422)
-            self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
-            with patch.dict(os.environ, {'REWARDED_ADS_CREDITS_EMERGENCY_STOP': '1'}):
-                self.assertEqual(self.client.patch(route, json={'credits_enabled': True}).status_code, 409)
-                self.assertFalse(self.client.get(self.prefix + '/pool').json()['credits_enabled'])
 
     def test_single_campaign_can_be_loaded_for_the_admin_selector(self):
         campaign = self.client.post(self.prefix + '/campaigns', json=self.payload | {'name': 'Selected campaign'}).json()
@@ -225,22 +157,12 @@ class AdminAdsTests(TestCase):
         self.assertEqual(self.client.post(path + '/status', json={'action': 'archive'}).json()['status'], 'archived')
         self.assertEqual(self.client.post(path + '/status', json={'action': 'restore'}).json()['status'], 'draft')
 
-    def test_contextual_placements_are_reported_only_when_available(self):
+    def test_contextual_placements_are_available_for_campaign_cards(self):
         import os
-        from dataclasses import replace
-        from app.config import settings
 
-        with patch('app.config.settings', replace(settings, app_env='production')), patch.dict(os.environ, {
-            'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '1',
-        }):
+        with patch.dict(os.environ, {'REWARDED_ADS_ENTRY': '0', 'REWARDED_ADS_MISSION': '0'}):
             self.assertEqual(self.client.get(self.prefix + '/placements').json(), {
-                'earn_root': True, 'entry': False, 'mission': False,
-            })
-        with patch('app.config.settings', replace(settings, app_env='test')), patch.dict(os.environ, {
-            'REWARDED_ADS_ENTRY': '1', 'REWARDED_ADS_MISSION': '0',
-        }):
-            self.assertEqual(self.client.get(self.prefix + '/placements').json(), {
-                'earn_root': True, 'entry': True, 'mission': False,
+                'earn_root': True, 'entry': True, 'mission': True,
             })
     def test_access_exposes_report_delivery_environment(self):
         import os

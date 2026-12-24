@@ -468,24 +468,20 @@ class MissionEngineAcceptTests(unittest.TestCase):
             self.assertEqual(client.post(f'{api}/entry/prepare', json=request).json(), episode | {'admitted': True})
             self.assertIsNone(client.post(f'{api}/offers', json=query).json()['offer'])
 
-    def test_paid_voluntary_ad_reserves_pool_and_credits_via_http(self):
+    def test_paid_voluntary_ad_credits_from_campaign_budget_via_http(self):
         from dataclasses import replace
         from datetime import datetime, timedelta, timezone
         from fastapi.testclient import TestClient
         from app import main, rewarded_ads_routes, rewarded_ads_service as ads
         from app.config import settings
         from app.models import Wallet, WalletTransaction
-        from app.rewarded_ads_models import Advertiser, AdCampaign, AdRewardPool
+        from app.rewarded_ads_models import Advertiser, AdCampaign
 
         ids = self._fixture()
         now = datetime.now(timezone.utc)
         campaign_id = uuid.uuid4().hex
         reward = 125_000_001  # Test fixture, not a product default.
         with self.SessionLocal.begin() as db:
-            pool = db.get(AdRewardPool, 1)
-            prev_budget = pool.budget_nano
-            spent, reserved = ads.reward_pool_totals(db, now)
-            pool.budget_nano = spent + reserved + reward
             db.add(Advertiser(id=campaign_id, name='Test advertiser'))
             db.flush()
             db.add(AdCampaign(id=campaign_id, advertiser_id=campaign_id, name='Paid fixture',
@@ -494,9 +490,8 @@ class MissionEngineAcceptTests(unittest.TestCase):
                               media_url='https://example.invalid/ad.png', view_seconds=1,
                               reward_nano=reward, budget_nano=reward, player_limit=1))
             db.add(Wallet(id=campaign_id, player_id=ids['player'], currency='ROOT', available_balance_nano=0))
-        self.addCleanup(self._restore_test_pool, prev_budget)
         with patch('app.config.settings', replace(settings, app_env='production')), \
-             patch.dict(os.environ, {'REWARDED_ADS_EARN_ROOT': '1', 'REWARDED_ADS_ALLOW_CREDITS': '0', 'REWARDED_ADS_PRODUCTION_CREDITS': '1'}), \
+             patch.dict(os.environ, {'REWARDED_ADS_ALLOW_CREDITS': '0', 'REWARDED_ADS_PRODUCTION_CREDITS': '1'}), \
              patch.object(rewarded_ads_routes, 'SessionLocal', self.SessionLocal), \
              patch.dict(main.app.dependency_overrides, {rewarded_ads_routes.get_current_player_id: lambda: ids['player']}), \
              TestClient(main.app) as client:
@@ -506,12 +501,12 @@ class MissionEngineAcceptTests(unittest.TestCase):
             self.assertEqual(offer.status_code, 200, offer.text)
             self.assertEqual(offer.json()['offer']['campaign_id'], campaign_id)
             with self.SessionLocal() as db:
-                self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved))
+                self.assertEqual(db.get(AdCampaign, campaign_id).spent_nano, 0)
             reserve = client.post(f'{path}/sessions', json=payload | {'campaign_id': campaign_id})
             self.assertEqual(reserve.status_code, 200, reserve.text)
             sid = reserve.json()['session_id']
             with self.SessionLocal() as db:
-                self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved + reward))
+                self.assertEqual(db.get(AdCampaign, campaign_id).spent_nano, 0)
                 self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 0)
             self._mark_ad_media_loaded(ids['player'], campaign_id)
             tick = datetime.now(timezone.utc)
@@ -520,33 +515,23 @@ class MissionEngineAcceptTests(unittest.TestCase):
                     self.assertEqual(client.post(f'{path}/sessions/{sid}/progress', json={'visible': True}).status_code, 200)
             # Losing permission to credit must leave the paid view reserved,
             # not silently complete it without transferring the advertised reward.
-            with self.SessionLocal.begin() as db:
-                db.get(AdRewardPool, 1).credits_enabled = False
-            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '1'}):
+            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '0'}):
                 refused = client.post(f'{path}/sessions/{sid}/complete')
                 self.assertEqual(refused.status_code, 503, refused.text)
                 with self.SessionLocal() as db:
-                    self.assertEqual(ads.reward_pool_totals(db, now), (spent, reserved + reward))
+                    self.assertEqual(db.get(AdCampaign, campaign_id).spent_nano, 0)
                     self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, 0)
                     self.assertIsNone(db.scalar(select(WalletTransaction.id).where(WalletTransaction.wallet_id == campaign_id)))
-            with self.SessionLocal.begin() as db:
-                db.get(AdRewardPool, 1).credits_enabled = True
-            for _ in range(2):
-                complete = client.post(f'{path}/sessions/{sid}/complete')
-                self.assertEqual(complete.status_code, 200, complete.text)
-                self.assertEqual((complete.json()['status'], complete.json()['reward_nano']), ('completed', str(reward)))
+            with patch.dict(os.environ, {'REWARDED_ADS_PRODUCTION_CREDITS': '1'}):
+                for _ in range(2):
+                    complete = client.post(f'{path}/sessions/{sid}/complete')
+                    self.assertEqual(complete.status_code, 200, complete.text)
+                    self.assertEqual((complete.json()['status'], complete.json()['reward_nano']), ('completed', str(reward)))
             with self.SessionLocal() as db:
-                self.assertEqual(ads.reward_pool_totals(db, now), (spent + reward, reserved))
+                self.assertEqual(db.get(AdCampaign, campaign_id).spent_nano, reward)
                 self.assertEqual(db.get(Wallet, campaign_id).available_balance_nano, reward)
                 ledger = db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == campaign_id)).all()
                 self.assertEqual([(row.reference_type, row.amount_nano) for row in ledger], [('ad_reward', reward)])
-
-    def _restore_test_pool(self, budget):
-        from app.rewarded_ads_models import AdRewardPool
-        with self.SessionLocal.begin() as db:
-            db.get(AdRewardPool, 1).budget_nano = budget
-            db.get(AdRewardPool, 1).credits_enabled = None
-
     # ---- 8.4.e: сценарии ------------------------------------------------
     def test_accept_generates_spawn_point(self) -> None:
         ids = self._fixture(search_radius_meters=3000)

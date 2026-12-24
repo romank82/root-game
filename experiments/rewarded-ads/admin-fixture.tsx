@@ -62,7 +62,7 @@ window.fetch = async (input, init) => {
   const routes: Record<string, unknown> = {
     '/access': { read: true, manage: true, reports: true, budget: true, report_delivery: true },
     '/countries': { items: ['RU', 'US'] },
-    '/placements': { earn_root: true, entry: false, mission: false },
+    '/placements': { earn_root: true, entry: true, mission: true },
     '/advertisers': page([advertiser]),
     '/campaigns/options': page([campaignOption]),
     '/campaigns/fixture-campaign': campaign,
@@ -98,6 +98,7 @@ async function verify() {
   const blocker = document.createElement('style')
   blocker.textContent = '.ads-list,.ads-row,.ads-card,.ads-item{display:none!important}'
   document.head.append(blocker)
+  require(![...document.querySelectorAll<HTMLButtonElement>('.ads-nav button')].some(button => button.textContent === 'Пул наград'), 'Removed pool tab is still present')
   await choose('Кампании')
   const campaignRow = [...document.querySelectorAll<HTMLElement>('.admin-record')].find(row =>
     row.getClientRects().length > 0 && row.textContent?.includes('Тестовая кампания'))
@@ -117,6 +118,16 @@ async function verify() {
   await new Promise(resolve => setTimeout(resolve, 80))
   const openedName = [...document.querySelectorAll<HTMLInputElement>('.ads-admin input[name=name]')].find(input => input.getClientRects().length > 0)
   require(openedName?.value === 'Тестовая кампания', 'Search result did not open the campaign')
+  const placementLabels = [...document.querySelectorAll<HTMLElement>('.ads-checklist label')].filter(label => label.getClientRects().length > 0)
+  require(placementLabels.length === 3, 'Campaign card must expose all three placements')
+  require(['Заработать ROOT', 'Вход', 'До миссии'].every(title => placementLabels.some(label => label.textContent?.includes(title))), 'Campaign card is missing a placement checkbox')
+  for (const title of ['Вход', 'До миссии']) {
+    const checkbox = placementLabels.find(label => label.textContent?.includes(title))?.querySelector<HTMLInputElement>('input[type=checkbox]')
+    require(checkbox, `Missing placement toggle ${title}`)
+    checkbox!.click()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    require(checkbox!.checked, `Placement toggle ${title} did not respond`)
+  }
   const draft = document.querySelector<HTMLInputElement>('.ads-admin input[name=name]:not([value])')
   const campaignName = document.querySelector<HTMLInputElement>('.ads-admin form input[name=starts_at]')?.closest('form')?.querySelector<HTMLInputElement>('input[name=name]') ?? draft
   require(campaignName, 'Missing campaign name field')

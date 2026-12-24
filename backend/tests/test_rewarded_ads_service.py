@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.models import GamePlayer, Wallet, WalletTransaction
-from app.rewarded_ads_models import AD_TABLES, AdCampaign, AdRewardPool, AdSession, Advertiser
+from app.rewarded_ads_models import AD_TABLES, AdCampaign, AdSession, Advertiser
 from app import rewarded_ads_service as service
 
 NOW = datetime(2026, 12, 22, tzinfo=timezone.utc)
@@ -22,12 +22,6 @@ class RewardedAdsServiceTests(TestCase):
         # The PostgreSQL URL must target a disposable empty database.
         cls.tables = (GamePlayer.__table__, Wallet.__table__, WalletTransaction.__table__, *AD_TABLES)
         GamePlayer.metadata.create_all(cls.engine, tables=cls.tables)
-        with Session(cls.engine) as db, db.begin():
-            pool = db.get(AdRewardPool, 1)
-            if pool is None:
-                db.add(AdRewardPool(id=1, budget_nano=10 ** 15))
-            else:
-                pool.budget_nano = 10 ** 15
 
     @classmethod
     def tearDownClass(cls):
@@ -237,87 +231,6 @@ class RewardedAdsServiceTests(TestCase):
             replacement = service.start(db, player_id=other, campaign_id=cid, placement='earn_root',
                                         event_id='after-expiry', allow_credits=True, now=expiry)
             self.assertEqual(replacement.reward_nano, 75_000_000)
-
-    def test_shared_pool_reserve_and_credit_across_campaigns(self):
-        self._check_shared_pool(concurrent=False)
-
-    def test_concurrent_campaigns_share_last_pool_slot_on_postgresql(self):
-        if self.engine.dialect.name != 'postgresql':
-            self.skipTest('requires disposable PostgreSQL database')
-        self._check_shared_pool(concurrent=True)
-
-    def _check_shared_pool(self, *, concurrent):
-        a, (player, _) = self.seed()
-        b, (other, _) = self.seed()
-        with self.db() as db, db.begin():
-            pool = db.get(AdRewardPool, 1)
-            previous_budget = pool.budget_nano
-            spent, held = service.reward_pool_totals(db, NOW)
-            pool.budget_nano = spent + held + 75_000_000
-        try:
-            self.assertIsNotNone(self.offer(a, player, allow_credits=True)['offer'])
-            self.assertIsNotNone(self.offer(b, other, allow_credits=True)['offer'])
-            barrier = Barrier(2) if concurrent else None
-
-            def reserve(pair):
-                cid, pid = pair
-                if barrier:
-                    barrier.wait(timeout=5)
-                try:
-                    return (pid, self.start(cid, pid, allow_credits=True))
-                except service.AdsError:
-                    return None
-
-            pairs = [(a, player), (b, other)]
-            if concurrent:
-                with ThreadPoolExecutor(2) as workers:
-                    results = list(workers.map(reserve, pairs))
-            else:
-                results = list(map(reserve, pairs))
-            winners = [result for result in results if result is not None]
-            self.assertEqual(len(winners), 1)
-            pid, sid = winners[0]
-            with self.db() as db:
-                self.assertEqual(service.reward_pool_totals(db, NOW), (spent, held + 75_000_000))
-            self.progress(pid, sid, 0, visible=True)
-            self.progress(pid, sid, 2, visible=True)
-            self.assertEqual(self.finish(pid, sid, allow_credits=True), 'completed')
-            self.assertEqual(self.finish(pid, sid, allow_credits=True), 'completed')
-            with self.db() as db:
-                self.assertEqual(service.reward_pool_totals(db, NOW), (spent + 75_000_000, held))
-        finally:
-            with self.db() as db, db.begin():
-                db.get(AdRewardPool, 1).budget_nano = previous_budget
-
-    def test_shared_pool_releases_cancellation_and_expiry_across_campaigns(self):
-        for release in ('cancel', 'expire'):
-            with self.subTest(release=release):
-                a, (first, _) = self.seed()
-                b, (next_player, _) = self.seed()
-                with self.db() as db, db.begin():
-                    pool = db.get(AdRewardPool, 1)
-                    original = pool.budget_nano
-                    spent, held = service.reward_pool_totals(db, NOW)
-                    pool.budget_nano = spent + held + 75_000_000
-                try:
-                    self.assertIsNotNone(self.offer(a, first, allow_credits=True)['offer'])
-                    sid = self.start(a, first, allow_credits=True)
-                    self.assertIsNone(self.offer(b, next_player, allow_credits=True)['offer'])
-                    available_at = NOW if release == 'cancel' else NOW + service.TTL
-                    with self.db() as db, db.begin():
-                        if release == 'cancel':
-                            self.assertEqual(service.cancel(db, player_id=first, ad_session_id=sid, now=NOW).status, 'cancelled')
-                        offer = service.offer(db, player_id=next_player, placement='earn_root', event_id='replacement',
-                                              language=b[:10], allow_credits=True, now=available_at)
-                        self.assertEqual(offer['offer']['campaign_id'], b)
-                    with self.db() as db, db.begin():
-                        row = service.start(db, player_id=next_player, placement='earn_root', event_id='replacement',
-                                            campaign_id=b, allow_credits=True, now=available_at)
-                        self.assertEqual(row.reward_nano, 75_000_000)
-                        self.assertEqual(service.cancel(db, player_id=next_player, ad_session_id=row.id, now=available_at).status, 'cancelled')
-                finally:
-                    with self.db() as db, db.begin():
-                        db.get(AdRewardPool, 1).budget_nano = original
 
     def test_concurrent_last_reservation_on_postgresql(self):
         if self.engine.dialect.name != 'postgresql':

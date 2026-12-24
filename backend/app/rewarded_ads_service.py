@@ -9,7 +9,7 @@ from sqlalchemy import and_, func, select
 from app.models import GamePlayer, Wallet, WalletTransaction
 from app import rewarded_ads_policy as policy
 from app.rewarded_ads_media import MEDIA_PREFIX, validate_media_url
-from app.rewarded_ads_models import AdBreak, AdCampaign, AdRewardPool, AdRotationCursor, AdSession
+from app.rewarded_ads_models import AdBreak, AdCampaign, AdRotationCursor, AdSession
 from app.rewarded_ads_rules import Campaign, next_campaign, quota_rejection
 
 TTL = timedelta(minutes=15)
@@ -52,27 +52,7 @@ def reserved_amount(db, campaign_id, now=None):
     ))
 
 
-def get_reward_pool(db, *, lock=False):
-    query = select(AdRewardPool).where(AdRewardPool.id == 1).execution_options(populate_existing=True)
-    return db.scalar(query.with_for_update() if lock else query)
 
-
-def reward_pool_totals(db, now):
-    spent = select(func.coalesce(func.sum(AdCampaign.spent_nano), 0)).scalar_subquery()
-    held = select(func.coalesce(func.sum(AdSession.reward_nano), 0)).where(
-        AdSession.status == 'reserved', AdSession.reward_nano > 0, AdSession.expires_at > now,
-    ).scalar_subquery()
-    spent_value, held_value = db.execute(select(spent, held)).one()
-    return int(spent_value), int(held_value)
-
-
-def _pool_fits(db, amount, now, *, pool=None, existing_reservation=False):
-    pool = pool if pool is not None else get_reward_pool(db)
-    if pool is None or pool.budget_nano <= 0:
-        return False
-    spent, held = reward_pool_totals(db, now)
-    # The already-locked session is included in held at settlement time.
-    return spent + held + (0 if existing_reservation else amount) <= pool.budget_nano
 
 
 def _as_rule(value):
@@ -94,7 +74,7 @@ def managed_media_available(url, kind):
     return True
 
 
-def _eligible(db, value, br, now, allow_credits, *, pool=None):
+def _eligible(db, value, br, now, allow_credits):
     if value is None or (value.reward_nano > 0 and not allow_credits):
         return False
     try:
@@ -111,8 +91,6 @@ def _eligible(db, value, br, now, allow_credits, *, pool=None):
         return False
     spent_available = rule.budget_nano - rule.spent_nano
     if rule.reward_nano > spent_available:
-        return False
-    if rule.reward_nano and not _pool_fits(db, rule.reward_nano, now, pool=pool):
         return False
     active = and_(AdSession.status == 'reserved', AdSession.expires_at > now)
     completed = AdSession.status == 'completed'
@@ -244,7 +222,7 @@ def skip(db, *, player_id, placement, event_id, campaign_id):
     _visit(br, campaign_id)
 
 
-def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=False, now=None, enforce_earn_controls=False):
+def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=False, now=None):
     _player(db, player_id)
     br = _break(db, player_id, placement, event_id)
     if br is None:
@@ -256,14 +234,9 @@ def start(db, *, player_id, placement, event_id, campaign_id, allow_credits=Fals
     if prior is not None:
         _expire(prior, now)
         return prior
-    # Lock order for writers: player → campaign → shared pool → wallet.
-    pool = get_reward_pool(db, lock=True) if enforce_earn_controls or (campaign and campaign.reward_nano and allow_credits) else None
-    if enforce_earn_controls:
-        if placement != 'earn_root' or not policy.earn_enabled(pool):
-            raise AdsError('Эта площадка рекламы отключена', 404)
-        allow_credits = policy.earn_credits_enabled(pool)
+    # Lock order for writers: player → campaign → wallet.
     now = _now(now_override)
-    if br.finished or br.selected_id != campaign_id or not _eligible(db, campaign, br, now, allow_credits, pool=pool):
+    if br.finished or br.selected_id != campaign_id or not _eligible(db, campaign, br, now, allow_credits):
         raise AdsError('Предложение больше недоступно')
     row = AdSession(id=uuid4().hex, campaign_id=campaign_id, player_id=player_id, break_id=br.id,
                     placement=placement, language=br.language, country=br.country,
@@ -365,15 +338,11 @@ def click(db, *, player_id, ad_session_id, now=None):
     return url
 
 
-def complete(db, *, player_id, ad_session_id, allow_credits=False, now=None, enforce_earn_controls=False):
+def complete(db, *, player_id, ad_session_id, allow_credits=False, now=None):
     row = _session(db, player_id, ad_session_id)
     if row.status != 'reserved':
         return row
     campaign = _campaign(db, row.campaign_id)
-    persisted_controls = enforce_earn_controls and row.placement == 'earn_root'
-    pool = get_reward_pool(db, lock=True) if row.reward_nano and (allow_credits or persisted_controls) else None
-    if row.reward_nano and persisted_controls:
-        allow_credits = policy.earn_credits_enabled(pool)
     now = _now(now)
     _expire(row, now)
     if row.status != 'reserved':
@@ -387,8 +356,6 @@ def complete(db, *, player_id, ad_session_id, allow_credits=False, now=None, enf
     if campaign.spent_nano + row.reward_nano > campaign.budget_nano:
         raise AdsError('Бюджет кампании недоступен')
     if row.reward_nano:
-        if pool is None or not _pool_fits(db, row.reward_nano, now, pool=pool, existing_reservation=True):
-            raise AdsError('Общий пул рекламных наград недоступен')
         wallet = db.scalar(select(Wallet).where(Wallet.player_id == player_id, Wallet.currency == 'ROOT').with_for_update())
         if wallet is None:
             raise AdsError('Кошелёк ROOT недоступен')

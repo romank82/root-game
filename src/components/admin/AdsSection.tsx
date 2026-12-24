@@ -31,7 +31,6 @@ type CampaignOption = {
   starts_at: string; ends_at: string; language: string
 }
 type ReportCampaign = Pick<CampaignOption, 'id' | 'advertiser_id' | 'advertiser_telegram_contact' | 'starts_at' | 'name'>
-type RewardPool = { budget_nano: string; spent_nano: string; reserved_nano: string; available_nano: string; earn_enabled: boolean; credits_enabled: boolean; entry_enabled: boolean; mission_enabled: boolean }
 type Stats = { impressions: number; unique_viewers: number; completed: number; clicks: number }
 type History = { id: string; actor_id: string; old_budget_nano: string; new_budget_nano: string; created_at: string }
 type Recipient = { id: string; chat_id: number; confirmed_at: string }
@@ -40,7 +39,6 @@ type Subscription = { id: string; recipient_id: string; frequency: string; forma
 const stages: Record<string, string> = { draft: 'Черновик', active: 'Активна', paused: 'Приостановлена', scheduled: 'Запланирована', completed: 'Завершена', archived: 'Архив', budget_exhausted: 'Бюджет исчерпан', budget_reserved: 'Остаток зарезервирован' }
 const placementsList = [['earn_root', 'Заработать ROOT'], ['entry', 'Вход'], ['mission', 'До миссии']] as const
 type PlacementKey = typeof placementsList[number][0]
-type PlacementAvailability = Record<PlacementKey, boolean>
 
 function pad2(value: number) { return String(value).padStart(2, '0') }
 function utcOffsetLabel() {
@@ -152,7 +150,7 @@ function Pagination({ offset, limit, total, busy, onChange }: {
 }
 
 export function AdsSection() {
-  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'pool' | 'archive' | 'reports'>('campaigns')
+  const [tab, setTab] = useState<'campaigns' | 'advertisers' | 'archive' | 'reports'>('campaigns')
   const [access, setAccess] = useState<Access | null>(null)
 
   const [advertisers, setAdvertisers] = useState<Advertiser[]>([])
@@ -198,8 +196,6 @@ export function AdsSection() {
   const [uploadMessage, setUploadMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [startsLocal, setStartsLocal] = useState('')
   const [endsLocal, setEndsLocal] = useState('')
-  const [placementAvailability, setPlacementAvailability] = useState<PlacementAvailability>({ earn_root: true, entry: false, mission: false })
-  const [placementVersion, setPlacementVersion] = useState(0)
   const [selectedPlacements, setSelectedPlacements] = useState<PlacementKey[]>(['earn_root'])
   const [requiredPlacement, setRequiredPlacement] = useState(false)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -366,15 +362,6 @@ export function AdsSection() {
   }, [access?.read, campaignsVersion])
 
   useEffect(() => {
-    if (!access?.read) return
-    let active = true
-    load<PlacementAvailability>('/placements')
-      .then(result => { if (active) setPlacementAvailability(result) })
-      .catch(err => { if (active) setError(err.message) })
-    return () => { active = false }
-  }, [access?.read, placementVersion])
-
-  useEffect(() => {
     setStartsLocal(selected ? utcToLocalInput(selected.starts_at) : '')
     setEndsLocal(selected ? utcToLocalInput(selected.ends_at) : '')
     setSelectedCountries(selected?.countries ?? [])
@@ -386,10 +373,10 @@ export function AdsSection() {
 
   useEffect(() => {
     const saved = (selected?.placements ?? ['earn_root']).filter((placement): placement is PlacementKey =>
-      placement in placementAvailability && placementAvailability[placement as PlacementKey])
+      placement in placementsList)
     setSelectedPlacements(saved.length > 0 ? saved : ['earn_root'])
     setRequiredPlacement(Boolean(selected?.required && saved.some(placement => placement !== 'earn_root')))
-  }, [selected, placementAvailability])
+  }, [selected])
 
   useEffect(() => {
     setStats(null)
@@ -588,12 +575,11 @@ export function AdsSection() {
     {access && !access.read && <p>Для просмотра рекламного раздела требуется право ads.read.</p>}
     {access?.read && <>
       <nav className="ads-nav" aria-label="Разделы рекламы">
-        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['pool', 'Пул наград'], ['archive', 'Архив'], ['reports', 'Отчёты']] as const)
+        {([['campaigns', 'Кампании'], ['advertisers', 'Рекламодатели'], ['archive', 'Архив'], ['reports', 'Отчёты']] as const)
           .filter(([id]) => id !== 'reports' || access.reports)
           .map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
       </nav>
 
-      {tab === 'pool' && <RewardPoolSection canEdit={access.budget} onAvailabilityChanged={() => setPlacementVersion(value => value + 1)} />}
 
       <div hidden={tab !== 'advertisers'}>
         <h3>Рекламодатели</h3>
@@ -701,10 +687,9 @@ export function AdsSection() {
               {filteredCountries.length === 0 && <p className="ads-hint">Страна не найдена. Проверьте название или ISO-код.</p>}
             </div>
             <div className="ads-checklist ads-span"><p>Площадки показа</p>
-              {placementsList.filter(([placement]) => placementAvailability[placement]).map(([placement, title]) => <label key={placement}>
+              {placementsList.map(([placement, title]) => <label key={placement}>
                 <input type="checkbox" checked={selectedPlacements.includes(placement)} onChange={() => togglePlacement(placement)} />{title}
               </label>)}
-              {(!placementAvailability.entry || !placementAvailability.mission) && <p className="ads-hint ads-span">Показы при входе и перед миссией доступны только в тестовом окружении и при включённом флаге площадки.</p>}
             </div>
             {selectedPlacements.some(placement => placement !== 'earn_root') && <label><input type="checkbox" checked={requiredPlacement} onChange={event => setRequiredPlacement(event.target.checked)} />Обязательная при входе/до миссии</label>}
           </fieldset>
@@ -753,8 +738,8 @@ export function AdsSection() {
 
         {selected && <div className="ads-overview">
           <h3>Бюджет и состояние кампании</h3>
-          <p>«Активна» означает, что кампания опубликована и действует по расписанию. Показы в игре также зависят от переключателей в «Пуле наград», языка, страны и лимитов просмотра. Показы при входе и перед миссией пока доступны только в тестовом окружении.</p>
-          <p>Бюджет кампании — её собственный лимит внутри общего пула наград.</p>
+          <p>«Активна» означает, что кампания опубликована и действует по расписанию. Показы в игре зависят от выбранных площадок, языка, страны, бюджета и лимитов просмотра. Глобальных переключателей площадок нет.</p>
+          <p>Бюджет кампании — её собственный лимит на рекламные награды. Общего лимита между кампаниями нет.</p>
           <dl className="ads-metrics">
             {([['Бюджет', selected.budget_nano], ['Начислено', selected.spent_nano], ['В резерве', selected.reserved_nano], ['Доступно', selected.available_nano]] as const)
               .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
@@ -814,107 +799,6 @@ export function AdsSection() {
         </>}
       </div>
     </>}
-  </section>
-}
-
-function RewardPoolSection({ canEdit, onAvailabilityChanged }: { canEdit: boolean; onAvailabilityChanged?: () => void }) {
-  const [pool, setPool] = useState<RewardPool | null>(null)
-  const [busy, setBusy] = useState(true)
-  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
-
-  useEffect(() => {
-    let active = true
-    load<RewardPool>('/pool')
-      .then(result => { if (active) setPool(result) })
-      .catch(err => { if (active) setMessage({ error: true, text: err.message }) })
-      .finally(() => { if (active) setBusy(false) })
-    return () => { active = false }
-  }, [])
-
-  async function update(action: () => Promise<RewardPool>, success?: string) {
-    setBusy(true)
-    setMessage(null)
-    try {
-      setPool(await action())
-      onAvailabilityChanged?.()
-      if (success) setMessage({ error: false, text: success })
-    } catch (err) {
-      setMessage({ error: true, text: err instanceof Error ? err.message : 'Не удалось обновить пул наград.' })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!canEdit || busy || !pool) return
-    const value = String(new FormData(event.currentTarget).get('pool_budget') ?? '')
-    void update(() => send('/pool', 'PATCH', { budget_nano: asNano(value) }), 'Лимит пула сохранён.')
-  }
-
-  function changeControl(key: 'earn_enabled' | 'credits_enabled' | 'entry_enabled' | 'mission_enabled', enabled: boolean) {
-    if (!pool || !canEdit || busy || pool[key] === enabled) return
-    if (key === 'credits_enabled' && enabled && !window.confirm(
-      'Разрешить начисление ROOT за рекламу? Убедитесь, что лимит пула покрывается средствами проекта. Активные кампании с положительной наградой смогут начислять ROOT в пределах обоих бюджетов.',
-    )) return
-    const success = key === 'earn_enabled'
-      ? enabled ? 'Раздел «Заработать ROOT» включён.' : 'Раздел «Заработать ROOT» выключен.'
-      : key === 'credits_enabled'
-        ? enabled ? 'Начисления ROOT включены.' : 'Начисления ROOT остановлены. Уже выданные награды не изменились.'
-        : key === 'entry_enabled'
-          ? enabled ? 'Показ при входе включён.' : 'Показ при входе выключен.'
-          : enabled ? 'Показ перед миссией включён.' : 'Показ перед миссией выключен.'
-    void update(() => send('/controls', 'PATCH', { [key]: enabled }), success)
-  }
-
-  return <section className="ads-overview" aria-label="Общий пул наград">
-    <h3>Общий пул наград</h3>
-    <p>Учётный лимит на награды всех рекламных кампаний. Изменение лимита не переводит ROOT и не включает выплаты. Стоимость рекламы для заказчика не пополняет пул; у каждой кампании остаётся свой бюджет.</p>
-    {pool && <>
-      <fieldset className="ads-group" disabled={busy || !canEdit}>
-        <legend>Доступность и начисления</legend>
-        <div>
-          <p><strong>«Заработать ROOT»</strong> · {pool.earn_enabled ? 'включён' : 'выключен'}</p>
-          <p>Чтобы открыть раздел, игрок выбирает «Ещё». Если раздел выключен, новых предложений в нём не будет.</p>
-          {canEdit && <button type="button" onClick={() => changeControl('earn_enabled', !pool.earn_enabled)}>
-            {pool.earn_enabled ? 'Скрыть раздел' : 'Открыть раздел для игроков'}
-          </button>}
-        </div>
-        <div>
-          <p><strong>Показ при входе</strong> · {pool.entry_enabled ? 'включён' : 'выключен'}</p>
-          <p>Контекстная реклама перед входом в игру. Переключатель действует сразу и не требует смены окружения; применяйте для настройки и проверки сценария.</p>
-          {canEdit && <button type="button" onClick={() => changeControl('entry_enabled', !pool.entry_enabled)}>
-            {pool.entry_enabled ? 'Выключить показ при входе' : 'Включить показ при входе'}
-          </button>}
-        </div>
-        <div>
-          <p><strong>Показ перед миссией</strong> · {pool.mission_enabled ? 'включён' : 'выключен'}</p>
-          <p>Контекстная реклама перед поддерживаемыми одиночными и сюжетными миссиями. Командные миссии остаются на исходном маршруте.</p>
-          {canEdit && <button type="button" onClick={() => changeControl('mission_enabled', !pool.mission_enabled)}>
-            {pool.mission_enabled ? 'Выключить показ перед миссией' : 'Включить показ перед миссией'}
-          </button>}
-        </div>
-        <div>
-          <p><strong>Начисления ROOT</strong> · {pool.credits_enabled ? 'разрешены' : 'остановлены'}</p>
-          <p>Без начислений кампании с положительной наградой не предлагаются. Уже выданные награды не отзываются.</p>
-          {canEdit && <button type="button" onClick={() => changeControl('credits_enabled', !pool.credits_enabled)}>
-            {pool.credits_enabled ? 'Остановить начисления' : 'Разрешить начисления'}
-          </button>}
-        </div>
-        {!canEdit && <p>Чтобы изменить эти настройки, нужно право <code>ads.budget</code>.</p>}
-      </fieldset>
-      <dl className="ads-metrics">
-        {([['Лимит пула', pool.budget_nano], ['Начислено', pool.spent_nano], ['В резерве', pool.reserved_nano], ['Доступно', pool.available_nano]] as const)
-          .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rootAmount(value)} ROOT</dd></div>)}
-      </dl>
-      {canEdit && <form key={pool.budget_nano} onSubmit={save}>
-        <label>Новый лимит пула, ROOT <input name="pool_budget" inputMode="decimal" defaultValue={rootAmount(pool.budget_nano)} disabled={busy} required /></label>
-        <button type="submit" disabled={busy}>Сохранить лимит</button>
-      </form>}
-    </>}
-    {!pool && busy && <p role="status">Загрузка пула…</p>}
-    {message && <p role={message.error ? 'alert' : 'status'}>{message.text}</p>}
-    <button type="button" disabled={busy} onClick={() => void update(() => load<RewardPool>('/pool'))}>Обновить остаток</button>
   </section>
 }
 
