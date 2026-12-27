@@ -1,0 +1,309 @@
+/* ============================================================
+   Компактный мобильный режим для активной миссии и мини-игр.
+
+   Здесь только визуальная компоновка: правила не меняют разметку,
+   состояние, таймеры или игровую логику. На телефоне экран должен
+   помещаться целиком, поэтому большие декоративные отступы, кегли и
+   квадратные поля сжимаются, а длинные комбинации/барабаны cipher
+   не должны расширять страницу по горизонтали.
+   ============================================================ */
+@media (max-width: 760px) {
+  .app-shell .segment-screen {
+    width: min(100% - 24px, 760px);
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  /* --- Общая шапка миссии --- */
+  .app-shell .segment-screen > .eyebrow {
+    margin: 0 0 5px;
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .segment-heading {
+    margin-bottom: 10px;
+  }
+
+  .app-shell .segment-screen .segment-heading h2 {
+    margin: 4px 0 6px;
+    font-size: clamp(22px, 6vw, 28px);
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .segment-screen .segment-heading p {
+    font-size: 11.5px;
+    line-height: 1.42;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .segment-screen .segment-type {
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .mission-timer {
+    gap: 5px;
+    padding: 5px 9px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .app-shell .segment-screen .mission-timer-icon {
+    font-size: 13px;
+  }
+
+  .app-shell .segment-screen > .back-button {
+    min-height: 32px;
+    margin-top: 8px;
+    padding: 7px 10px;
+    font-size: 9px;
+    line-height: 1.2;
+  }
+
+  /* --- Активная миссия: компактный радар --- */
+  .app-shell .segment-screen .layer-switch {
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .app-shell .segment-screen .layer-switch-btn {
+    padding: 6px 8px;
+    font-size: 8.5px;
+    line-height: 1.2;
+  }
+
+  .app-shell .segment-screen .echo-radar {
+    display: grid;
+    grid-template-columns: clamp(92px, 28vw, 132px) minmax(0, 1fr);
+    grid-template-areas:
+      "radar-title radar-title"
+      "radar-svg radar-info";
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+    padding: 10px;
+  }
+
+  .app-shell .segment-screen .echo-radar-title {
+    grid-area: radar-title;
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.25;
+    letter-spacing: 0.08em;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .segment-screen .echo-radar-svg {
+    grid-area: radar-svg;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+
+  .app-shell .segment-screen .echo-radar-info {
+    grid-area: radar-info;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .app-shell .segment-screen .echo-radar-line {
+    margin: 1px 0;
+    font-size: 10px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .segment-screen .echo-radar-line.echo-radar-far,
+  .app-shell .segment-screen .echo-radar-line.echo-radar-warning {
+    font-size: 10px !important;
+    line-height: 1.3;
+  }
+
+  /* Диагностическая строка компаса не является игровой информацией
+     и на телефоне только съедает место/создаёт горизонтальный разгон. */
+  .app-shell .segment-screen .echo-radar-line.echo-radar-debug {
+    display: none;
+  }
+
+  .app-shell .segment-screen .echo-radar-hint {
+    margin-top: 2px;
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .ar-start-button {
+    margin-top: 8px;
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 11px;
+  }
+
+  /* --- Мини-игры: инструкция, попытка, игровые поля --- */
+  .app-shell .segment-screen .cipher-instruction {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+  }
+
+  .app-shell .segment-screen .cipher-instruction p {
+    margin-top: 3px;
+    font-size: 11.5px;
+    line-height: 1.38;
+    opacity: 0.92;
+  }
+
+  .app-shell .segment-screen .cipher-instruction .eyebrow {
+    margin: 0;
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .file-label {
+    font-size: 8.5px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .cipher-timer {
+    margin: 6px 0;
+    padding: 4px 10px;
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .cipher-combination {
+    width: 100%;
+    min-width: 0;
+    gap: clamp(3px, 1.4vw, 12px);
+    margin: 8px 0;
+  }
+
+  /* Даже при максимальном drumCount (12) один ряд должен уместиться
+     в ширину телефона: элементы сжимаются, а не выталкивают страницу. */
+  .app-shell .segment-screen .cipher-combination-char {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 48px;
+    height: auto;
+    aspect-ratio: 48 / 56;
+    padding: 0 2px;
+    font-size: clamp(15px, 4.8vw, 28px);
+    letter-spacing: 0;
+  }
+
+  .app-shell .segment-screen .cipher-drums {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    gap: clamp(2px, 1.1vw, 8px);
+    margin: 8px 0;
+  }
+
+  .app-shell .segment-screen .cipher-drum {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: 56px;
+    padding: 5px 0;
+  }
+
+  .app-shell .segment-screen .cipher-drum-symbol {
+    font-size: clamp(12px, 4.6vw, 24px);
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .app-shell .segment-screen .impulse-hud,
+  .app-shell .segment-screen .commutation-hud,
+  .app-shell .segment-screen .laser-hud {
+    gap: 4px;
+    margin: 4px 0 2px;
+  }
+
+  .app-shell .segment-screen .impulse-chip,
+  .app-shell .segment-screen .commutation-chip,
+  .app-shell .segment-screen .laser-chip {
+    padding: 3px 7px;
+    font-size: 9.5px;
+    line-height: 1.3;
+  }
+
+  .app-shell .segment-screen .memory-grid,
+  .app-shell .segment-screen .impulse-board,
+  .app-shell .segment-screen .commutation-board,
+  .app-shell .segment-screen .laser-board-shell {
+    width: 100%;
+    max-width: min(280px, 44dvh);
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .app-shell .segment-screen .memory-grid {
+    gap: clamp(4px, 1.4vw, 8px);
+    margin-top: 8px;
+    margin-bottom: 8px;
+  }
+
+  .app-shell .segment-screen .memory-card-face {
+    font-size: clamp(14px, 5vw, 22px);
+  }
+
+  .app-shell .segment-screen .impulse-board,
+  .app-shell .segment-screen .commutation-board,
+  .app-shell .segment-screen .laser-board-shell {
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+
+  .app-shell .segment-screen .repair-actions {
+    margin-top: 8px;
+  }
+
+  .app-shell .segment-screen .repair-actions .repair-submit-button,
+  .app-shell .segment-screen .repair-actions .repair-clear-button {
+    min-height: 40px;
+    margin-top: 0;
+    padding: 9px 14px;
+    font-size: 11px;
+  }
+}
+
+/* --- Низкие телефоны: освобождаем место для самой игры ---
+   До 760px высоты нижняя навигация и кнопка выхода убираются только на
+   экранах миссии/мини-игры; в контур по-прежнему ведёт штатная кнопка
+   «Вернуться в контур», а разделы вне игры не меняются. На очень низких
+   экранах (до 600px) скрывается и верхняя панель, чтобы масштаб текста и
+   игровых клеток не становился нечитаемым. */
+@media (max-width: 760px) and (max-height: 760px) {
+  .app-shell.segment-screen-focus {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .app-shell.segment-screen-focus .mobile-navigation,
+  .app-shell.segment-screen-focus .exit-button {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 600px) {
+  .app-shell.segment-screen-focus .topbar {
+    display: none;
+  }
+
+  .app-shell.segment-screen-focus .segment-screen {
+    padding-top: calc(10px + var(--safe-top));
+  }
+}
+
+/* На мобильных исходное правило topbar задаёт height:68px и padding:0,
+   из-за чего при вырезе/строке состояния содержимое уезжает под safe-area.
+   На игровых экранах учитываем верхний отступ явно; замер хука
+   автоматически подстроится под увеличившуюся шапку. */
+@media (max-width: 760px) {
+  .app-shell.segment-screen-active .topbar,
+  .app-shell.segment-screen-focus .topbar {
+    height: calc(68px + var(--safe-top));
+    padding-top: var(--safe-top);
+  }
+}

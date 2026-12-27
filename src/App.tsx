@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import './App.css'
 import './theme-depth.css'
+import './mobile-mission.css'
 import { useAuth } from './hooks/useAuth'
 import { useGameState } from './hooks/useGameState'
 import { useGeoPosition } from './hooks/useGeoPosition'
+import { useSegmentScreenFit } from './hooks/useSegmentScreenFit'
 import { getEngineBootstrap, type EngineBootstrap } from './api/engineApi'
 import { Topbar } from './components/Topbar'
 import { MobileNavigation } from './components/MobileNavigation'
@@ -77,6 +79,9 @@ function App() {
   const { authStatus, authError } = useAuth(applyBootstrap)
 
   const { position: geoPosition, error: geoError } = useGeoPosition()
+
+  // Активная миссия (включая AR-камеру) и мини-игры на телефоне подгоняются в экран без прокрутки.
+  useSegmentScreenFit(authStatus === 'authenticated' ? screen : null)
 
   const [moreOpen, setMoreOpen] = useState(false)
   const [adEventId, setAdEventId] = useState('')
