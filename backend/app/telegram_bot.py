@@ -63,7 +63,8 @@ PRIVACY_URL = "https://himeraprotocol.pro/privacy"
 
 # Поддерживаемые языки бота. Совпадают с языками контента игры.
 SUPPORTED_LANGUAGES = ("ru", "en", "zh")
-DEFAULT_LANGUAGE = "ru"
+# Неподдерживаемый или отсутствующий язык устройства -> английский.
+DEFAULT_LANGUAGE = "en"
 
 # Тексты. Это UX-строки, а не игровые правила, поэтому живут в коде:
 # CMS-first в AGENTS.md касается миссий, наград, лимитов и экономики.
@@ -500,7 +501,7 @@ TEXTS: dict[str, dict[str, str]] = {
 
 
 def normalize_language(value: str | None) -> str:
-    """Код языка Telegram -> поддерживаемый. Неизвестный -> ru.
+    """Код языка Telegram -> поддерживаемый. Неизвестный -> en.
 
     Telegram присылает `language_code` вида "ru", "en-US", "zh-hans".
     Берём часть до дефиса: региональные варианты не различаем.
@@ -512,7 +513,7 @@ def normalize_language(value: str | None) -> str:
 
 
 def text(language: str | None, key: str, **kwargs: Any) -> str:
-    """Строка интерфейса на языке игрока с фолбэком на русский."""
+    """Строка интерфейса на языке игрока с фолбэком на английский."""
     lang = normalize_language(language)
     template = TEXTS.get(lang, {}).get(key) or TEXTS[DEFAULT_LANGUAGE].get(key, "")
     if not kwargs:
@@ -1115,7 +1116,7 @@ def toggle_notifications(
         session,
         chat_id=chat_id,
         player_id=player_id,
-        language=None,
+        language=language,
     )
     chat.notifications_enabled = not chat.notifications_enabled
     enabled = chat.notifications_enabled
@@ -1205,7 +1206,7 @@ def handle_support_menu(
         session,
         chat_id=chat_id,
         player_id=player_id,
-        language=None,
+        language=language,
     ).support_state = SUPPORT_STATE_CATEGORY
     try:
         call_bot_api("sendMessage", payload)
@@ -1225,7 +1226,7 @@ def handle_support_category(
         session,
         chat_id=chat_id,
         player_id=None,
-        language=None,
+        language=language,
     ).support_state = f"{SUPPORT_STATE_MESSAGE_PREFIX}{category}"
 
     label_key = SUPPORT_CATEGORY_LABEL_KEYS.get(category, "support_category_other")

@@ -6,6 +6,7 @@
 Что покрыто:
 
   * нормализация языка (Telegram присылает en-US, zh-hans и т.п.);
+    неподдерживаемый язык устройства даёт английский;
   * полнота локалей — во всех трёх языках есть все ключи;
   * /start без параметра, с реферальным параметром и с несуществующим
     рефералом;
@@ -78,10 +79,10 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(normalize_language("en-US"), "en")
         self.assertEqual(normalize_language("zh-hans"), "zh")
         self.assertEqual(normalize_language("EN"), "en")
-        # Неизвестный и пустой -> русский по умолчанию.
-        self.assertEqual(normalize_language("de"), "ru")
-        self.assertEqual(normalize_language(None), "ru")
-        self.assertEqual(normalize_language(""), "ru")
+        # Неизвестный и пустой -> английский по умолчанию.
+        self.assertEqual(normalize_language("de"), "en")
+        self.assertEqual(normalize_language(None), "en")
+        self.assertEqual(normalize_language(""), "en")
 
     def test_all_languages_have_all_keys(self) -> None:
         """Каждая локаль содержит тот же набор ключей, что русская.
@@ -93,10 +94,10 @@ class LanguageTests(unittest.TestCase):
             with self.subTest(language=language):
                 self.assertEqual(set(TEXTS[language]), reference)
 
-    def test_text_falls_back_to_russian(self) -> None:
-        # Неизвестный язык -> русский текст, не пустая строка.
+    def test_text_falls_back_to_english(self) -> None:
+        # Неизвестный язык -> английский текст, не пустая строка.
         self.assertEqual(
-            text("de", "open_game"), TEXTS["ru"]["open_game"]
+            text("de", "open_game"), TEXTS["en"]["open_game"]
         )
 
     def test_text_escapes_user_values(self) -> None:
@@ -278,6 +279,28 @@ class BotCommandTests(unittest.TestCase):
             self.assertIsNotNone(chat)
             self.assertEqual(chat.language, "en")
             self.assertTrue(chat.notifications_enabled)
+
+    def test_start_with_unknown_device_language_uses_english(self) -> None:
+        """Устройство с неподдерживаемым языком получает английский."""
+        with self.Session.begin() as session:
+            telegram_bot.handle_text_message(
+                session,
+                _message(
+                    text_value="/start",
+                    language_code="de-DE",
+                    first_name="Tester",
+                ),
+            )
+
+        body = "\n".join(self._all_texts())
+        self.assertIn("Hi, Tester!", body)
+        self.assertIn("What to open?", body)
+        self.assertNotIn("Привет", body)
+
+        with self.Session.begin() as session:
+            chat = session.get(TelegramBotChat, CHAT_ID)
+            self.assertIsNotNone(chat)
+            self.assertEqual(chat.language, "en")
 
     def test_start_with_referral_shows_referrer_name(self) -> None:
         player_id = self._player()
