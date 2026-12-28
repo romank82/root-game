@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:site && npm run check:trade && node deploy/copy-tonconnect-ui.mjs && tsc -b && vite build",
+    "build": "npm run check:site && npm run check:trade && npm run check:tutorial && node deploy/copy-tonconnect-ui.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "postbuild": "node deploy/postbuild.mjs",
     "check:site": "node deploy/check-site-i18n.mjs",
-    "check:trade": "node deploy/check-trade-i18n.mjs"
+    "check:trade": "node deploy/check-trade-i18n.mjs",
+    "check:tutorial": "node deploy/check-tutorial-videos.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

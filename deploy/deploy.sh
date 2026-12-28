@@ -133,12 +133,12 @@ node deploy/check-site-i18n.mjs || {
     exit 1
 }
 
-# Статика сайта: index.html, token.html, i18n.js + шрифты.
+# Статика сайта: index.html, token.html, i18n.js, tutorial.js + шрифты.
 # i18n.js вынесен из HTML отдельным файлом: CSP страниц сайта —
 # script-src 'self' без 'unsafe-inline', встроенный скрипт браузер блокирует.
 # Шрифты берём из public/fonts (исходник): сайт использует их по /fonts/,
 # игра получает свою копию внутри game/fonts при сборке Vite.
-cp -a site/index.html site/token.html site/i18n.js "$FRONTEND_ROOT"/
+cp -a site/index.html site/token.html site/i18n.js site/tutorial.js "$FRONTEND_ROOT"/
 # Превью заявок на главной: подгружает 4 заявки в секцию торговли.
 cp -a site/index-trade-preview.js "$FRONTEND_ROOT"/
 cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/

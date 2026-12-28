@@ -181,6 +181,7 @@ from app.rewarded_ads_context_routes import router as rewarded_ads_context_route
 from app.admin_rewarded_ads import router as admin_rewarded_ads_router
 from app.admin_ad_reports import router as ad_reports_router
 from app.admin_teams import router as admin_teams_router
+from app.content_routes import router as content_router
 
 SESSION_COOKIE_NAME = "chimera_session"
 
@@ -2641,6 +2642,9 @@ def admin_logout(request: Request, response: Response):
         samesite="lax",
     )
     return {"authenticated": False}
+
+# Public site content (tutorial videos by language)
+app.include_router(content_router)
 
 # Include administrative routers
 app.include_router(admin_management_router)

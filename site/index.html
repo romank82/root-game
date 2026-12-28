@@ -134,6 +134,19 @@
   .btn-ghost{border-color:var(--line-strong);color:var(--neon)}
   .btn-ghost:hover{background:rgba(86,255,176,.08)}
 
+  /* Обучение: вертикальный YouTube-плеер (9:16). Секция и ссылка в меню
+     скрыты, пока API не вернул ID для текущего языка. */
+  .tutorial-section[hidden], .nav-links a[hidden]{display:none}
+  .tutorial-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,360px);gap:48px;align-items:center}
+  .tutorial-copy h2{margin-bottom:18px}
+  .tutorial-copy .lead{margin-bottom:26px}
+  .tutorial-player{width:100%;justify-self:end;aspect-ratio:9/16;background:#000;border:1px solid var(--line-strong);border-radius:3px;overflow:hidden;box-shadow:0 0 54px rgba(86,255,176,.12)}
+  .tutorial-player iframe{display:block;width:100%;height:100%;border:0}
+  @media(max-width:900px){
+    .tutorial-layout{grid-template-columns:1fr;gap:28px}
+    .tutorial-player{justify-self:start;width:min(100%,340px)}
+  }
+
   .glyph{
     position:relative;aspect-ratio:1;display:grid;place-items:center;
     border:1px solid var(--line);border-radius:50%;
@@ -256,6 +269,7 @@
     <nav class="nav-links">
       <a href="#legend" data-i18n="nav.legend">Легенда</a>
       <a href="#mechanics" data-i18n="nav.mechanics">Механики</a>
+      <a id="nav-tutorial" href="#tutorial" data-i18n="nav.tutorial" hidden>Обучение</a>
       <a href="/token" data-i18n="nav.token">Токен</a>
     </nav>
     <div class="lang" role="group" aria-label="Language">
@@ -298,6 +312,22 @@
       <div class="stat"><b>15</b><span data-i18n="stats.stages">этапов разработки</span></div>
       <div class="stat"><b>3</b><span data-i18n="stats.attempts">попытки на миссию</span></div>
       <div class="stat"><b>1</b><span data-i18n="stats.asset">актив — ROOT</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- Ролик на языке страницы: tutorial.js получает ссылки из публичного
+     API и подменяет iframe при переключении RU / EN / 中文. -->
+<section id="tutorial" class="tutorial-section" hidden>
+  <div class="wrap tutorial-layout">
+    <div class="tutorial-copy">
+      <div class="eyebrow" data-i18n="tutorial.eyebrow">Обучение</div>
+      <h2 data-i18n="tutorial.title">Как играть за две минуты</h2>
+      <p class="lead" data-i18n="tutorial.lead">Короткий ролик на русском: от запуска игры до первой миссии.</p>
+      <a id="tutorial-youtube-link" class="btn btn-ghost" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" data-i18n="tutorial.cta">Открыть на YouTube</a>
+    </div>
+    <div class="tutorial-player">
+      <iframe id="tutorial-player" title="CHIMERA Protocol tutorial video" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
     </div>
   </div>
 </section>
@@ -471,6 +501,7 @@
 
 
 <script src="/i18n.js" defer></script>
+<script src="/tutorial.js" defer></script>
 <script src="/index-trade-preview.js" defer></script>
 
 </body>

@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import GamePlayer, TelegramBotChat, SystemSetting
+from app.tutorial_videos import tutorial_video_url
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "menu_support": "🆘 Поддержка",
         "menu_language": "🌍 Язык",
         "menu_settings": "🔔 Уведомления",
+        "menu_tutorial": "🎬 Обучение",
         "menu_rules": "📜 Правила",
         "notifications_now_on": "Уведомления включены.",
         "notifications_now_off": "Уведомления отключены.",
@@ -172,7 +174,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "Всё делается кнопками — вводить команды не нужно.\n\n"
             "Внизу чата: 🎮 Игра и ☰ Меню.\n"
-            "В меню: игра, сайт, приглашение друга, поддержка, язык, "
+            "В меню: игра, сайт, обучение, приглашение друга, поддержка, язык, "
             "уведомления и правила.\n\n"
             "Сайт открывается в браузере — там доска торговли."
         ),
@@ -309,6 +311,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "menu_support": "🆘 Support",
         "menu_language": "🌍 Language",
         "menu_settings": "🔔 Notifications",
+        "menu_tutorial": "🎬 Tutorial",
         "menu_rules": "📜 Rules",
         "notifications_now_on": "Notifications enabled.",
         "notifications_now_off": "Notifications disabled.",
@@ -316,7 +319,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "Everything is done with buttons — no need to type commands.\n\n"
             "At the bottom of the chat: 🎮 Play and ☰ Menu.\n"
-            "In the menu: game, website, invite a friend, support, language, "
+            "In the menu: game, website, tutorial, invite a friend, support, language, "
             "notifications and rules.\n\n"
             "The website opens in a browser — that is where the trade board is."
         ),
@@ -440,6 +443,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "menu_support": "🆘 客服",
         "menu_language": "🌍 语言",
         "menu_settings": "🔔 通知",
+        "menu_tutorial": "🎬 教程",
         "menu_rules": "📜 规则",
         "notifications_now_on": "通知已开启。",
         "notifications_now_off": "通知已关闭。",
@@ -447,7 +451,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "help": (
             "一切都用按钮完成，无需输入命令。\n\n"
             "聊天底部：🎮 游戏 和 ☰ 菜单。\n"
-            "菜单中：游戏、网站、邀请朋友、客服、语言、通知和规则。\n\n"
+            "菜单中：游戏、网站、教程、邀请朋友、客服、语言、通知和规则。\n\n"
             "网站在浏览器中打开——交易板在那里。"
         ),
         "settings_on": (
@@ -608,49 +612,56 @@ def _main_menu(language: str | None) -> dict[str, Any]:
     """Меню действий кнопками — чтобы не вводить команды вручную.
 
     Внутри одной клавиатуры лежит всё, что раньше требовало ввода команд:
-    игра, сайт для торговли, приглашение друга, поддержка, язык,
+    игра, сайт для торговли, обучение, приглашение друга, поддержка, язык,
     уведомления и правила.
     """
-    return {
-        "inline_keyboard": [
-            [
-                {
-                    "text": text(language, "menu_game"),
-                    "web_app": {"url": GAME_URL},
-                },
-                {
-                    "text": text(language, "menu_site"),
-                    "url": SITE_URL,
-                },
-            ],
-            [
-                {
-                    "text": text(language, "menu_invite"),
-                    "callback_data": "invite",
-                },
-                {
-                    "text": text(language, "menu_support"),
-                    "callback_data": "support_menu",
-                },
-            ],
-            [
-                {
-                    "text": text(language, "menu_language"),
-                    "callback_data": "language_menu",
-                },
-                {
-                    "text": text(language, "menu_settings"),
-                    "callback_data": "settings_toggle",
-                },
-            ],
-            [
-                {
-                    "text": text(language, "menu_rules"),
-                    "url": RULES_URL,
-                },
-            ],
-        ]
-    }
+    rows: list[list[dict[str, Any]]] = [
+        [
+            {
+                "text": text(language, "menu_game"),
+                "web_app": {"url": GAME_URL},
+            },
+            {
+                "text": text(language, "menu_site"),
+                "url": SITE_URL,
+            },
+        ],
+        [
+            {
+                "text": text(language, "menu_invite"),
+                "callback_data": "invite",
+            },
+            {
+                "text": text(language, "menu_support"),
+                "callback_data": "support_menu",
+            },
+        ],
+        [
+            {
+                "text": text(language, "menu_language"),
+                "callback_data": "language_menu",
+            },
+            {
+                "text": text(language, "menu_settings"),
+                "callback_data": "settings_toggle",
+            },
+        ],
+        [
+            {
+                "text": text(language, "menu_rules"),
+                "url": RULES_URL,
+            },
+        ],
+    ]
+    tutorial_url = tutorial_video_url(language)
+    if tutorial_url:
+        rows.insert(-1, [
+            {
+                "text": text(language, "menu_tutorial"),
+                "url": tutorial_url,
+            },
+        ])
+    return {"inline_keyboard": rows}
 
 
 def send_menu(chat_id: int, language: str | None) -> None:
@@ -757,6 +768,22 @@ def remember_chat(
         row.notifications_enabled = enable_notifications
     row.last_seen_at = _utcnow()
     return row
+
+
+def _prefer_saved_chat_language(
+    session: Session, chat_id: int, sender: dict[str, Any]
+) -> None:
+    """Сохранённый в боте язык важнее language_code из Telegram.
+
+    remember_chat() пишет выбранный кнопкой язык в telegram_bot_chats.language.
+    Однако обработчики команд и callback'ов исторически читали только
+    sender.language_code, из-за чего ручной выбор терялся на следующем шаге.
+    Меняем словарь update до чтения языка — все существующие ветки получают
+    одно и то же сохранённое значение.
+    """
+    row = session.get(TelegramBotChat, chat_id)
+    if row is not None and row.language:
+        sender["language_code"] = normalize_language(row.language)
 
 
 def _read_setting_value(session: Session, key: str, fallback: Any) -> Any:
@@ -1339,6 +1366,8 @@ def handle_callback_query(session: Session, callback_query: dict[str, Any]) -> b
         return False
 
     sender = callback_query.get("from") or {}
+    if isinstance(chat_id, int) and isinstance(sender, dict):
+        _prefer_saved_chat_language(session, chat_id, sender)
     language = sender.get("language_code")
     sender_id = sender.get("id")
 
@@ -1460,6 +1489,10 @@ def handle_text_message(session: Session, message: dict[str, Any]) -> bool:
     Возвращает False, если сообщение не команда и не требует ответа:
     вызывающий код (вебхук) не должен считать это ошибкой.
     """
+    chat_id = (message.get("chat") or {}).get("id")
+    sender = message.get("from")
+    if isinstance(chat_id, int) and isinstance(sender, dict):
+        _prefer_saved_chat_language(session, chat_id, sender)
     raw_text = message.get("text")
     if not isinstance(raw_text, str) or not raw_text.startswith("/"):
         # Кнопки постоянной клавиатуры приходят текстом — обрабатываем до

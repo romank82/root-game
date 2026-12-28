@@ -3,6 +3,7 @@
 ## Public/game API
 - `POST /api/v1/auth/telegram`
 - `POST /api/v1/auth/logout`
+- `GET /api/v1/content/tutorial-videos` — публичная карта обучающих YouTube-роликов по языкам (read-only)
 - `GET /api/v1/engine/bootstrap`
 - `GET /api/v1/engine/me/referral` — карточка рефералки игрока (Sprint Referral R-5), read-only
 - `POST /api/v1/engine/missions/{mission_id}/submit`
@@ -34,6 +35,22 @@
 - `POST /api/v1/engine/teams/{team_id}/join-requests/{request_id}/reject` — отклонить заявку (204)
 
 `GET /api/v1/engine/bootstrap` returns only public player content. Schema and redaction policy for `Segment.content` and `Mission.content` are defined in `docs/segment-content-contract.md`; validation configuration, answers, and server-side award rules are excluded. Каждая миссия содержит `minigameType` (эффективная игра; у random — выбранная при взятии, иначе совпадает с `missionType`; `null` у типов без мини-игры), а сессии мини-игр отдаются только для выбранной игры; сам набор профилей random-миссии клиенту не отдаётся.
+
+`GET /api/v1/content/tutorial-videos` не требует авторизации и возвращает
+карту `ru/en/zh`:
+
+```json
+{
+  "ru": {"videoId": "…", "url": "https://www.youtube.com/watch?v=…", "embedUrl": "https://www.youtube-nocookie.com/embed/…?rel=0"},
+  "en": {"videoId": "…", "url": "…", "embedUrl": "…"},
+  "zh": {"videoId": "…", "url": "…", "embedUrl": "…"}
+}
+```
+
+Если ролик для языка ещё не опубликован, все три поля равны `null` — сайт
+скрывает секцию обучения, а бот не показывает кнопку. Источник ID —
+`backend/app/tutorial_videos.py` (env-переопределение `TUTORIAL_VIDEO_ID_RU`,
+`TUTORIAL_VIDEO_ID_EN`, `TUTORIAL_VIDEO_ID_ZH`); это не секреты.
 
 `GET /api/v1/engine/missions/{mission_id}/qr-payload` (8.6.c) выдаёт
 вызывающему игроку подписанный QR-payload для собственной миссии в статусе

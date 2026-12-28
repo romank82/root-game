@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -588,6 +589,74 @@ class CallbackTests(unittest.TestCase):
 
         self.assertFalse(handled)
         self.assertIn("answerCallbackQuery", self._sent_methods())
+
+    def test_saved_language_drives_tutorial_menu_after_switch(self) -> None:
+        """После ручного переключения /start не возвращает чужой язык.
+
+        Telegram по-прежнему присылает свой language_code="ru", но меню и
+        кнопка обучения должны остаться английскими и открывать EN-ролик.
+        """
+        ids = {
+            "ru": "ruAbCdEfGh1",
+            "en": "enIjKlMnOp2",
+            "zh": "zhQrStUvWx3",
+        }
+        env = {
+            "TUTORIAL_VIDEO_ID_RU": ids["ru"],
+            "TUTORIAL_VIDEO_ID_EN": ids["en"],
+            "TUTORIAL_VIDEO_ID_ZH": ids["zh"],
+        }
+        with patch.dict(os.environ, env, clear=False):
+            with self.Session.begin() as session:
+                telegram_bot.handle_callback_query(
+                    session, self._callback("lang:en")
+                )
+
+            self.sent.clear()
+            with self.Session.begin() as session:
+                telegram_bot.handle_text_message(
+                    session, _message(text_value="/start", language_code="ru")
+                )
+
+            menu = self.sent[-1]["payload"]
+            self.assertEqual(menu["text"], "What to open?")
+            buttons = [
+                button
+                for row in menu["reply_markup"]["inline_keyboard"]
+                for button in row
+            ]
+            tutorial = [
+                button
+                for button in buttons
+                if button.get("text") == "🎬 Tutorial"
+            ]
+            self.assertEqual(len(tutorial), 1)
+            self.assertEqual(
+                tutorial[0]["url"],
+                f"https://www.youtube.com/watch?v={ids['en']}",
+            )
+            self.assertNotIn(ids["ru"], tutorial[0]["url"])
+            self.assertNotIn(ids["zh"], tutorial[0]["url"])
+
+        with self.Session.begin() as session:
+            self.assertEqual(
+                session.get(TelegramBotChat, CHAT_ID).language, "en"
+            )
+
+    def test_tutorial_button_absent_until_video_ids_are_configured(self) -> None:
+        env = {
+            "TUTORIAL_VIDEO_ID_RU": "",
+            "TUTORIAL_VIDEO_ID_EN": "",
+            "TUTORIAL_VIDEO_ID_ZH": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            menu = telegram_bot._main_menu("ru")
+        texts = [
+            button.get("text")
+            for row in menu["inline_keyboard"]
+            for button in row
+        ]
+        self.assertNotIn("🎬 Обучение", texts)
 
 
 class SupportBotTests(unittest.TestCase):

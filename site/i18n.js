@@ -16,6 +16,7 @@
     ru: {
       "nav.legend": "Легенда",
       "nav.mechanics": "Механики",
+      "nav.tutorial": "Обучение",
       "nav.token": "Токен",
       "nav.play": "Открыть игру",
       "nav.about": "О проекте",
@@ -30,6 +31,11 @@
       "stats.stages": "этапов разработки",
       "stats.attempts": "попытки на миссию",
       "stats.asset": "актив — ROOT",
+
+      "tutorial.eyebrow": "Обучение",
+      "tutorial.title": "Как играть за две минуты",
+      "tutorial.lead": "Короткий ролик на русском: от запуска игры до первой миссии.",
+      "tutorial.cta": "Открыть на YouTube",
 
       "legend.eyebrow": "Легенда",
       "legend.title": "Город, затянутый в узел",
@@ -205,6 +211,7 @@
     en: {
       "nav.legend": "Legend",
       "nav.mechanics": "Mechanics",
+      "nav.tutorial": "Tutorial",
       "nav.token": "Token",
       "nav.play": "Open the game",
       "nav.about": "About",
@@ -219,6 +226,11 @@
       "stats.stages": "development stages",
       "stats.attempts": "attempts per mission",
       "stats.asset": "single asset — ROOT",
+
+      "tutorial.eyebrow": "Tutorial",
+      "tutorial.title": "How to play in two minutes",
+      "tutorial.lead": "A short walkthrough in English — from launching the game to your first mission.",
+      "tutorial.cta": "Open on YouTube",
 
       "legend.eyebrow": "Legend",
       "legend.title": "A city drawn tight",
@@ -394,6 +406,7 @@
     zh: {
       "nav.legend": "传说",
       "nav.mechanics": "玩法",
+      "nav.tutorial": "教程",
       "nav.token": "代币",
       "nav.play": "进入游戏",
       "nav.about": "关于项目",
@@ -408,6 +421,11 @@
       "stats.stages": "开发阶段",
       "stats.attempts": "每次任务尝试次数",
       "stats.asset": "单一资产 — ROOT",
+
+      "tutorial.eyebrow": "教程",
+      "tutorial.title": "两分钟学会怎么玩",
+      "tutorial.lead": "中文短视频：从启动游戏到完成第一个任务。",
+      "tutorial.cta": "在 YouTube 上打开",
 
       "legend.eyebrow": "传说",
       "legend.title": "被拉紧的城市",
@@ -622,6 +640,12 @@
     }
 
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) {}
+
+    // The tutorial block lives in a separate script. Let it swap the player
+    // after documentElement.lang and the visible labels have been updated.
+    if (typeof document.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('chimera:lang', { detail: lang }));
+    }
   }
 
   function detect() {
