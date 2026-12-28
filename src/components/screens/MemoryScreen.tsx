@@ -5,6 +5,7 @@ import type { EngineMission, MissionSubmission } from '../../api/engineApi'
 import type { Screen } from '../../types/game'
 import { useActiveMission, type MissionLayer } from '../../hooks/useActiveMission'
 import { MissionTimer } from '../MissionTimer'
+import { MinigameReady } from '../MinigameReady'
 import { MemoryGame } from '../MemoryGame'
 
 // Sprint Memory-2b: мини-игра «память» (пары карточек). Экран-клон CipherScreen:
@@ -157,6 +158,8 @@ export function MemoryScreen({
   // Готовность таймера текущей попытки: пока сервер не поставил дедлайн,
   // поле не показываем, чтобы клиентский отсчёт не стартовал раньше сервера.
   const [attemptReady, setAttemptReady] = useState(false)
+  // Новую попытку запускает только явное нажатие «ГОТОВ».
+  const [confirmedAttemptKey, setConfirmedAttemptKey] = useState<string | null>(null)
   const startedAttemptKeyRef = useRef<string | null>(null)
   const lastSessionKeyRef = useRef<string | null>(null)
 
@@ -201,16 +204,17 @@ export function MemoryScreen({
     setTimedOut(false)
   }, [mission, memorySessionKey])
 
-  // Таймер попытки стартует в момент открытия мини-игры, а не при взятии
+  // Таймер попытки стартует только после нажатия «ГОТОВ», а не при взятии
   // миссии. Если сервер уже отдал дедлайн (повторный вход в идущую попытку),
-  // поле показывается сразу. Если дедлайна нет — просим сервер его поставить.
+  // поле показывается сразу. Если дедлайна нет — просим сервер его поставить
+  // после явного подтверждения игрока.
   useEffect(() => {
     if (!mission || timedOut || successAward) return
     if (mission.attemptDeadlineAt) {
       setAttemptReady(true)
       return
     }
-    if (!attemptKey) return
+    if (!attemptKey || confirmedAttemptKey !== attemptKey) return
     if (startedAttemptKeyRef.current === attemptKey) return
     startedAttemptKeyRef.current = attemptKey
     setAttemptReady(false)
@@ -221,7 +225,7 @@ export function MemoryScreen({
     return () => {
       active = false
     }
-  }, [attemptKey, mission, timedOut, successAward, onStartAttempt])
+  }, [attemptKey, mission, timedOut, successAward, onStartAttempt, confirmedAttemptKey])
 
   // Таймаут попытки обрабатывает MemoryGame (внутренний таймер): при
   // timeLeft <= 0 он вызывает onSubmit([]) — пустая последовательность
@@ -331,6 +335,28 @@ export function MemoryScreen({
 
   // Пока сервер не запустил таймер текущей попытки, поле не показываем —
   // иначе клиентский отсчёт стартовал бы раньше серверного дедлайна.
+  // Новая попытка не стартует сама: сначала показываем «ГОТОВ» с описанием,
+  // дедлайном миссии, лимитом попытки и оставшимися попытками. Только после
+  // подтверждения таймер и мини-игра начинаются. Если сервер уже поставил
+  // attemptDeadlineAt (повторный вход в идущую попытку), гейт пропускаем.
+  if (!mission.attemptDeadlineAt && confirmedAttemptKey !== attemptKey) {
+    return (
+      <MinigameReady
+        mission={mission}
+        code="MEMORY"
+        label={content.label}
+        instruction={content.instruction}
+        timeLimitSeconds={content.timeLimitSeconds}
+        onReady={() => {
+          setAttemptReady(false)
+          setConfirmedAttemptKey(attemptKey)
+        }}
+        onBack={() => onScreenChange('terminal')}
+        onExpire={() => void onExpireMission(mission.id)}
+      />
+    )
+  }
+
   if (!attemptReady) {
     return (
       <section className="segment-screen">
@@ -382,12 +408,7 @@ export function MemoryScreen({
         <div>
           <span className="segment-type">MEMORY</span>
           <h2>{mission.title}</h2>
-          <p>{mission.description}</p>
         </div>
-      </div>
-      <div className="cipher-instruction">
-        {content.label && <span className="file-label">{content.label}</span>}
-        {content.instruction && <p>{content.instruction}</p>}
       </div>
 
       {/* Игровая часть вынесена в переиспользуемый MemoryGame: подготовка

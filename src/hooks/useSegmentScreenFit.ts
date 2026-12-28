@@ -16,15 +16,19 @@ const FIT_SCREENS: ReadonlySet<Screen> = new Set([
 
 const MOBILE_QUERY = '(max-width: 760px)'
 const MIN_ZOOM = 0.35
+// Не только сжимаем длинные экраны, но и используем свободную высоту:
+// иначе активная миссия/короткий брифинг выглядят мелкими среди пустоты.
+const MAX_ZOOM = 1.5
 
 /**
  * Подгоняет экран активной миссии (сканер/AR-камеру) или мини-игры в видимую
  * область телефона между верхней панелью и нижней навигацией (и кнопкой выхода).
  *
  * Сначала компактные мобильные стили уменьшают поля и кегли, затем этот хук
- * измеряет остаток и при необходимости включает CSS zoom. Без этого страница
- * либо прокручивалась, либо (при широком ряде барабанов cipher) расширяла
- * layout viewport и заставляла игрока двигать интерфейс пальцем.
+ * измеряет доступную высоту: длинные экраны уменьшает через CSS zoom, а
+ * короткие увеличивает до заполнения свободного места. Без этого страница
+ * либо прокручивалась/оставляла пустоту, либо (при широком ряде барабанов
+ * cipher) расширяла layout viewport и заставляла игрока двигать интерфейс.
  *
  * Логика игры, таймеры и разметка экранов здесь не меняются: хук только
  * управляет визуальным масштабом .segment-screen или .camera-test-screen.
@@ -36,14 +40,15 @@ export function useSegmentScreenFit(screen: Screen | null): void {
 
     const appShell = document.querySelector<HTMLElement>('.app-shell')
     const isCameraScreen = screen === 'camera-test'
-    const element = appShell?.querySelector<HTMLElement>(
-      isCameraScreen ? '.camera-test-screen' : '.segment-screen',
-    )
-    if (!appShell || !element) return
+    const targetSelector = isCameraScreen
+      ? '.camera-test-screen'
+      : '.segment-screen'
+    const initialTarget = appShell?.querySelector<HTMLElement>(targetSelector) ?? null
+    if (!appShell || !initialTarget) return
 
     // Сужаем типы для замыканий: guard выше уже проверил наличие обоих узлов.
     const shell: HTMLElement = appShell
-    const target: HTMLElement = element
+    let target: HTMLElement = initialTarget
 
     // Маркер нужен компактным правилам для очень низких экранов: там
     // допускается освободить место, скрыв нижнюю навигацию/верхнюю панель
@@ -59,6 +64,7 @@ export function useSegmentScreenFit(screen: Screen | null): void {
 
     let frame = 0
     let disposed = false
+    let resizeObserver: ResizeObserver | null = null
 
     const schedule = () => {
       if (disposed) return
@@ -68,7 +74,20 @@ export function useSegmentScreenFit(screen: Screen | null): void {
 
     function applyFit() {
       frame = 0
-      if (disposed || !target.isConnected) return
+      if (disposed) return
+
+      // После перехода «брифинг → загрузка → игра» React может заменить
+      // корневой section. Если держать старый узел, ResizeObserver остаётся
+      // на отсоединённом элементе и не пересчитывает масштаб. Поэтому на
+      // каждом замере заново находим актуальный .segment-screen.
+      const currentTarget = shell.querySelector<HTMLElement>(targetSelector)
+      if (!currentTarget) return
+      if (currentTarget !== target) {
+        if (target.isConnected) target.style.removeProperty('zoom')
+        target = currentTarget
+        resizeObserver?.disconnect()
+        resizeObserver?.observe(target)
+      }
 
       if (!window.matchMedia(MOBILE_QUERY).matches) {
         target.style.removeProperty('zoom')
@@ -104,33 +123,64 @@ export function useSegmentScreenFit(screen: Screen | null): void {
         return
       }
 
-      if (rect.height <= availableHeight + 0.5) {
-        target.style.removeProperty('zoom')
-        return
-      }
+      let scale = Math.max(
+        MIN_ZOOM,
+        Math.min(MAX_ZOOM, availableHeight / rect.height),
+      )
 
-      let scale = Math.max(MIN_ZOOM, Math.min(1, availableHeight / rect.height))
-
-      // При zoom немного меняется доступная ширина и, значит, переносы
-      // текста. Поэтому уточняем коэффициент по фактической высоте.
-      for (let attempt = 0; attempt < 6; attempt += 1) {
+      // При zoom меняется доступная ширина и, значит, переносы текста.
+      // Поэтому уточняем коэффициент по фактической высоте в обе стороны:
+      // длинные экраны уменьшаем до влезания, короткие увеличиваем до
+      // заполнения доступного места (в пределах MAX_ZOOM).
+      for (let attempt = 0; attempt < 12; attempt += 1) {
         target.style.setProperty('zoom', String(scale))
         const height = target.getBoundingClientRect().height
-        if (height <= availableHeight + 0.5) break
+        if (Math.abs(height - availableHeight) <= 0.75) break
 
-        const nextScale = Math.max(MIN_ZOOM, scale * (availableHeight / height))
-        if (!Number.isFinite(nextScale) || nextScale >= scale - 0.0005) break
+        const nextScale = Math.max(
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, scale * (availableHeight / height)),
+        )
+        if (
+          !Number.isFinite(nextScale) ||
+          Math.abs(nextScale - scale) < 0.0005
+        ) {
+          break
+        }
         scale = nextScale
       }
 
+      // У кеглей и медиа-запросов есть пороги переноса: на некоторых
+      // ширинах итерация может закончиться чуть выше доступной высоты.
+      // Делаем гарантированную страховку вниз, чтобы экран не прокручивался.
       target.style.setProperty('zoom', String(scale))
+      let settledHeight = target.getBoundingClientRect().height
+      for (let settle = 0; settle < 4 && settledHeight > availableHeight + 0.5; settle += 1) {
+        scale = Math.max(
+          MIN_ZOOM,
+          scale * (availableHeight / settledHeight) * 0.995,
+        )
+        target.style.setProperty('zoom', String(scale))
+        settledHeight = target.getBoundingClientRect().height
+      }
     }
 
     schedule()
-    const resizeObserver = typeof ResizeObserver === 'undefined'
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(schedule)
+      resizeObserver.observe(target)
+    }
+
+    // Корневой узел мини-игры меняется при переходе между состояниями
+    // «ГОТОВ» / загрузка / игра. ResizeObserver не видит подмену элемента,
+    // поэтому MutationObserver запускает повторный замер и перепривязку.
+    const mutationObserver = typeof MutationObserver === 'undefined'
       ? null
-      : new ResizeObserver(schedule)
-    resizeObserver?.observe(target)
+      : new MutationObserver(() => {
+          const nextTarget = shell.querySelector<HTMLElement>(targetSelector)
+          if (nextTarget && nextTarget !== target) schedule()
+        })
+    mutationObserver?.observe(appShell, { childList: true, subtree: true })
 
     const mediaQuery = window.matchMedia(MOBILE_QUERY)
     window.addEventListener('resize', schedule)
@@ -147,6 +197,7 @@ export function useSegmentScreenFit(screen: Screen | null): void {
       disposed = true
       cancelAnimationFrame(frame)
       resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
       window.removeEventListener('resize', schedule)
       window.removeEventListener('orientationchange', schedule)
       window.visualViewport?.removeEventListener('resize', schedule)

@@ -5,7 +5,8 @@
     "individual": "个人",
     "mySessions": "我的会话",
     "activeSessions": "活跃",
-    "jobHistory": "任务历史"
+    "jobHistory": "任务历史",
+    "archive": "档案"
   },
   "header": {
     "contourConnected": "CONTOUR / 连接已建立",
@@ -61,7 +62,8 @@
   },
   "missionCard": {
     "statusLabel": "状态：",
-    "entryLabel": "入场：",
+    "entryLabel": "接取费用：",
+    "entryFree": "免费",
     "requiredKeysLabel": "所需钥匙：",
     "rewardsLabel": "可能奖励："
   },
@@ -92,7 +94,8 @@
   },
   "missionModal": {
     "eyebrow": "任务",
-    "entryLabel": "入场：",
+    "entryLabel": "接取费用：",
+    "entryFree": "免费",
     "requiredKeysLabel": "所需钥匙：",
     "rewardsLabel": "可能奖励：",
     "acceptLoading": "正在获取 GPS…",

@@ -46,5 +46,17 @@
   },
   "mobileNav": {
     "ariaLabel": "Игровая навигация"
+  },
+  "minigameReady": {
+    "eyebrow": "ПОДГОТОВКА К МИНИ-ИГРЕ",
+    "missionDeadline": "до конца задания",
+    "timeLimit": "Время на попытку",
+    "seconds": "{{seconds}} сек",
+    "noLimit": "без ограничения",
+    "attemptLabel": "Попытка",
+    "attemptOfMax": "{{current}} / {{max}}",
+    "attemptCurrent": "{{current}}",
+    "attemptsLeft": "Осталось попыток",
+    "ready": "ГОТОВ"
   }
 }

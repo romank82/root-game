@@ -5,7 +5,8 @@
     "individual": "ИНДИВИДУАЛЬНЫЕ",
     "mySessions": "МОИ СЕССИИ",
     "activeSessions": "АКТИВНЫЕ",
-    "jobHistory": "ИСТОРИЯ ЗАДАНИЙ"
+    "jobHistory": "ИСТОРИЯ ЗАДАНИЙ",
+    "archive": "АРХИВ"
   },
   "header": {
     "contourConnected": "КОНТУР / ПОДКЛЮЧЕНИЕ УСТАНОВЛЕНО",
@@ -61,7 +62,8 @@
   },
   "missionCard": {
     "statusLabel": "СТАТУС:",
-    "entryLabel": "Вход:",
+    "entryLabel": "Стоимость взятия:",
+    "entryFree": "Бесплатно",
     "requiredKeysLabel": "Требуемые ключи:",
     "rewardsLabel": "Возможные награды:"
   },
@@ -92,7 +94,8 @@
   },
   "missionModal": {
     "eyebrow": "МИССИЯ",
-    "entryLabel": "Вход:",
+    "entryLabel": "Стоимость взятия:",
+    "entryFree": "Бесплатно",
     "requiredKeysLabel": "Требуемые ключи:",
     "rewardsLabel": "Возможные награды:",
     "acceptLoading": "ПОЛУЧЕНИЕ GPS…",

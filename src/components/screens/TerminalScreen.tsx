@@ -111,7 +111,7 @@ export function TerminalScreen({
   const [presenceSending, setPresenceSending] = useState(false)
   const [selectedMission, setSelectedMission] =
     useState<EngineMission | null>(null)
-  const [openLayer, setOpenLayer] = useState<FolderKey>('story')
+  const [openLayer, setOpenLayer] = useState<FolderKey | null>('story')
   // Sprint 8.x-4-join-gps: подвкладка «Активные» в папке «Командные» —
   // чужие лобби в сборе (свободные места, та же страна, ≤50 км до команды).
   const [teamTab, setTeamTab] = useState<'mine' | 'active'>('mine')
@@ -149,6 +149,9 @@ export function TerminalScreen({
       layerInitializedRef.current = true
       return
     }
+
+    // Все папки игрок мог свернуть сам — не открываем их принудительно.
+    if (openLayer === null) return
 
     // Дальше — не трогаем выбор игрока, пока в текущей папке есть миссии.
     if (missionsByLayer[openLayer].length > 0) return
@@ -729,25 +732,20 @@ export function TerminalScreen({
           </div>
         ) : (
           <>
-            {typeof mission.entryRoot === 'number' && mission.entryRoot > 0 && (
-              <>
-                <p>
-                  {t('terminal:missionCard.entryLabel')}{' '}
-                  {formatRootFromNano(
-                    mission.entryRootNano ?? mission.entryRoot * NANO_PER_ROOT,
-                  )}{' '}
-                  ROOT
-                </p>
-                {missingRoot && (
-                  <p className="repair-error">
-                    {t('terminal:errors.notEnoughRoot', {
-                      amount: formatRootFromNano(
-                        Math.max(0, entryForCompare - balanceForCompare),
-                      ),
-                    })}
-                  </p>
-                )}
-              </>
+            <p className="mission-card-entry">
+              {t('terminal:missionCard.entryLabel')}{' '}
+              {entryForCompare > 0
+                ? `${formatRootFromNano(entryForCompare)} ROOT`
+                : t('terminal:missionCard.entryFree')}
+            </p>
+            {missingRoot && (
+              <p className="repair-error">
+                {t('terminal:errors.notEnoughRoot', {
+                  amount: formatRootFromNano(
+                    Math.max(0, entryForCompare - balanceForCompare),
+                  ),
+                })}
+              </p>
             )}
 
             {requiredItems.length > 0 && (
@@ -812,7 +810,9 @@ export function TerminalScreen({
         <button
           type="button"
           className={`layer-folder-toggle terminal-layer-label-${layer}${isOpen ? ' is-open' : ''}${isEmpty ? ' is-empty' : ''}`}
-          onClick={() => setOpenLayer(layer)}
+          aria-expanded={isOpen}
+          aria-controls={`layer-folder-${layer}`}
+          onClick={() => setOpenLayer((current) => (current === layer ? null : layer))}
         >
           <span className="layer-folder-icon">{isOpen ? '📂' : '📁'}</span>
           <span className="layer-folder-name">{LAYER_LABEL[layer]}</span>
@@ -820,7 +820,7 @@ export function TerminalScreen({
         </button>
 
         {isOpen && (
-          <div className={`layer-folder-body terminal-layer-border terminal-layer-${layer}`}>
+          <div id={`layer-folder-${layer}`} className={`layer-folder-body terminal-layer-border terminal-layer-${layer}`}>
             {layer === 'team' && renderTeamTabs()}
 
             {layer === 'team' && teamTab === 'active' ? (

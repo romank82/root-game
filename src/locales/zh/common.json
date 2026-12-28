@@ -46,5 +46,17 @@
   },
   "mobileNav": {
     "ariaLabel": "游戏导航"
+  },
+  "minigameReady": {
+    "eyebrow": "小游戏准备",
+    "missionDeadline": "任务剩余时间",
+    "timeLimit": "每次尝试时间",
+    "seconds": "{{seconds}} 秒",
+    "noLimit": "无限制",
+    "attemptLabel": "尝试",
+    "attemptOfMax": "{{current}} / {{max}}",
+    "attemptCurrent": "{{current}}",
+    "attemptsLeft": "剩余尝试次数",
+    "ready": "就绪"
   }
 }

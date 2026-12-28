@@ -307,3 +307,11 @@
     padding-top: var(--safe-top);
   }
 }
+
+/* Стоимость взятия — важное условие до принятия миссии, поэтому выделяем
+   её в карточке и в модальном окне, а не оставляем обычной строкой текста. */
+.puzzle .mission-card-entry,
+.mission-modal-entry {
+  color: var(--warn);
+  font-weight: 700;
+}

@@ -32,8 +32,8 @@ export function MissionModal({
 }: MissionModalProps) {
   const { t } = useTranslation(['terminal', 'common'])
 
-  const hasEntryPrice =
-    typeof mission.entryRoot === 'number' && mission.entryRoot > 0
+  const entryCostNano =
+    mission.entryRootNano ?? (mission.entryRoot ?? 0) * NANO_PER_ROOT
 
   const requiredItems = mission.requiredItems ?? []
 
@@ -70,15 +70,12 @@ export function MissionModal({
           <p className="mission-modal-desc">{mission.description}</p>
         )}
 
-        {hasEntryPrice && (
-          <p className="mission-modal-line">
-            {t('terminal:missionModal.entryLabel')}{' '}
-            {formatRootFromNano(
-              mission.entryRootNano ?? (mission.entryRoot ?? 0) * NANO_PER_ROOT,
-            )}{' '}
-            ROOT
-          </p>
-        )}
+        <p className="mission-modal-line mission-modal-entry">
+          {t('terminal:missionModal.entryLabel')}{' '}
+          {entryCostNano > 0
+            ? `${formatRootFromNano(entryCostNano)} ROOT`
+            : t('terminal:missionModal.entryFree')}
+        </p>
 
         {requiredItems.length > 0 && (
           <p className="mission-modal-line">

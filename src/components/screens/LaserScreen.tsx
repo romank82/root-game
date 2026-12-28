@@ -5,6 +5,7 @@ import type { EngineMission, MissionSubmission } from '../../api/engineApi'
 import type { Screen } from '../../types/game'
 import { useActiveMission, type MissionLayer } from '../../hooks/useActiveMission'
 import { MissionTimer } from '../MissionTimer'
+import { MinigameReady } from '../MinigameReady'
 import { LaserGame } from '../LaserGame'
 
 // «Лазер»: серверная схема с зеркалами, которую игрок настраивает, чтобы луч
@@ -156,6 +157,8 @@ export function LaserScreen({
   const [successText, setSuccessText] = useState<string | null>(null)
   const [timedOut, setTimedOut] = useState(false)
   const [attemptReady, setAttemptReady] = useState(false)
+  // Новую попытку запускает только явное нажатие «ГОТОВ».
+  const [confirmedAttemptKey, setConfirmedAttemptKey] = useState<string | null>(null)
   const startedAttemptKeyRef = useRef<string | null>(null)
   const lastSessionKeyRef = useRef<string | null>(null)
 
@@ -198,7 +201,7 @@ export function LaserScreen({
       setAttemptReady(true)
       return
     }
-    if (!attemptKey) return
+    if (!attemptKey || confirmedAttemptKey !== attemptKey) return
     if (startedAttemptKeyRef.current === attemptKey) return
     startedAttemptKeyRef.current = attemptKey
     setAttemptReady(false)
@@ -209,7 +212,7 @@ export function LaserScreen({
     return () => {
       active = false
     }
-  }, [attemptKey, mission, timedOut, successAward, onStartAttempt])
+  }, [attemptKey, mission, timedOut, successAward, onStartAttempt, confirmedAttemptKey])
 
   async function handleSubmit(sequence: string[]) {
     if (!mission) return
@@ -300,6 +303,28 @@ export function LaserScreen({
     )
   }
 
+  // Новая попытка не стартует сама: сначала показываем «ГОТОВ» с описанием,
+  // дедлайном миссии, лимитом попытки и оставшимися попытками. Только после
+  // подтверждения таймер и мини-игра начинаются. Если сервер уже поставил
+  // attemptDeadlineAt (повторный вход в идущую попытку), гейт пропускаем.
+  if (!mission.attemptDeadlineAt && confirmedAttemptKey !== attemptKey) {
+    return (
+      <MinigameReady
+        mission={mission}
+        code="LASER"
+        label={content.label}
+        instruction={content.instruction}
+        timeLimitSeconds={content.timeLimitSeconds}
+        onReady={() => {
+          setAttemptReady(false)
+          setConfirmedAttemptKey(attemptKey)
+        }}
+        onBack={() => onScreenChange('terminal')}
+        onExpire={() => void onExpireMission(mission.id)}
+      />
+    )
+  }
+
   if (!attemptReady) {
     return (
       <section className="segment-screen">
@@ -347,12 +372,7 @@ export function LaserScreen({
         <div>
           <span className="segment-type">LASER</span>
           <h2>{mission.title}</h2>
-          <p>{mission.description}</p>
         </div>
-      </div>
-      <div className="cipher-instruction">
-        {content.label && <span className="file-label">{content.label}</span>}
-        {content.instruction && <p>{content.instruction}</p>}
       </div>
 
       <div className="cipher-timer">{attemptLabel}</div>

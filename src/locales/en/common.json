@@ -46,5 +46,17 @@
   },
   "mobileNav": {
     "ariaLabel": "Game navigation"
+  },
+  "minigameReady": {
+    "eyebrow": "MINIGAME BRIEFING",
+    "missionDeadline": "until mission ends",
+    "timeLimit": "Time per attempt",
+    "seconds": "{{seconds}} sec",
+    "noLimit": "no limit",
+    "attemptLabel": "Attempt",
+    "attemptOfMax": "{{current}} / {{max}}",
+    "attemptCurrent": "{{current}}",
+    "attemptsLeft": "Attempts left",
+    "ready": "READY"
   }
 }

@@ -1,0 +1,120 @@
+/* Предстартовый брифинг мини-игры. */
+.minigame-ready-card {
+  margin-top: 4px;
+  padding: 20px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--inner-light), var(--card-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.minigame-ready-card .file-label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.minigame-ready-instruction {
+  margin: 0 0 16px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.minigame-ready-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.minigame-ready-stats div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.minigame-ready-stats dt {
+  color: var(--muted);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.minigame-ready-stats dd {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.minigame-ready-button {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: var(--r-btn);
+  color: #03130d;
+  background: var(--accent);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.minigame-ready-button:hover {
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.minigame-ready-button:active {
+  transform: translateY(0);
+}
+
+@media (max-width: 760px) {
+  .minigame-ready-card {
+    padding: 12px 14px;
+  }
+
+  .minigame-ready-instruction {
+    margin-bottom: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .minigame-ready-stats {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .minigame-ready-stats div {
+    padding: 7px 8px;
+    border-radius: 10px;
+  }
+
+  .minigame-ready-stats dt {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+
+  .minigame-ready-stats dd {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  .minigame-ready-button {
+    min-height: 42px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+}

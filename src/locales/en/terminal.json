@@ -5,7 +5,8 @@
     "individual": "INDIVIDUAL",
     "mySessions": "MY SESSIONS",
     "activeSessions": "ACTIVE",
-    "jobHistory": "MISSION HISTORY"
+    "jobHistory": "MISSION HISTORY",
+    "archive": "ARCHIVE"
   },
   "header": {
     "contourConnected": "CONTOUR / CONNECTION ESTABLISHED",
@@ -61,7 +62,8 @@
   },
   "missionCard": {
     "statusLabel": "STATUS:",
-    "entryLabel": "Entry:",
+    "entryLabel": "Entry cost:",
+    "entryFree": "Free",
     "requiredKeysLabel": "Required keys:",
     "rewardsLabel": "Possible rewards:"
   },
@@ -92,7 +94,8 @@
   },
   "missionModal": {
     "eyebrow": "MISSION",
-    "entryLabel": "Entry:",
+    "entryLabel": "Entry cost:",
+    "entryFree": "Free",
     "requiredKeysLabel": "Required keys:",
     "rewardsLabel": "Possible rewards:",
     "acceptLoading": "GETTING GPS…",
