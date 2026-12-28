@@ -41,7 +41,7 @@
 
 ```json
 {
-  "ru": {"videoId": "…", "url": "https://www.youtube.com/watch?v=…", "embedUrl": "https://www.youtube-nocookie.com/embed/…?rel=0"},
+  "ru": {"videoId": "…", "url": "https://www.youtube.com/watch?v=…", "embedUrl": "https://www.youtube.com/embed/…?rel=0"},
   "en": {"videoId": "…", "url": "…", "embedUrl": "…"},
   "zh": {"videoId": "…", "url": "…", "embedUrl": "…"}
 }

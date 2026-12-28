@@ -257,7 +257,9 @@ YouTube-плеером. `site/tutorial.js` получает карту ID из �
 RU / EN / 中文 без перезагрузки (`i18n.js` шлёт событие `chimera:lang`).
 Пока ролика для языка нет, секция и пункт навигации скрыты. CSP страницы
 сайта (`$csp_html`) разрешает `frame-src` только для
-`https://www.youtube-nocookie.com` и `https://www.youtube.com`.
+`https://www.youtube.com` и `https://www.youtube-nocookie.com`. Плеер использует
+`https://www.youtube.com/embed/<ID>?rel=0`: в браузере пользователя youtube-nocookie
+не открывался (`ERR_CONNECTION_CLOSED`), а обычный YouTube работал.
 
 В боте кнопка «🎬 Обучение» добавляется в главное меню, только если для
 текущего языка настроен ролик; она открывает обычный YouTube watch URL.

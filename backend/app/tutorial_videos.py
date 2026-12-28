@@ -94,7 +94,7 @@ def tutorial_videos_payload() -> dict[str, dict[str, str | None]]:
                 f"https://www.youtube.com/watch?v={video_id}" if video_id else None
             ),
             "embedUrl": (
-                f"https://www.youtube-nocookie.com/embed/{video_id}?rel=0"
+                f"https://www.youtube.com/embed/{video_id}?rel=0"
                 if video_id
                 else None
             ),

@@ -37,17 +37,17 @@ const videos = {
   ru: {
     videoId: 'ruAbCdEfGh1',
     url: 'https://www.youtube.com/watch?v=ruAbCdEfGh1',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/ruAbCdEfGh1?rel=0',
+    embedUrl: 'https://www.youtube.com/embed/ruAbCdEfGh1?rel=0',
   },
   en: {
     videoId: 'enIjKlMnOp2',
     url: 'https://www.youtube.com/watch?v=enIjKlMnOp2',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/enIjKlMnOp2?rel=0',
+    embedUrl: 'https://www.youtube.com/embed/enIjKlMnOp2?rel=0',
   },
   zh: {
     videoId: 'zhQrStUvWx3',
     url: 'https://www.youtube.com/watch?v=zhQrStUvWx3',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/zhQrStUvWx3?rel=0',
+    embedUrl: 'https://www.youtube.com/embed/zhQrStUvWx3?rel=0',
   },
 };
 
@@ -88,7 +88,7 @@ check(loaded.nodes.tutorial.hidden === false, 'RU: секция показана
 check(loaded.nodes['nav-tutorial'].hidden === false, 'RU: ссылка навигации показана');
 check(
   loaded.nodes['tutorial-player'].getAttribute('src') === videos.ru.embedUrl,
-  'RU: iframe получил youtube-nocookie embed URL',
+  'RU: iframe получил YouTube embed URL',
 );
 check(loaded.nodes['tutorial-youtube-link'].getAttribute('href') === videos.ru.url, 'RU: ссылка ведёт на нужный watch URL');
 
@@ -115,7 +115,7 @@ check(
 videos.zh = {
   videoId: 'zhQrStUvWx3',
   url: 'https://www.youtube.com/watch?v=zhQrStUvWx3',
-  embedUrl: 'https://www.youtube-nocookie.com/embed/zhQrStUvWx3?rel=0',
+  embedUrl: 'https://www.youtube.com/embed/zhQrStUvWx3?rel=0',
 };
 
 console.log('\n=== ошибка API ===');

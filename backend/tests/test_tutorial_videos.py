@@ -68,7 +68,7 @@ class TutorialVideoConfigTests(unittest.TestCase):
             self.assertEqual(payload[language]["videoId"], video_id)
             self.assertEqual(
                 payload[language]["embedUrl"],
-                f"https://www.youtube-nocookie.com/embed/{video_id}?rel=0",
+                f"https://www.youtube.com/embed/{video_id}?rel=0",
             )
             self.assertEqual(
                 watch_urls[language],
