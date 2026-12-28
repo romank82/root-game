@@ -18,11 +18,11 @@ from urllib.parse import parse_qs, urlparse
 
 SUPPORTED_VIDEO_LANGUAGES = ("ru", "en", "zh")
 
-# После загрузки трёх роликов на YouTube вписать сюда их 11-символьные ID.
+# Опубликованные YouTube Shorts; ID один и тот же для /shorts/ и /watch?v=.
 DEFAULT_TUTORIAL_VIDEO_IDS: dict[str, str] = {
-    "ru": "",
-    "en": "",
-    "zh": "",
+    "ru": "tbURNnVxlvg",
+    "en": "eLk2SQqudeI",
+    "zh": "CJLBoUl_Wqk",
 }
 
 _YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -69,8 +69,8 @@ def _video_id_from_value(value: str | None) -> str:
 def tutorial_video_id(language: str | None) -> str:
     """Настроенный YouTube ID для языка (или пустая строка)."""
     lang = _normalized_language(language)
-    raw = os.getenv(f"TUTORIAL_VIDEO_ID_{lang.upper()}", "").strip()
-    if not raw:
+    raw = os.environ.get(f"TUTORIAL_VIDEO_ID_{lang.upper()}")
+    if raw is None:
         raw = DEFAULT_TUTORIAL_VIDEO_IDS.get(lang, "")
     return _video_id_from_value(raw)
 

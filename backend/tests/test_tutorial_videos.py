@@ -28,6 +28,22 @@ def _env(ids: dict[str, str]) -> dict[str, str]:
 
 
 class TutorialVideoConfigTests(unittest.TestCase):
+    def test_published_default_ids_are_configured(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            payload = tutorial_videos_payload()
+        expected = {
+            "ru": "tbURNnVxlvg",
+            "en": "eLk2SQqudeI",
+            "zh": "CJLBoUl_Wqk",
+        }
+        for language, video_id in expected.items():
+            self.assertEqual(payload[language]["videoId"], video_id)
+
+    def test_explicitly_empty_env_hides_a_language(self) -> None:
+        env = _env({})
+        with patch.dict(os.environ, env, clear=False):
+            self.assertIsNone(tutorial_videos_payload()["ru"]["videoId"])
+
     def test_unconfigured_languages_are_null(self) -> None:
         with patch.dict(os.environ, _env({}), clear=False):
             payload = tutorial_videos_payload()
