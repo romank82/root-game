@@ -5,7 +5,7 @@
   "close": "Close",
   "yes": "Yes",
   "no": "No",
-  "backToContour": "← BACK TO CONTOUR",
+  "backToContour": "← BACK TO MISSIONS",
   "search": "Search",
   "confirmEndSession": "End the game? Progress will be saved, you can return.",
   "stopSession": "EXIT GAME",
@@ -21,7 +21,7 @@
   },
   "tabs": {
         "earnRoot": "Earn ROOT",
-    "terminal": "Contour",
+    "terminal": "Missions",
     "profile": "Profile",
     "shop": "Shop",
     "archive": "Archive",
@@ -41,7 +41,7 @@
     "syncOffline": "local test mode"
   },
   "topbar": {
-    "sessionActive": "CONTOUR ACTIVE",
+    "sessionActive": "MISSIONS ACTIVE",
     "balanceAria": "ROOT balance: {{balance}}"
   },
   "mobileNav": {

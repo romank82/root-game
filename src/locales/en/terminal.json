@@ -9,7 +9,7 @@
     "archive": "ARCHIVE"
   },
   "header": {
-    "contourConnected": "CONTOUR / CONNECTION ESTABLISHED",
+    "contourConnected": "MISSIONS / CONNECTION ESTABLISHED",
     "availablePackages": "Available archive packages",
     "systemContentReceived": "[SYSTEM] Content received from secure game bootstrap.",
     "systemResultsReceived": "[SYSTEM] Check results and rewards are confirmed by the server."

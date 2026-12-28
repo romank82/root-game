@@ -9,7 +9,7 @@
     "archive": "АРХИВ"
   },
   "header": {
-    "contourConnected": "КОНТУР / ПОДКЛЮЧЕНИЕ УСТАНОВЛЕНО",
+    "contourConnected": "МИССИИ / ПОДКЛЮЧЕНИЕ УСТАНОВЛЕНО",
     "availablePackages": "Доступные архивные пакеты",
     "systemContentReceived": "[СИСТЕМА] Контент получен из защищённого игрового bootstrap.",
     "systemResultsReceived": "[СИСТЕМА] Результаты проверок и награды подтверждает сервер."

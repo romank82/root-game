@@ -9,7 +9,7 @@
     "archive": "档案"
   },
   "header": {
-    "contourConnected": "CONTOUR / 连接已建立",
+    "contourConnected": "任务 / 连接已建立",
     "availablePackages": "可用的档案包",
     "systemContentReceived": "[系统] 内容已从安全的游戏引导中接收。",
     "systemResultsReceived": "[系统] 检查结果和奖励由服务器确认。"

@@ -5,7 +5,7 @@
   "close": "Закрыть",
   "yes": "Да",
   "no": "Нет",
-  "backToContour": "← ВЕРНУТЬСЯ В КОНТУР",
+  "backToContour": "← ВЕРНУТЬСЯ К МИССИЯМ",
   "search": "Найти",
   "confirmEndSession": "Завершить игру? Прогресс сохранится, вы сможете вернуться.",
   "stopSession": "ВЫЙТИ ИЗ ИГРЫ",
@@ -21,7 +21,7 @@
   },
   "tabs": {
         "earnRoot": "Заработать ROOT",
-    "terminal": "Контур",
+    "terminal": "Миссии",
     "profile": "Профиль",
     "shop": "Магазин",
     "archive": "Архив",
@@ -41,7 +41,7 @@
     "syncOffline": "локальный тестовый режим"
   },
   "topbar": {
-    "sessionActive": "КОНТУР АКТИВЕН",
+    "sessionActive": "МИССИИ АКТИВНЫ",
     "balanceAria": "Баланс ROOT: {{balance}}"
   },
   "mobileNav": {

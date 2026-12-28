@@ -79,7 +79,7 @@ function missionStatusLabel(
   return t(`terminal:missionStatus.${status}`, 'ДОСТУПНО')
 }
 
-// Папки Контура: три слоя + архив. Архив — не слой миссии, а отдельная
+// Папки миссий: три слоя + архив. Архив — не слой миссии, а отдельная
 // группа «больше никогда не доступна»; перерыв (availableAgainAt) туда не
 // попадает и остаётся в папке своего слоя.
 type FolderKey = 'story' | 'team' | 'solo' | 'archive'
@@ -180,7 +180,7 @@ export function TerminalScreen({
   // пройденные/проваленные без перерыва и отменённые администратором.
   const archivedMissions = textMissions.filter(isArchivedMission)
 
-  // Папки Контура: три слоя + архив. Архив — не слой, а отдельная группа.
+  // Папки миссий: три слоя + архив. Архив — не слой, а отдельная группа.
   const LAYER_LABEL: Record<FolderKey, string> = {
     story: t('terminal:sections.story'),
     team: t('terminal:sections.team'),

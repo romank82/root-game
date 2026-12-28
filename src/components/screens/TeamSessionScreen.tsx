@@ -27,7 +27,7 @@ interface TeamSessionScreenProps {
   // Игрок пришёл с карты по клику на маркер миссии — предвыбор в форме.
   presetMissionId?: string | null
   // Перечитать bootstrap после финализации сессии: миссия в PlayerMission
-  // переходит в completed, и Контур должен сразу показать её в архиве или
+  // переходит в completed, и экран миссий должен сразу показать её в архиве или
   // на перерыве, а не со старым статусом.
   onSyncState?: () => void
 }
@@ -102,7 +102,7 @@ export function TeamSessionScreen({
   )
 
   // Финализация сессии меняет статус миссии в PlayerMission (completed).
-  // Просим App перечитать bootstrap, чтобы Контур сразу переложил миссию в
+  // Просим App перечитать bootstrap, чтобы экран миссий сразу переложил миссию в
   // архив (или показал перерыв), не дожидаясь возврата в приложение.
   useEffect(() => {
     if (finalStatus === null) return
@@ -682,7 +682,7 @@ export function TeamSessionScreen({
       {/* Sprint 8.x-4b-2b: финальные экраны командной мини-игры. Показываем по
           зафиксированному исходу (finalStatus): из ответа submit-wave (свой
           ход) и/или из /last после того, как поллинг потерял сессию.
-          Кнопка возврата — в контур (миссии/терминал). */}
+          Кнопка возврата — к миссиям (терминал). */}
       {!loading && finalStatus === 'succeeded' && (
         <div className="mission-success-card">
           <h3>{t('team:final.succeededTitle')}</h3>

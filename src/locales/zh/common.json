@@ -5,7 +5,7 @@
   "close": "关闭",
   "yes": "是",
   "no": "否",
-  "backToContour": "← 返回轮廓",
+  "backToContour": "← 返回任务",
   "search": "搜索",
   "confirmEndSession": "结束游戏？进度将被保存，您可以返回。",
   "stopSession": "退出游戏",
@@ -21,7 +21,7 @@
   },
   "tabs": {
         "earnRoot": "赚取 ROOT",
-    "terminal": "轮廓",
+    "terminal": "任务",
     "profile": "个人资料",
     "shop": "商店",
     "archive": "档案",
@@ -41,7 +41,7 @@
     "syncOffline": "本地测试模式"
   },
   "topbar": {
-    "sessionActive": "CONTOUR 已激活",
+    "sessionActive": "任务已激活",
     "balanceAria": "ROOT 余额：{{balance}}"
   },
   "mobileNav": {

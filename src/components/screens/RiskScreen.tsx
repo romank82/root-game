@@ -97,7 +97,7 @@ export function RiskScreen({
     }
   }, [])
 
-  // hidden: раздел не показываем вообще — уводим обратно в «Ещё»/контур.
+  // hidden: раздел не показываем вообще — уводим обратно в «Ещё»/миссии.
   useEffect(() => {
     if (access?.state === 'hidden') {
       onScreenChange('terminal')
