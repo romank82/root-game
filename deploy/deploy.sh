@@ -141,7 +141,8 @@ node deploy/check-site-i18n.mjs || {
 cp -a site/index.html site/token.html site/i18n.js site/tutorial.js "$FRONTEND_ROOT"/
 # Превью заявок на главной: подгружает 4 заявки в секцию торговли.
 cp -a site/index-trade-preview.js "$FRONTEND_ROOT"/
-cp -a site/privacy.html site/terms.html site/legal.css "$FRONTEND_ROOT"/
+# Beta-лендинг /beta для набора тестировщиков (Betabound и др.).
+cp -a site/privacy.html site/terms.html site/beta.html site/legal.css "$FRONTEND_ROOT"/
 # Страница заявки на ROOT: одна на все коды (/trade/<код>), поэтому
 # trade.html отдаётся из nginx по префиксу. Скрипт — отдельным файлом:
 # CSP сайта запрещает inline JS.

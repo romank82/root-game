@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>CHIMERA Protocol — Open Beta</title>
+<meta name="description" content="Join the CHIMERA Protocol open beta: a free AR adventure in Telegram for Android. Try 2–3 missions and tell us what worked and what broke." />
+<meta name="theme-color" content="#050706" />
+<link rel="canonical" href="https://himeraprotocol.pro/beta" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="CHIMERA" />
+<meta property="og:url" content="https://himeraprotocol.pro/beta" />
+<meta property="og:title" content="CHIMERA Protocol — Open Beta" />
+<meta property="og:description" content="A free AR adventure in Telegram. Volunteer testers on Android wanted." />
+<meta property="og:image" content="https://himeraprotocol.pro/root-token.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preload" href="/fonts/Unbounded-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/Manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/legal.css" />
+<style>
+  .beta-head{padding:clamp(44px,7vh,72px) 0 0}
+  .beta-stamp{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--text);border:1px solid var(--line-strong);border-radius:2px;padding:7px 12px;margin-bottom:26px;background:rgba(86,255,176,.05)}
+  .beta-stamp .dot{width:5px;height:5px;border-radius:50%;background:var(--warn);box-shadow:0 0 9px var(--warn);animation:pulse 2.4s ease-in-out infinite;flex:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .beta-head h1{max-width:16ch}
+  .beta-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px}
+  .btn-primary{background:var(--neon);color:#03110c;font-weight:700;border-color:var(--neon);box-shadow:0 0 34px rgba(86,255,176,.22)}
+  .btn-primary:hover{background:var(--neon);box-shadow:0 0 48px rgba(86,255,176,.4)}
+  .micro{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;color:var(--muted);margin-top:16px}
+  .beta-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:36px 0 0}
+  .beta-facts div{background:var(--bg-soft);padding:18px 20px}
+  .beta-facts b{display:block;font-family:var(--display);font-size:1.1rem;color:var(--neon);line-height:1.25}
+  .beta-facts span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+  .beta-link{color:var(--neon-dim);border-bottom:1px solid rgba(86,255,176,.28)}
+  .beta-link:hover{color:var(--neon)}
+  .beta-list strong{color:var(--text)}
+  .beta-steps{counter-reset:beta-step;list-style:none;padding:0;margin:18px 0 0}
+  .beta-steps li{counter-increment:beta-step;position:relative;padding:0 0 18px 46px;margin-bottom:0;color:var(--muted)}
+  .beta-steps li::before{content:counter(beta-step);position:absolute;left:0;top:0;width:29px;height:29px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:50%;font-family:var(--mono);font-size:11px;color:var(--neon)}
+  .beta-steps li:last-child{padding-bottom:0}
+  .beta-steps strong{display:block;color:var(--text);margin-bottom:3px}
+  @media(max-width:700px){.beta-facts{grid-template-columns:1fr}.beta-head h1{max-width:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <a class="brand" href="/">CHIMERA</a>
+    <nav class="nav-links">
+      <a href="/">About the project</a>
+      <a href="/token">Token</a>
+    </nav>
+    <a class="nav-cta" href="https://t.me/HIMERAPROTOCOLBOT" target="_blank" rel="noopener noreferrer">Open the game</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap beta-head">
+    <div class="beta-stamp"><i class="dot"></i> Open beta · Android</div>
+    <div class="eyebrow">Volunteer playtest</div>
+    <h1>CHIMERA Protocol is in open beta.</h1>
+    <p class="lead">
+      CHIMERA is a free augmented-reality adventure that runs inside Telegram.
+      Choose a mission, follow the radar to a real-world point, scan it with your camera,
+      and solve a quick mini-game. We need volunteer testers on Android to try 2–3 missions
+      and tell us what worked, what was unclear, and what broke.
+    </p>
+    <div class="beta-actions">
+      <a class="btn btn-primary" href="https://t.me/HIMERAPROTOCOLBOT" target="_blank" rel="noopener noreferrer">Start the beta in Telegram</a>
+      <a class="btn" href="#steps">How to take part</a>
+    </div>
+    <p class="micro">Free to join · No app install · Telegram Mini App</p>
+    <div class="beta-facts">
+      <div><b>10–15 min</b><span>2–3 missions</span></div>
+      <div><b>Android</b><span>Telegram + camera + location</span></div>
+      <div><b>Worldwide</b><span>All countries welcome</span></div>
+    </div>
+  </div>
+
+  <div class="doc wrap">
+    <section>
+      <h2>What is the beta testing?</h2>
+      <p>
+        CHIMERA is in open beta. Features, interface and reward mechanics can change while
+        we test. This is a free, volunteer playtest: joining costs nothing, and you are not
+        buying access or a financial product.
+      </p>
+    </section>
+
+    <section id="steps">
+      <h2>How to take part</h2>
+      <ol class="beta-steps">
+        <li><strong>Start the bot and open the game.</strong> Tap “Open the game” and open the Mini App from the Telegram bot menu.</li>
+        <li><strong>Try 2–3 missions.</strong> Choose a mission, follow the radar to the point, scan it with your camera and finish the mini-game.</li>
+        <li><strong>Optional: test the wallet flow.</strong> Add a TON address in Profile, then request test gas through Support → Other and try a withdrawal request. You will need TonKeeper from Google Play.</li>
+        <li><strong>Copy your in-game nickname.</strong> Open Profile and copy the nickname exactly, for example <code>name#123-456-789</code>. We use it to verify that you played.</li>
+        <li><strong>Send your report.</strong> Fill in the short feedback form below and add screenshots or a screen recording if you can.</li>
+      </ol>
+      <div class="actions" style="padding:24px 0 0">
+        <a class="btn btn-primary" href="https://t.me/HIMERAPROTOCOLBOT" target="_blank" rel="noopener noreferrer">Open the bot</a>
+        <a class="btn" href="https://docs.google.com/forms/d/e/1FAIpQLScI4Xtq4fOWfRhNX97nclMT8Hk62rAulZgvg20FRRSiwHb_4g/viewform" target="_blank" rel="noopener noreferrer">Send feedback</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>What you need</h2>
+      <ul class="beta-list">
+        <li><strong>Android phone</strong> with a recent Telegram app.</li>
+        <li><strong>Telegram account</strong> — the game is a Telegram Mini App; there is nothing to install.</li>
+        <li><strong>Camera and location access</strong>, used for AR scanning and finding the mission point.</li>
+        <li><strong>TonKeeper</strong> from Google Play only if you want to test the TON/ROOT flow.</li>
+        <li><strong>About 10–15 minutes</strong> for the main mission test.</li>
+      </ul>
+      <p>
+        Testers from every country can join. If there is no mission point near you, open the
+        radar and tell us in the report — that is useful feedback too.
+      </p>
+    </section>
+
+    <section>
+      <h2>What to report</h2>
+      <p>Tell us where you got stuck and what actually happened. Useful details:</p>
+      <ul class="beta-list">
+        <li>Did you complete 2–3 missions? Which parts worked?</li>
+        <li>What was unclear, confusing, slow or broken?</li>
+        <li>Your device model, Android version and country.</li>
+        <li>A screenshot or screen recording if possible.</li>
+      </ul>
+      <div class="actions" style="padding:18px 0 0">
+        <a class="btn" href="https://docs.google.com/forms/d/e/1FAIpQLScI4Xtq4fOWfRhNX97nclMT8Hk62rAulZgvg20FRRSiwHb_4g/viewform" target="_blank" rel="noopener noreferrer">Fill in the feedback form</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Privacy and safety</h2>
+      <p>
+        Camera frames are processed on the device for AR scanning; raw GPS coordinates are
+        not stored. See the <a href="/privacy">Privacy Policy</a> and
+        <a href="/terms">Terms</a> for details.
+      </p>
+      <p>
+        Never send wallet passwords, seed phrases or private keys. Nobody from CHIMERA will
+        ever ask for them.
+      </p>
+      <div class="callout">
+        <div class="eyebrow">Open beta notice</div>
+        <p>
+          CHIMERA is an interactive art game, not a financial instrument. ROOT is a game
+          utility token; its value may be zero and no return is promised. Beta features and
+          reward mechanics may change during testing.
+        </p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="foot">
+    <small>© 2026 HIMERA PROTOCOL · CHIMERA: PROTOCOL 01 · Open beta</small>
+    <div class="foot-links">
+      <a href="/">Project site</a>
+      <a href="/token">Token</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="https://t.me/HIMERAPROTOCOLBOT">Telegram</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

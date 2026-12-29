@@ -5,11 +5,12 @@
 #                 генерируется на клиенте, индексировать нечего;
 #  - /game/admin — админка: закрыта авторизацией, в поиске ей не место;
 #  - /api/      — служебное API.
-# Остальное (лендинг, /token, /privacy, /terms) индексируется.
+# Остальное (лендинг, /token, /beta, /privacy, /terms) индексируется.
 
 User-agent: *
 Allow: /$
 Allow: /token
+Allow: /beta
 Allow: /privacy
 Allow: /terms
 Allow: /root-jetton.json
